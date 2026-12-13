@@ -1,0 +1,12 @@
+[Unit]
+Description=Encrypted logical backup of the Nutrium database
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/nutrium
+EnvironmentFile=/var/lib/nutrium/backup.env
+ExecStart=/usr/bin/bash /opt/nutrium/ops/backup.sh
+Nice=10
+TimeoutStartSec=15min

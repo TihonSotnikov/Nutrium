@@ -1,0 +1,71 @@
+<p align="center">
+  <b>A Telegram Mini App for daily nutrition tracking.</b><br>
+  Log meals from text, photos or voice, track calories and macronutrients, and review how nutrition goals change over time.
+</p>
+
+<p align="center">
+  <img alt="Python 3.13" src="https://img.shields.io/badge/Python-3.13-a8c8f0?style=flat&amp;logo=python&amp;logoColor=white">
+  <img alt="TypeScript 5" src="https://img.shields.io/badge/TypeScript-5-a8c8f0?style=flat&amp;logo=typescript&amp;logoColor=white">
+  <img alt="Svelte 5" src="https://img.shields.io/badge/Svelte-5-b8e0d2?style=flat&amp;logo=svelte&amp;logoColor=white">
+  <img alt="PostgreSQL 17" src="https://img.shields.io/badge/PostgreSQL-17-b8e0d2?style=flat&amp;logo=postgresql&amp;logoColor=white">
+  <img alt="Telegram Mini Apps" src="https://img.shields.io/badge/Telegram-Mini%20Apps-f5d5b8?style=flat&amp;logo=telegram&amp;logoColor=white">
+</p>
+
+<p align="center">
+  <img src="docs/assets/appearances.webp" width="1000" alt="The same synthetic nutrition diary rendered in four experimental Nutrium appearances">
+</p>
+<p align="center"><sub>Four experimental appearances, captured from the running app with synthetic data.</sub></p>
+
+## Features
+
+- A daily diary with calorie and macronutrient totals, weight tracking, meal planning and saved meals.
+- Model-assisted food recognition with editable results, manual entry and barcode lookup.
+- Personalized nutrition targets for eligible profiles, with adaptive estimates based on recorded intake and weight.
+- Historical statistics, weekly reports and configurable reminders.
+- Four experimental appearances sharing the same application logic and data.
+
+Nutrium is in closed beta. The interface is in Russian.
+
+## Local demo
+
+The synthetic Lab runs all four appearances against the real application backend with isolated test data. No Telegram bot token, provider keys or production database are required.
+
+Requirements: Python 3.13, [uv](https://docs.astral.sh/uv/), Node.js 22 and npm.
+
+```bash
+git clone https://github.com/TihonSotnikov/Nutrium.git
+cd Nutrium
+uv sync --locked
+cd webapp
+npm ci
+npm run build -- --mode test --outDir dist-lab
+cd ..
+uv run --locked python -m webapp.lab.server
+```
+
+The Lab is available at [http://127.0.0.1:18750/lab](http://127.0.0.1:18750/lab). On macOS, `Nutrium Lab.command` also provides a local launcher with frontend watching.
+
+## Architecture
+
+A Python application core owns nutrition policy, diary operations, persistence and background jobs. The Svelte frontend shares one runtime across independently rendered appearances. The Telegram bot handles launch and notifications; PostgreSQL stores persistent application state.
+
+- [Product and architecture](docs/product.md)
+- [Calculation methodology and limitations](docs/methodology.md)
+- [Deployment and recovery](DEPLOY.md)
+- [Local Lab](docs/lab.md)
+
+## Testing
+
+From the repository root:
+
+```bash
+uv run --locked ruff check .
+uv run --locked pytest -q
+cd webapp
+npm run check
+npm run build
+npx playwright install chromium
+npm run test:browser
+```
+
+Browser tests use synthetic data and mocked integrations. Physical Telegram clients and live provider behavior require separate verification.

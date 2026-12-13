@@ -1,0 +1,124 @@
+import os
+from uuid import uuid4
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import inspect, select
+from sqlalchemy.engine import make_url
+from sqlalchemy.schema import CreateSchema, DropSchema
+
+from nutrium.storage import Account, Job, ModelCost, TargetVersion, TelegramSession, sessions
+
+
+def test_upgrade_populated_0002(monkeypatch):
+    url = os.getenv("NUTRIUM_TEST_POSTGRES")
+    if not url:
+        pytest.skip("Requires PostgreSQL and Alembic")
+    schema = "migration_" + uuid4().hex
+    administrative = sessions(url).kw["bind"]
+    with administrative.begin() as connection:
+        connection.execute(CreateSchema(schema))
+    migration_url = make_url(url).update_query_dict({"options": f"-csearch_path={schema}"})
+    monkeypatch.setenv("DATABASE_URL", migration_url.render_as_string(hide_password=False))
+    factory = sessions(migration_url)
+    try:
+        command.upgrade(Config("alembic.ini"), "0002")
+        with factory.kw["bind"].begin() as connection:
+            connection.exec_driver_sql(
+                """
+                INSERT INTO accounts
+                  (id, generation, created, profile, profile_version, settings,
+                   observation, screen, message_id, revision)
+                VALUES
+                  (12, 'legacy', now(), '{"height": 177}', 1, '{}', '{}',
+                   '{"name": "today"}', 123, 8)
+                """
+            )
+            connection.exec_driver_sql(
+                """
+                INSERT INTO target_versions (id, effective, kcal, protein, fat, carbs, details, owner)
+                VALUES ('legacy-target', now(), 2000, 88, 56, 286, '{}', 12)
+                """
+            )
+            connection.exec_driver_sql(
+                """
+                INSERT INTO jobs (id, generation, kind, key, due, status, attempts, data, owner)
+                VALUES ('legacy-job', 'legacy', 'screen', '8', now(), 'ready', 0, '{}', 12)
+                """
+            )
+            connection.exec_driver_sql(
+                """
+                INSERT INTO model_costs (task, attempt, created, data)
+                VALUES ('legacy-job', 1, now(), '{"result": "ok", "category": "food"}')
+                """
+            )
+        command.upgrade(Config("alembic.ini"), "head")
+        with factory.begin() as db:
+            assert db.get(Account, 12).profile == {"height": 177}
+            state = db.scalar(select(TelegramSession).where(TelegramSession.chat == 12))
+            assert (state.owner, state.message_id, state.revision) == (12, 123, 8)
+            assert state.screen == {"name": "today"}
+            assert db.get(Job, "legacy-job").created == db.get(Job, "legacy-job").due
+            assert db.get(ModelCost, ("legacy-job", 1)).owner is None
+            legacy = db.get(TargetVersion, "legacy-target")
+            assert legacy.kcal == 2000
+            db.add(
+                TargetVersion(
+                    owner=12,
+                    id="rounded",
+                    effective=legacy.effective,
+                    kcal=2000,
+                    protein=90,
+                    fat=55,
+                    carbs=285,
+                    details={},
+                )
+            )
+        with factory() as db:
+            assert db.get(TargetVersion, "rounded").kcal == 2000
+            columns = {
+                column["name"] for column in inspect(db.connection()).get_columns("accounts")
+            }
+            assert not columns & {"message_id", "screen", "revision"}
+    finally:
+        factory.kw["bind"].dispose()
+        with administrative.begin() as connection:
+            connection.execute(DropSchema(schema, cascade=True))
+        administrative.dispose()
+
+
+def test_fresh_install_reaches_head(monkeypatch):
+    url = os.getenv("NUTRIUM_TEST_POSTGRES")
+    if not url:
+        pytest.skip("Requires PostgreSQL and Alembic")
+    schema = "fresh_" + uuid4().hex
+    administrative = sessions(url).kw["bind"]
+    with administrative.begin() as connection:
+        connection.execute(CreateSchema(schema))
+    migration_url = make_url(url).update_query_dict({"options": f"-csearch_path={schema}"})
+    monkeypatch.setenv("DATABASE_URL", migration_url.render_as_string(hide_password=False))
+    factory = sessions(migration_url)
+    try:
+        command.upgrade(Config("alembic.ini"), "head")
+        with factory.begin() as db:
+            from datetime import UTC, datetime
+
+            from nutrium.application import Diary
+            from nutrium.config import Settings
+
+            app = Diary.create(db, Settings(_env_file=None), datetime.now(UTC))
+            assert app.access() == "onboarding"
+            assert app.day_at(app.now).owner == app.owner
+            assert set(inspect(db.connection()).get_table_names()) >= {
+                "accounts",
+                "telegram_sessions",
+                "jobs",
+                "model_costs",
+                "drafts",
+            }
+    finally:
+        factory.kw["bind"].dispose()
+        with administrative.begin() as connection:
+            connection.execute(DropSchema(schema, cascade=True))
+        administrative.dispose()

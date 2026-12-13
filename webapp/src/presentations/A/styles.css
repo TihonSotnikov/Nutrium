@@ -1,0 +1,783 @@
+@font-face {
+    font-family: Nutrium-A-Onest;
+    src: url('./assets/onest-latin.woff2') format('woff2');
+    font-weight: 400 900;
+    font-display: swap;
+    unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+    font-family: Nutrium-A-Onest;
+    src: url('./assets/onest-cyrillic.woff2') format('woff2');
+    font-weight: 400 900;
+    font-display: swap;
+    unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
+:root[data-nutrium-renderer="A"] {
+    color-scheme: light;
+    --paper: #f5f0e2;
+    --panel: #fffdf6;
+    --ink: #211d28;
+    --muted: #605762;
+    --line: #cfc5b9;
+    --accent: #d7f45b;
+    --accent-light: #eef7ca;
+    --protein: #a7e4c8;
+    --fat: #ffba97;
+    --carbs: #f9db83;
+    --weight: #d8c8f9;
+    --danger: #8b2538;
+    --danger-fill: #ffd9df;
+    --info: #e6e9fa;
+    --focus: #6034bd;
+    --edge: 2px solid var(--ink);
+    --radius: 8px;
+    --depth: 3px;
+    --size: 696px;
+    --gutter: clamp(12px, 4vw, 26px);
+    --disclosure-ease: var(--snap);
+    --snap: cubic-bezier(.19,.85,.29,1);
+    --sheet-padding: clamp(12px, 4vw, 22px);
+    --sheet-max-height: min(740px, calc(var(--visible-height, 100dvh) - max(10px, var(--safe-top)) - max(12px, var(--safe-bottom))));
+    color: var(--ink);
+    background-color: var(--paper);
+    font: 1rem/1.45 Nutrium-A-Onest, system-ui, sans-serif;
+    overscroll-behavior-y: contain;
+    overflow-x: clip;
+}
+:where(html[data-nutrium-renderer="A"]) * { box-sizing: border-box; }
+:where(html[data-nutrium-renderer="A"]) body {
+    margin: 0;
+    overflow-x: clip;
+    background-image: radial-gradient(circle, #211d2817 .7px, transparent .9px);
+    background-size: 15px 15px;
+}
+:where(html[data-nutrium-renderer="A"]) main {
+    width: min(100%, var(--size));
+    min-height: 100dvh;
+    margin-inline: auto;
+    padding: calc(var(--safe-top) + 18px) max(var(--gutter), var(--safe-right)) calc(var(--safe-bottom) + 103px) max(var(--gutter), var(--safe-left));
+}
+:where(html[data-nutrium-renderer="A"]) :where(main, .sheet, .capture-panel) { overflow-wrap: anywhere; }
+:where(html[data-nutrium-renderer="A"]) [hidden], :where(html[data-nutrium-renderer="A"]) .hidden { display: none !important; }
+:where(html[data-nutrium-renderer="A"]) h1, :where(html[data-nutrium-renderer="A"]) h2, :where(html[data-nutrium-renderer="A"]) h3, :where(html[data-nutrium-renderer="A"]) p { margin: 0; }
+:where(html[data-nutrium-renderer="A"]) h1, :where(html[data-nutrium-renderer="A"]) h2, :where(html[data-nutrium-renderer="A"]) h3 { line-height: 1.12; letter-spacing: -.025em; font-weight: 800; }
+:where(html[data-nutrium-renderer="A"]) h1 { font-size: clamp(2rem, 9vw, 4.25rem); letter-spacing: -.038em; text-wrap: balance; }
+:where(html[data-nutrium-renderer="A"]) h2 { font-size: 1.32rem; margin-block-end: 8px; }
+:where(html[data-nutrium-renderer="A"]) h3 { font-size: 1.07rem; }
+:where(html[data-nutrium-renderer="A"]) p + p { margin-top: .75em; }
+:where(html[data-nutrium-renderer="A"]) small, :where(html[data-nutrium-renderer="A"]) .muted { font-size: .79rem; color: var(--muted); line-height: 1.4; }
+:where(html[data-nutrium-renderer="A"]) a { color: #482388; text-underline-offset: .2em; }
+:where(html[data-nutrium-renderer="A"]) img { max-width: 100%; }
+:where(html[data-nutrium-renderer="A"]) button, :where(html[data-nutrium-renderer="A"]) input, :where(html[data-nutrium-renderer="A"]) textarea, :where(html[data-nutrium-renderer="A"]) select { font: inherit; color: inherit; }
+:where(html[data-nutrium-renderer="A"]) button {
+    min-height: 44px;
+    padding: 8px 12px;
+    border: var(--edge);
+    border-radius: var(--radius);
+    background: var(--panel);
+    font-weight: 700;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 140ms, translate 170ms var(--snap), box-shadow 170ms var(--snap);
+}
+:where(html[data-nutrium-renderer="A"]) button:disabled { opacity: .53; cursor: default; }
+:where(html[data-nutrium-renderer="A"]) button:focus-visible, :where(html[data-nutrium-renderer="A"]) input:focus-visible, :where(html[data-nutrium-renderer="A"]) textarea:focus-visible, :where(html[data-nutrium-renderer="A"]) select:focus-visible, :where(html[data-nutrium-renderer="A"]) a:focus-visible, :where(html[data-nutrium-renderer="A"]) summary:focus-visible, :where(html[data-nutrium-renderer="A"]) [tabindex]:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 3px;
+}
+:where(html[data-nutrium-renderer="A"]) button svg { flex: none; pointer-events: none; vertical-align: middle; }
+:where(html[data-nutrium-renderer="A"]) .primary, :where(html[data-nutrium-renderer="A"]) .create-meal-button, :where(html[data-nutrium-renderer="A"]) .icon-button, :where(html[data-nutrium-renderer="A"]) .danger, :where(html[data-nutrium-renderer="A"]) .choice, :where(html[data-nutrium-renderer="A"]) .secondary-action, :where(html[data-nutrium-renderer="A"]) .photo-source-option {
+    box-shadow: var(--depth) var(--depth) 0 var(--ink);
+}
+:where(html[data-nutrium-renderer="A"]) .primary { background: var(--accent); }
+:where(html[data-nutrium-renderer="A"]) .danger { background: var(--danger-fill); color: var(--danger); }
+:where(html[data-nutrium-renderer="A"]) .quiet { background: transparent; }
+:where(html[data-nutrium-renderer="A"]) .selected, :where(html[data-nutrium-renderer="A"]) button[aria-pressed=true] { background: var(--ink); color: var(--panel); }
+:where(html[data-nutrium-renderer="A"]) button:active:not(:disabled) { translate: 1px 2px; transition-duration: 65ms; }
+:where(html[data-nutrium-renderer="A"]) :is(.primary, .create-meal-button, .icon-button, .danger, .choice, .secondary-action, .photo-source-option):active:not(:disabled) {
+    translate: var(--depth) var(--depth);
+    box-shadow: 0 0 0 var(--ink);
+    transition-duration: 70ms;
+}
+@media (hover: hover) {
+    :where(html[data-nutrium-renderer="A"]) button:not(:disabled, .primary, .danger, .selected, [aria-pressed=true], .active):hover { background-color: var(--accent-light); }
+    :where(html[data-nutrium-renderer="A"]) button.primary:not(:disabled):hover { background-color: #e3fb87; }
+}
+:where(html[data-nutrium-renderer="A"]) input:not([type=checkbox], [type=radio]), :where(html[data-nutrium-renderer="A"]) select, :where(html[data-nutrium-renderer="A"]) textarea {
+    min-height: 44px;
+    width: 100%;
+    min-width: 0;
+    border: var(--edge);
+    border-radius: 5px;
+    background: var(--panel);
+    padding: 8px 10px;
+    font-size: max(16px, 1rem);
+    accent-color: var(--focus);
+}
+:where(html[data-nutrium-renderer="A"]) input:is([type=checkbox], [type=radio]) {
+    width: 21px;
+    height: 21px;
+    accent-color: var(--focus);
+    flex: none;
+    cursor: pointer;
+}
+:where(html[data-nutrium-renderer="A"]) textarea { min-height: 100px; resize: vertical; }
+:where(html[data-nutrium-renderer="A"]) label { display: grid; gap: 5px; font-size: .875rem; font-weight: 620; }
+:where(html[data-nutrium-renderer="A"]) details { border-bottom: 1px solid var(--line); }
+:where(html[data-nutrium-renderer="A"]) summary { padding: 10px 0; min-height: 44px; cursor: pointer; font-weight: 700; }
+:where(html[data-nutrium-renderer="A"]) details p { margin-block: 0 12px; }
+:where(html[data-nutrium-renderer="A"]) .panel {
+    background: var(--panel);
+    border: var(--edge);
+    border-radius: var(--radius);
+    padding: clamp(12px, 3.5vw, 20px);
+    margin-block: 12px;
+}
+:where(html[data-nutrium-renderer="A"]) .stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+:where(html[data-nutrium-renderer="A"]) .stack > :is(h2,h3,p,.panel) { margin-block: 0; }
+:where(html[data-nutrium-renderer="A"]) .row { display: flex; align-items: center; gap: 8px; }
+:where(html[data-nutrium-renderer="A"]) .row > * { min-width: 0; }
+:where(html[data-nutrium-renderer="A"]) .wrap { flex-wrap: wrap; }
+:where(html[data-nutrium-renderer="A"]) .grow { flex: 1; }
+:where(html[data-nutrium-renderer="A"]) .spread { justify-content: space-between; }
+:where(html[data-nutrium-renderer="A"]) .full { width: 100%; }
+:where(html[data-nutrium-renderer="A"]) .grid2, :where(html[data-nutrium-renderer="A"]) .grid3 { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+:where(html[data-nutrium-renderer="A"]) .grid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+:where(html[data-nutrium-renderer="A"]) .center { text-align: center; }
+:where(html[data-nutrium-renderer="A"]) .metric, :where(html[data-nutrium-renderer="A"]) .proposal-comparison td { font-variant-numeric: tabular-nums; font-weight: 840; }
+:where(html[data-nutrium-renderer="A"]) .metric { font-size: 1.55rem; line-height: 1.1; letter-spacing: -.045em; }
+:where(html[data-nutrium-renderer="A"]) .big { font-size: clamp(2.1rem, 8vw, 3.4rem); }
+:where(html[data-nutrium-renderer="A"]) .choice { display: grid; gap: 4px; text-align: start; padding: 12px 14px; }
+:where(html[data-nutrium-renderer="A"]) .choice small, :where(html[data-nutrium-renderer="A"]) .selected small { color: inherit; }
+:where(html[data-nutrium-renderer="A"]) .chip { display: inline-block; font-size: .75rem; background: var(--info); border: 1px solid var(--ink); border-radius: 4px; padding: 2px 6px; }
+:where(html[data-nutrium-renderer="A"]) .notice, :where(html[data-nutrium-renderer="A"]) .error, :where(html[data-nutrium-renderer="A"]) .food-warning {
+    background: var(--info);
+    border: 1px solid var(--ink);
+    border-inline-start: 5px solid var(--ink);
+    border-radius: 4px;
+    padding: 10px 12px;
+    margin-block: 10px;
+    font-size: .875rem;
+}
+:where(html[data-nutrium-renderer="A"]) .error, :where(html[data-nutrium-renderer="A"]) .food-warning { background: var(--danger-fill); color: var(--danger); border-color: var(--danger); }
+:where(html[data-nutrium-renderer="A"]) .error:empty { display: none; }
+:where(html[data-nutrium-renderer="A"]) .field-hint, :where(html[data-nutrium-renderer="A"]) .distribution-error, :where(html[data-nutrium-renderer="A"]) .invalid-total { color: var(--danger); }
+:where(html[data-nutrium-renderer="A"]) input.needs-review, :where(html[data-nutrium-renderer="A"]) input[aria-invalid=true] { border-color: var(--danger); background: var(--danger-fill); }
+:where(html[data-nutrium-renderer="A"]) .spinner {
+    width: 29px;
+    height: 29px;
+    border: 5px solid color-mix(in srgb, currentColor 20%, transparent);
+    border-top-color: currentColor;
+    border-radius: 50%;
+    color: var(--ink);
+    margin: 10px auto;
+    animation: nutrium-a-spin 740ms linear infinite;
+}
+@keyframes nutrium-a-spin { to { rotate: 360deg; } }
+:where(html[data-nutrium-renderer="A"]) .startup-screen, :where(html[data-nutrium-renderer="A"]) .destination-loading { display: grid; justify-items: center; align-content: center; gap: 12px; min-height: 110px; text-align: center; }
+:where(html[data-nutrium-renderer="A"]) .startup-screen { min-height: 100dvh; padding: max(24px, var(--safe-top)) 16px; }
+
+:where(html[data-nutrium-renderer="A"]) .masthead { display: grid; gap: 12px; margin-bottom: 18px; }
+:where(html[data-nutrium-renderer="A"]) .brand-line, :where(html[data-nutrium-renderer="A"]) .subpage-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+:where(html[data-nutrium-renderer="A"]) .brand-line { border-bottom: var(--edge); padding-bottom: 9px; }
+:where(html[data-nutrium-renderer="A"]) .subpage-line:empty { display: none; }
+:where(html[data-nutrium-renderer="A"]) .wordmark { display: inline-flex; gap: 8px; align-items: center; font-size: 1.27rem; font-weight: 880; letter-spacing: -.065em; }
+:where(html[data-nutrium-renderer="A"]) .header-tools { display: flex; gap: 8px; }
+:where(html[data-nutrium-renderer="A"]) .header-feedback { margin-inline-start: auto; }
+:where(html[data-nutrium-renderer="A"]) .pilot-feedback {
+    display: flex; gap: 8px; align-items: center; margin-inline-start: auto;
+}
+:where(html[data-nutrium-renderer="A"]) .pilot-feedback small {
+    background: var(--info); border: 1px solid var(--ink); border-radius: 4px; padding: 5px 8px; font-size: .73rem;
+}
+:where(html[data-nutrium-renderer="A"]) .icon-button { display: grid; place-items: center; width: 44px; min-width: 44px; height: 44px; padding: 0; }
+:where(html[data-nutrium-renderer="A"]) .onboarding-progress { margin: 4px 0 0; }
+:where(html[data-nutrium-renderer="A"]) .onboarding-progress .meter { --meter-fill: var(--accent); height: 9px; }
+:where(html[data-nutrium-renderer="A"]) .welcome-layout { margin-inline: auto; }
+:where(html[data-nutrium-renderer="A"]) .welcome-layout h1 { font-size: clamp(3.2rem, 16vw, 7rem); letter-spacing: -.059em; line-height: 1; }
+:where(html[data-nutrium-renderer="A"]) .welcome-subtitle {
+    max-width: 26ch;
+    padding: 14px;
+    background: var(--accent);
+    border: var(--edge);
+    border-radius: var(--radius);
+    box-shadow: 4px 4px var(--ink);
+    font-size: clamp(1.3rem, 5.9vw, 2rem);
+    font-weight: 800;
+    line-height: 1.14;
+}
+:where(html[data-nutrium-renderer="A"]) .welcome-content { gap: 15px; }
+:where(html[data-nutrium-renderer="A"]) .welcome-feature {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px;
+    background: var(--panel);
+    border: var(--edge);
+    border-radius: var(--radius);
+    padding: 12px;
+}
+:where(html[data-nutrium-renderer="A"]) .welcome-feature h2 { font-size: 1.07rem; margin-bottom: 4px; }
+:where(html[data-nutrium-renderer="A"]) .welcome-feature p { font-size: .875rem; }
+:where(html[data-nutrium-renderer="A"]) .welcome-icon, :where(html[data-nutrium-renderer="A"]) .photo-source-icon {
+    display: grid; place-items: center; width: 40px; height: 40px; flex: none;
+    border: 1px solid var(--ink); border-radius: 4px; background: var(--info);
+}
+:where(html[data-nutrium-renderer="A"]) .welcome-science, :where(html[data-nutrium-renderer="A"]) .welcome-start { display: grid; text-align: center; gap: 7px; }
+:where(html[data-nutrium-renderer="A"]) .welcome-science p { padding: 6px; font-size: .875rem; }
+:where(html[data-nutrium-renderer="A"]) .welcome-science button, :where(html[data-nutrium-renderer="A"]) .welcome-legal { border: 0; text-decoration: underline; text-underline-offset: .22em; font-size: .875rem; }
+
+:where(html[data-nutrium-renderer="A"]) .date-strip { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 8px; margin-bottom: 15px; align-items: stretch; }
+:where(html[data-nutrium-renderer="A"]) .date-strip > button { height: auto; }
+:where(html[data-nutrium-renderer="A"]) .date-center {
+    display: flex; border: var(--edge); border-radius: var(--radius); background: var(--panel);
+}
+:where(html[data-nutrium-renderer="A"]) .date-picker {
+    position: relative; display: flex; align-items: center; justify-content: center; flex: 1; min-width: 0; gap: 7px; min-height: 44px;
+    padding: 4px 5px; border-radius: 6px; text-align: center; line-height: 1.15;
+}
+:where(html[data-nutrium-renderer="A"]) .date-picker small { display: block; font-size: .69rem; font-variant-numeric: tabular-nums; }
+:where(html[data-nutrium-renderer="A"]) .date-picker svg { flex: none; }
+:where(html[data-nutrium-renderer="A"]) .date-picker input { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: pointer; }
+:where(html[data-nutrium-renderer="A"]) .date-picker input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: auto; cursor: pointer; }
+:where(html[data-nutrium-renderer="A"]) .date-picker:focus-within { outline: 3px solid var(--focus); outline-offset: -3px; }
+:where(html[data-nutrium-renderer="A"]) .date-today {
+    display: grid; place-items: center; flex: 0 0 44px; padding: 0; border: 0;
+    border-inline-start: 1px solid var(--line); border-radius: 0 5px 5px 0;
+    background: var(--accent-light);
+}
+:where(html[data-nutrium-renderer="A"]) .date-today:active:not(:disabled) { translate: none; background: var(--accent); }
+:where(html[data-nutrium-renderer="A"]) .day-ledger {
+    --meter-fill: var(--ink);
+    overflow: hidden;
+    border: var(--edge);
+    border-radius: 11px;
+    background: var(--panel);
+    box-shadow: 5px 5px 0 var(--ink);
+    margin: 4px 5px 0 0;
+}
+:where(html[data-nutrium-renderer="A"]) .energy-ticket { background: var(--ink); color: var(--panel); padding: clamp(13px, 4vw, 23px); --meter-fill: var(--accent); }
+:where(html[data-nutrium-renderer="A"]) .energy-ticket h2 { margin: 0; font-size: .8rem; font-weight: 780; letter-spacing: .095em; text-transform: uppercase; }
+:where(html[data-nutrium-renderer="A"]) .energy-number { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 9px; line-height: 1.02; margin: 6px 0 10px; }
+:where(html[data-nutrium-renderer="A"]) .energy-number strong { font-size: clamp(2.8rem, 13vw, 6.35rem); font-weight: 850; letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
+:where(html[data-nutrium-renderer="A"]) .energy-number span { font-size: .875rem; color: #e9e0d1; font-weight: 650; }
+:where(html[data-nutrium-renderer="A"]) .energy-ticket .meter {
+    border-color: #fffdf67a;
+    background: repeating-linear-gradient(128deg, transparent 0 5px, #fffdf62e 5px 6px, transparent 6px 9px);
+    height: 12px;
+}
+:where(html[data-nutrium-renderer="A"]) .energy-balance { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; margin-top: 7px; font-size: .76rem; }
+:where(html[data-nutrium-renderer="A"]) .energy-balance strong { color: var(--accent); font-variant-numeric: tabular-nums; }
+:where(html[data-nutrium-renderer="A"]) .ledger-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+:where(html[data-nutrium-renderer="A"]) .ledger-metrics.with-weight { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+:where(html[data-nutrium-renderer="A"]) .ledger-cell {
+    display: flex; flex-direction: column; align-items: start; text-align: left; min-width: 0; gap: 2px;
+    padding: clamp(6px, 2.4vw, 16px);
+    border: 0; border-top: var(--edge); border-radius: 0;
+    color: var(--ink); background: var(--metric-fill, var(--panel));
+}
+:where(html[data-nutrium-renderer="A"]) .ledger-cell + .ledger-cell { border-inline-start: var(--edge); }
+:where(html[data-nutrium-renderer="A"]) .ledger-cell > strong { font-size: clamp(1.05rem, 4.8vw, 1.9rem); font-weight: 850; line-height: 1.08; letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
+:where(html[data-nutrium-renderer="A"]) .ledger-cell :is(small, .ledger-label) { font-size: clamp(.72rem, 2.65vw, .81rem); }
+:where(html[data-nutrium-renderer="A"]) .ledger-label { font-weight: 770; }
+:where(html[data-nutrium-renderer="A"]) .weight-cell .ledger-label { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+:where(html[data-nutrium-renderer="A"]) .weight-cell.weight-only { grid-column: 1/-1; }
+:where(html[data-nutrium-renderer="A"]) .weight-cell:focus-visible { outline-offset: -4px; }
+:where(html[data-nutrium-renderer="A"]) .weight-cell:active:not(:disabled) { translate: none; background: #c9b2f3; }
+@media (hover: hover) {
+    :where(html[data-nutrium-renderer="A"]) button.weight-cell:not(:disabled):hover { background: #e4d7ff; }
+}
+:where(html[data-nutrium-renderer="A"]) .ledger-cell small { color: #413646; font-weight: 630; }
+:where(html[data-nutrium-renderer="A"]) .ledger-cell .meter { align-self: stretch; margin-top: auto; }
+:where(html[data-nutrium-renderer="A"]) [data-metric=protein] { --metric-fill: var(--protein); }
+:where(html[data-nutrium-renderer="A"]) [data-metric=fat] { --metric-fill: var(--fat); }
+:where(html[data-nutrium-renderer="A"]) [data-metric=carbs] { --metric-fill: var(--carbs); }
+:where(html[data-nutrium-renderer="A"]) [data-metric=weight] { --metric-fill: var(--weight); }
+:where(html[data-nutrium-renderer="A"]) .meter, :where(html[data-nutrium-renderer="A"]) .progress {
+    background: #211d2818;
+    border: 1px solid #211d2870;
+    border-radius: 2px;
+    height: 6px;
+    overflow: hidden;
+}
+:where(html[data-nutrium-renderer="A"]) .meter > span, :where(html[data-nutrium-renderer="A"]) .progress > span {
+    display: block; height: 100%; background: var(--meter-fill, var(--ink));
+    transform-origin: left center;
+    transition: transform 260ms var(--snap), width 260ms var(--snap);
+}
+:where(html[data-nutrium-renderer="A"]) .meter.over-target > span { background: repeating-linear-gradient(135deg, var(--meter-fill, var(--ink)) 0 4px, #a382a7 4px 6px); }
+
+:where(html[data-nutrium-renderer="A"]) .day-entries { margin-block: 19px 14px; }
+:where(html[data-nutrium-renderer="A"]) .section-rule { display: flex; align-items: center; gap: 9px; font-size: 1.2rem; margin-bottom: 10px; }
+:where(html[data-nutrium-renderer="A"]) .section-rule::after { content: ''; height: 2px; background: var(--ink); flex: 1; }
+:where(html[data-nutrium-renderer="A"]) .food-entries, :where(html[data-nutrium-renderer="A"]) .meal-diary-section > div[id] { display: grid; gap: 5px; }
+:where(html[data-nutrium-renderer="A"]) .food-line {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 9px;
+    width: 100%; text-align: start; align-items: center;
+}
+:where(html[data-nutrium-renderer="A"]) .food-line.meal-gap { margin-top: 6px; }
+:where(html[data-nutrium-renderer="A"]) .food-line-icon { display: grid; place-items: center; width: 33px; height: 33px; border-radius: 3px; background: var(--paper); border: 1px solid var(--ink); }
+:where(html[data-nutrium-renderer="A"]) .food-line-name { font-weight: 770; }
+:where(html[data-nutrium-renderer="A"]) .diary-empty, :where(html[data-nutrium-renderer="A"]) .report-empty {
+    padding: 15px 12px; border: 1px dashed var(--ink); border-radius: var(--radius);
+    background: var(--panel); font-size: .875rem; color: var(--muted);
+}
+:where(html[data-nutrium-renderer="A"]) .diary-empty { display: flex; gap: 9px; align-items: center; }
+:where(html[data-nutrium-renderer="A"]) .report-empty strong { font-size: 1.17rem; color: var(--ink); }
+:where(html[data-nutrium-renderer="A"]) .diary-actions { margin: 8px 0; }
+:where(html[data-nutrium-renderer="A"]) .meal-diary-section { margin: 8px 0; padding: 5px 8px; border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius); }
+:where(html[data-nutrium-renderer="A"]) .meal-diary-title-row { display: flex; align-items: center; gap: 6px; }
+:where(html[data-nutrium-renderer="A"]) .meal-diary-title { flex: 1; min-width: 0; margin: 0; font-size: 1.03rem; }
+:where(html[data-nutrium-renderer="A"]) .meal-diary-header {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 7px;
+    width: 100%; min-height: 44px; padding: 5px; border: 0; text-align: start; font: inherit;
+}
+:where(html[data-nutrium-renderer="A"]) .meal-diary-header .progress { grid-row: 2; grid-column: 1/-1; height: 4px; }
+:where(html[data-nutrium-renderer="A"]) .meal-diary-header small { font-size: .72rem; }
+:where(html[data-nutrium-renderer="A"]) .meal-diary-chevron { width: 6px; height: 6px; border: solid var(--ink); border-width: 0 1.5px 1.5px 0; rotate: -45deg; transition: rotate 170ms var(--snap); }
+:where(html[data-nutrium-renderer="A"]) .meal-diary-header[aria-expanded=true] .meal-diary-chevron { rotate: 45deg; }
+:where(html[data-nutrium-renderer="A"]) .meal-diary-header:has(.meal-diary-chevron) { grid-template-columns: minmax(0, 1fr) auto auto; }
+:where(html[data-nutrium-renderer="A"]) .meal-diary-add { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; padding: 0; background: var(--accent); }
+:where(html[data-nutrium-renderer="A"]) .meal-diary-section .food-line { border-width: 1px 0 0; border-color: var(--line); border-radius: 0; }
+
+:where(html[data-nutrium-renderer="A"]) .nav {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(95px, 1.12fr) minmax(0, 1fr); align-items: stretch;
+    position: fixed; z-index: 5; left: 50%; transform: translateX(-50%); bottom: 0;
+    width: min(100%, var(--size));
+    gap: 7px; border: var(--edge); border-bottom: 0; border-radius: 12px 12px 0 0;
+    background: var(--paper); padding: 7px max(8px, var(--safe-right)) calc(8px + var(--safe-bottom)) max(8px, var(--safe-left));
+}
+:where(html[data-nutrium-renderer="A"]) .nav button {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    border: 1px solid transparent; padding: 4px 2px; min-height: 53px; font-size: clamp(.73rem, 2.8vw, .875rem);
+}
+:where(html[data-nutrium-renderer="A"]) .nav button.active { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+:where(html[data-nutrium-renderer="A"]) .nav button.plus { border: var(--edge); font-size: .85rem; gap: 0; }
+:where(html[data-nutrium-renderer="A"]) :is(.nav .plus, .meal-diary-add)[aria-busy=true] {
+    translate: var(--depth) var(--depth); box-shadow: none; cursor: progress;
+}
+:where(html[data-nutrium-renderer="A"]) :is(.nav .plus, .meal-diary-add)[aria-busy=true] svg {
+    animation: nutrium-a-pending 540ms 160ms ease-in-out infinite alternate;
+}
+@keyframes nutrium-a-pending { to { opacity: .43; } }
+:where(html[data-nutrium-renderer="A"]) .nav :is(button:focus-visible) { outline-offset: 1px; }
+
+/* Modal surfaces share the same paper edge and shadow. */
+:where(html[data-nutrium-renderer="A"]) :is(.capture-overlay, .capture-scrim, .overlay) { position: fixed; inset: 0; z-index: 12; }
+:where(html[data-nutrium-renderer="A"]) .capture-scrim { pointer-events: none; background: #211d2878; }
+:where(html[data-nutrium-renderer="A"]) .overlay {
+    z-index: 20; display: flex; justify-content: center; align-items: flex-end;
+    padding: calc(var(--visible-top, 0px) + max(10px, var(--safe-top))) max(16px, var(--safe-right)) calc(var(--keyboard-inset, 0px) + max(12px, var(--safe-bottom))) max(12px, var(--safe-left));
+}
+:where(html[data-nutrium-renderer="A"]) .overlay::before {
+    content: ''; position: absolute; inset: 0; z-index: -1;
+    background: #211d2878; animation: nutrium-a-reveal 145ms ease-out;
+}
+:where(html[data-nutrium-renderer="A"]) .capture-backdrop, :where(html[data-nutrium-renderer="A"]) .weight-backdrop {
+    position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 0; padding: 0;
+    touch-action: none; background: transparent;
+}
+:where(html[data-nutrium-renderer="A"]) :is(.capture-backdrop, .weight-backdrop):not(:disabled):hover { background: transparent; }
+:where(html[data-nutrium-renderer="A"]) .sheet, :where(html[data-nutrium-renderer="A"]) .capture-panel {
+    position: relative; width: min(100%, 585px);
+    padding: var(--sheet-padding); background: var(--paper); border: var(--edge);
+    border-radius: 12px; box-shadow: 4px 4px 0 var(--ink);
+    max-height: var(--sheet-max-height); overflow: auto; overscroll-behavior: contain;
+    scroll-padding-block: 12px;
+}
+:where(html[data-nutrium-renderer="A"]) .capture-panel {
+    --capture-max-height: min(740px, calc(var(--sheet-max-height) - 10px));
+    position: absolute; margin-inline: auto;
+    inset-inline: max(12px, var(--safe-left)) max(16px, var(--safe-right));
+    width: auto; max-width: 585px; max-height: var(--capture-max-height);
+    bottom: calc(var(--keyboard-inset, 0px) + max(12px, var(--safe-bottom)));
+    scroll-padding-block-start: calc(60px + var(--sheet-padding));
+}
+:where(html[data-nutrium-renderer="A"]) .sheet :is(h2, p), :where(html[data-nutrium-renderer="A"]) .sheet .settings-group { margin: 0; }
+:where(html[data-nutrium-renderer="A"]) .sheet > h2, :where(html[data-nutrium-renderer="A"]) .sheet > .row:first-child > h2, :where(html[data-nutrium-renderer="A"]) .sheet-heading h2 { font-size: clamp(1.45rem, 6vw, 2.15rem); }
+:where(html[data-nutrium-renderer="A"]) .sheet > h2, :where(html[data-nutrium-renderer="A"]) .sheet > .row:first-child, :where(html[data-nutrium-renderer="A"]) .sheet-heading { border-bottom: var(--edge); padding-bottom: 10px; }
+:where(html[data-nutrium-renderer="A"]) .sheet-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+:where(html[data-nutrium-renderer="A"]) .sheet-heading h2 { margin: 0; text-wrap: balance; }
+:where(html[data-nutrium-renderer="A"]) .sheet-heading .sheet-tool {
+    flex: none; --depth: 1px; box-shadow: none; background: transparent;
+}
+:where(html[data-nutrium-renderer="A"]) .capture-panel .sheet-heading {
+    position: sticky; z-index: 1; top: calc(-1 * var(--sheet-padding));
+    margin: calc(-1 * var(--sheet-padding)) calc(-1 * var(--sheet-padding)) 0;
+    padding: var(--sheet-padding) var(--sheet-padding) 9px;
+    background: var(--paper);
+}
+:where(html[data-nutrium-renderer="A"]) .capture-panel .sheet-heading h2 { font-size: clamp(1.2rem, 5.65vw, 2rem); }
+:where(html[data-nutrium-renderer="A"]) .capture-panel.keyboard-open { scroll-padding-block-start: 12px; }
+:where(html[data-nutrium-renderer="A"]) .capture-panel.keyboard-open .sheet-heading { position: relative; top: auto; }
+@media (max-height: 430px) {
+    :where(html[data-nutrium-renderer="A"]) .capture-panel { scroll-padding-block-start: 12px; }
+    :where(html[data-nutrium-renderer="A"]) .capture-panel .sheet-heading { position: relative; top: auto; }
+}
+:where(html[data-nutrium-renderer="A"]) .settings-confirm-overlay { align-items: center; }
+:where(html[data-nutrium-renderer="A"]) .settings-confirm-overlay .sheet { max-width: 440px; }
+:where(html[data-nutrium-renderer="A"]) .photo-source-option { display: flex; align-items: center; text-align: start; gap: 10px; }
+:where(html[data-nutrium-renderer="A"]) .photo-source-icon { background: var(--info); }
+:where(html[data-nutrium-renderer="A"]) .app-banner {
+    position: fixed; z-index: 40; top: calc(var(--visible-top, 0px) + var(--safe-top) + 10px);
+    left: 50%; transform: translateX(-50%); width: min(calc(100% - 29px), 580px); overflow-wrap: anywhere;
+    border: var(--edge); border-radius: var(--radius); box-shadow: 4px 4px 0 var(--ink);
+    background: var(--accent-light);
+}
+:where(html[data-nutrium-renderer="A"]) .app-banner.banner-error { background: var(--danger-fill); color: var(--danger); }
+:where(html[data-nutrium-renderer="A"]) .app-banner .banner-message { display: flex; justify-content: space-between; align-items: center; text-align: start; gap: 12px; width: 100%; background: transparent; border: 0; touch-action: none; translate: none; }
+:where(html[data-nutrium-renderer="A"]) .banner-message small { display: block; }
+:where(html[data-nutrium-renderer="A"]) .banner-message > span:last-child { font-size: 1.4rem; }
+:where(html[data-nutrium-renderer="A"]) .banner-actions { padding: 0 10px 10px; }
+:where(html[data-nutrium-renderer="A"]) .update-changes { margin: 0; padding-inline-start: 20px; font-size: .875rem; }
+:where(html[data-nutrium-renderer="A"]) .update-changes li + li { margin-top: 6px; }
+
+:where(html[data-nutrium-renderer="A"]) .composer {
+    gap: 0;
+    background: var(--panel); border: var(--edge); border-radius: var(--radius);
+    box-shadow: 3px 3px 0 var(--ink);
+}
+:where(html[data-nutrium-renderer="A"]) .composer:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+:where(html[data-nutrium-renderer="A"]) .composer-input { display: grid; }
+:where(html[data-nutrium-renderer="A"]) .composer-input > * { grid-area: 1 / 1; }
+:where(html[data-nutrium-renderer="A"]) .composer-text { gap: 0; }
+:where(html[data-nutrium-renderer="A"]) .composer-text.covered { visibility: hidden; }
+:where(html[data-nutrium-renderer="A"]) .voice-status {
+    display: grid; align-content: center; gap: 2px; padding-inline: 8px; text-align: center;
+    color: var(--danger); font-size: .82rem; pointer-events: none;
+}
+:where(html[data-nutrium-renderer="A"]) .composer-label {
+    padding: 8px 11px 0; font-weight: 800; font-size: .77rem;
+    color: var(--muted);
+}
+:where(html[data-nutrium-renderer="A"]) .composer textarea {
+    min-height: 60px; max-height: min(160px, 35vh); resize: none; border: 0; background: transparent; padding: 7px 11px;
+}
+:where(html[data-nutrium-renderer="A"]) .composer textarea:focus { outline: none; }
+:where(html[data-nutrium-renderer="A"]) .composer-row { gap: 5px; padding: 6px; border-top: 1px solid var(--line); background: #efe9dd; border-radius: 0 0 6px 6px; }
+:where(html[data-nutrium-renderer="A"]) .composer.recording .composer-row { background: var(--danger-fill); }
+:where(html[data-nutrium-renderer="A"]) .composer-icon { min-width: 44px; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; }
+:where(html[data-nutrium-renderer="A"]) .composer-row .primary { box-shadow: 2px 2px 0 var(--ink); }
+:where(html[data-nutrium-renderer="A"]) .thumbs { display: flex; gap: 7px; overflow-x: auto; padding: 8px; }
+:where(html[data-nutrium-renderer="A"]) .thumb { position: relative; flex: 0 0 76px; }
+:where(html[data-nutrium-renderer="A"]) .thumb img { width: 76px; height: 76px; object-fit: cover; border: 1px solid var(--ink); border-radius: 4px; display: block; }
+:where(html[data-nutrium-renderer="A"]) .thumb button { width: 100%; font-size: .69rem; padding: 4px 2px; }
+:where(html[data-nutrium-renderer="A"]) .composer .thumb button { position: absolute; top: 1px; right: 1px; width: 44px; background: var(--panel); font-size: 1.3rem; }
+:where(html[data-nutrium-renderer="A"]) .voice-levels { height: 32px; width: min(100%, 150px); margin-inline: auto; overflow: hidden; }
+:where(html[data-nutrium-renderer="A"]) .voice-level-track { height: 100%; width: calc(100% * 25 / 24); display: grid; grid-template-columns: repeat(25, minmax(0, 1fr)); place-items: center; }
+:where(html[data-nutrium-renderer="A"]) .voice-level-track span { width: 56%; height: 26px; border-radius: 2px; background: var(--danger); }
+:where(html[data-nutrium-renderer="A"]) .period-control { display: grid; gap: 3px; padding: 3px; background: #e8dfd3; border: 1px solid var(--ink); border-radius: 6px; }
+:where(html[data-nutrium-renderer="A"]) .period-control button { border: 1px solid transparent; background: var(--panel); border-radius: 4px; font-size: .77rem; padding: 4px; }
+:where(html[data-nutrium-renderer="A"]) .period-control .selected { color: var(--panel); background: var(--ink); }
+:where(html[data-nutrium-renderer="A"]) .capture-meal-picker { display: flex; overflow-x: auto; }
+:where(html[data-nutrium-renderer="A"]) .capture-meal-picker button { flex: 1 0 auto; padding-inline: 8px; }
+:where(html[data-nutrium-renderer="A"]) .capture-meal-picker button:focus-visible { outline-offset: -3px; }
+:where(html[data-nutrium-renderer="A"]) .capture-food-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+:where(html[data-nutrium-renderer="A"]) .capture-meals { gap: 8px; }
+:where(html[data-nutrium-renderer="A"]) .capture-meals[inert] { opacity: .58; }
+:where(html[data-nutrium-renderer="A"]) .capture-alternatives { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; }
+:where(html[data-nutrium-renderer="A"]) .capture-alternatives:empty { display: none; }
+:where(html[data-nutrium-renderer="A"]) .capture-alternatives small { flex: 1 1 120px; padding-block: 4px; }
+:where(html[data-nutrium-renderer="A"]) .manual-action {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px;
+    border: 0; font-size: .82rem; text-decoration: underline; text-underline-offset: .22em; text-align: start;
+}
+:where(html[data-nutrium-renderer="A"]) .manual-action:active:not(:disabled) { translate: none; }
+:where(html[data-nutrium-renderer="A"]) .library-tools { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+:where(html[data-nutrium-renderer="A"]) .library-tools input { flex: 1 1 130px; }
+:where(html[data-nutrium-renderer="A"]) .library-empty { border: 1px dashed var(--line); border-radius: var(--radius); padding: 10px 12px; color: var(--muted); font-size: .83rem; }
+:where(html[data-nutrium-renderer="A"]) .create-meal-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; background: var(--accent-light); }
+:where(html[data-nutrium-renderer="A"]) .create-meal-button.compact { font-size: .82rem; padding-inline: 8px; box-shadow: 1px 1px 0 var(--ink); --depth: 1px; }
+:where(html[data-nutrium-renderer="A"]) .masthead .create-meal-button { justify-self: start; }
+:where(html[data-nutrium-renderer="A"]) .saved-meal {
+    display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: stretch;
+    border: var(--edge); border-radius: var(--radius); background: var(--panel);
+}
+:where(html[data-nutrium-renderer="A"]) .saved-meal-card {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; text-align: start;
+    gap: 3px 8px; min-width: 0; border: 0; border-radius: 6px 0 0 6px; padding: 7px 9px; font-size: .9rem;
+}
+:where(html[data-nutrium-renderer="A"]) .saved-meal-name { grid-column: 1 / -1; line-height: 1.24; font-weight: 680; }
+:where(html[data-nutrium-renderer="A"]) .saved-meal-amount { font-size: .85em; font-weight: 500; }
+:where(html[data-nutrium-renderer="A"]) .saved-meal-calories { text-align: end; font-size: .9em; font-variant-numeric: tabular-nums; }
+:where(html[data-nutrium-renderer="A"]) .saved-meal-calories small { font-size: .83em; font-weight: 550; }
+:where(html[data-nutrium-renderer="A"]) .saved-meal-add {
+    display: grid; place-items: center; width: 44px; min-height: 44px; padding: 0;
+    border: 0; border-inline-start: 1px solid var(--ink); border-radius: 0 6px 6px 0; background: var(--accent-light);
+}
+:where(html[data-nutrium-renderer="A"]) .saved-meal-add:not(:disabled):active { background: var(--accent); }
+:where(html[data-nutrium-renderer="A"]) .saved-meal button:active:not(:disabled) { translate: none !important; }
+:where(html[data-nutrium-renderer="A"]) .saved-meal button:focus-visible { outline-offset: -4px; }
+:where(html[data-nutrium-renderer="A"]) .recognition-progress { min-height: 120px; justify-content: center; flex-direction: column; background: var(--info); border: var(--edge); border-radius: var(--radius); text-align: center; }
+:where(html[data-nutrium-renderer="A"]) .recognition-progress .spinner { margin: 0; }
+:where(html[data-nutrium-renderer="A"]) .meal-picker { display: flex; align-items: center; justify-content: space-between; }
+:where(html[data-nutrium-renderer="A"]) .meal-picker select { width: auto; max-width: 67%; }
+
+:where(html[data-nutrium-renderer="A"]) .review-card { margin: 0; background: var(--panel); box-shadow: 3px 3px 0 var(--ink); }
+:where(html[data-nutrium-renderer="A"]) .food-card-heading { align-items: center; flex-wrap: wrap; }
+:where(html[data-nutrium-renderer="A"]) .food-card-heading h2 { flex: 1 1 110px; margin: 0; }
+:where(html[data-nutrium-renderer="A"]) .portion-amount, :where(html[data-nutrium-renderer="A"]) .settings-amount {
+    display: flex; flex: none; align-items: center; gap: 3px; min-height: 44px; max-width: 100%;
+    padding: 0 6px; border: var(--edge); border-radius: 5px; background: var(--accent-light);
+}
+:where(html[data-nutrium-renderer="A"]) .portion-amount input, :where(html[data-nutrium-renderer="A"]) .settings-amount input { border: 0; padding: 0; background: transparent; text-align: right; font-weight: 750; font-variant-numeric: tabular-nums; }
+:where(html[data-nutrium-renderer="A"]) .portion-amount:focus-within, :where(html[data-nutrium-renderer="A"]) .settings-amount:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+:where(html[data-nutrium-renderer="A"]) .portion-amount input:focus, :where(html[data-nutrium-renderer="A"]) .settings-amount input:focus { outline: none; }
+:where(html[data-nutrium-renderer="A"]) .portion-amount span { font-size: .75rem; }
+:where(html[data-nutrium-renderer="A"]) .edit-values { margin-top: 10px; }
+:where(html[data-nutrium-renderer="A"]) .remove-food { flex: none; width: 44px; padding: 0; font-size: 1.3rem; }
+:where(html[data-nutrium-renderer="A"]) .nutrition-grid {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    border: 1px solid var(--ink); border-radius: 5px; margin: 12px 0 0; overflow: hidden;
+}
+:where(html[data-nutrium-renderer="A"]) .nutrition-grid > div { background: var(--metric-fill, var(--accent-light)); display: grid; align-content: start; padding: 6px; min-width: 0; font-size: .875rem; }
+:where(html[data-nutrium-renderer="A"]) .nutrition-grid > div + div { border-inline-start: 1px solid var(--ink); }
+:where(html[data-nutrium-renderer="A"]) .nutrition-grid small { color: #413646; font-size: .69rem; }
+:where(html[data-nutrium-renderer="A"]) .initial-macros.nutrition-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+:where(html[data-nutrium-renderer="A"]) .initial-target-preview { display: grid; gap: 8px; }
+:where(html[data-nutrium-renderer="A"]) .initial-target-preview .metric { font-size: 2.3rem; }
+:where(html[data-nutrium-renderer="A"]) .initial-target-preview .calorie-value small { font-size: .85rem; letter-spacing: 0; white-space: nowrap; }
+:where(html[data-nutrium-renderer="A"]) .basis-row { display: grid; grid-template-columns: minmax(0, .62fr) minmax(0, 1fr); align-items: center; gap: 8px; }
+:where(html[data-nutrium-renderer="A"]) .basis-row select { flex: 0 1 92px; }
+:where(html[data-nutrium-renderer="A"]) .basis-row input { flex: 1; }
+:where(html[data-nutrium-renderer="A"]) .food-fields .basis-row:first-child { grid-template-columns: minmax(0, 1fr); }
+:where(html[data-nutrium-renderer="A"]) .proposal-comparison { width: 100%; border-collapse: collapse; font-size: .8rem; background: var(--panel); }
+:where(html[data-nutrium-renderer="A"]) .proposal-comparison :is(th,td) { text-align: end; padding: 6px 4px; border: 1px solid var(--line); }
+:where(html[data-nutrium-renderer="A"]) .proposal-comparison :is(th,td):first-child { text-align: start; }
+:where(html[data-nutrium-renderer="A"]) .proposal-comparison thead { background: var(--info); }
+:where(html[data-nutrium-renderer="A"]) .proposal-comparison td:last-child { background: var(--accent-light); }
+:where(html[data-nutrium-renderer="A"]) .weight-input { max-width: 45%; }
+:where(html[data-nutrium-renderer="A"]) .profile-row { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+:where(html[data-nutrium-renderer="A"]) .profile-row:last-child { border: 0; padding-bottom: 0; }
+:where(html[data-nutrium-renderer="A"]) .reference-summary > strong { flex: 0 0 auto; }
+:where(html[data-nutrium-renderer="A"]) .expenditure-label { position: relative; }
+:where(html[data-nutrium-renderer="A"]) .expenditure-tip {
+    position: absolute; z-index: 6; left: 0; top: calc(100% + 4px);
+    width: min(245px, calc(100vw - 64px)); background: var(--info); border: var(--edge);
+    box-shadow: 3px 3px 0 var(--ink); padding: 10px; border-radius: 5px; font-size: .79rem;
+}
+:where(html[data-nutrium-renderer="A"]) .info-button { width: 32px; min-height: 32px; padding: 0; border-radius: 50%; font-size: .85rem; }
+
+/* Settings use ruled groups and inset controls. */
+:where(html[data-nutrium-renderer="A"]) .settings-root { display: grid; align-items: start; gap: 14px; }
+:where(html[data-nutrium-renderer="A"]) .settings-group { margin: 0 0 15px; }
+:where(html[data-nutrium-renderer="A"]) .settings-root .settings-group, :where(html[data-nutrium-renderer="A"]) .stack > .settings-group { margin: 0; }
+:where(html[data-nutrium-renderer="A"]) .settings-group-title {
+    background: var(--ink); color: var(--panel); width: fit-content; max-width: 100%; margin: 0;
+    border-radius: 5px 5px 0 0; padding: 5px 10px 6px; font-size: .79rem; letter-spacing: .01em;
+}
+:where(html[data-nutrium-renderer="A"]) .settings-panel.panel { margin: 0; padding: 0; }
+:where(html[data-nutrium-renderer="A"]) .settings-group:has(.settings-group-title) .settings-panel { border-top-left-radius: 0; }
+:where(html[data-nutrium-renderer="A"]) .settings-row {
+    display: flex; align-items: center; gap: 8px; width: 100%; min-height: 51px; padding: 8px 11px;
+    background: transparent; border: 0; border-radius: 0; text-align: start; font-size: .92rem; font-weight: 680;
+    text-decoration: none; color: var(--ink);
+}
+:where(html[data-nutrium-renderer="A"]) .settings-row + .settings-row, :where(html[data-nutrium-renderer="A"]) .settings-days { border-top: 1px solid var(--line); }
+:where(html[data-nutrium-renderer="A"]) .settings-row:active:not(:disabled) { translate: none; }
+:where(html[data-nutrium-renderer="A"]) .settings-row.settings-danger { color: var(--danger); }
+:where(html[data-nutrium-renderer="A"]) .settings-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+:where(html[data-nutrium-renderer="A"]) .settings-label small { display: block; font-size: .75rem; font-weight: 500; margin-top: 3px; }
+:where(html[data-nutrium-renderer="A"]) .settings-value { max-width: 48%; min-width: 0; text-align: end; color: var(--muted); font-size: .81rem; font-weight: 580; }
+:where(html[data-nutrium-renderer="A"]) .settings-icon { width: 32px; height: 32px; flex: none; padding: 6px; border: 1px solid var(--ink); border-radius: 4px; background: var(--info); }
+:where(html[data-nutrium-renderer="A"]) .settings-chevron { width: 17px; height: 17px; flex: none; }
+:where(html[data-nutrium-renderer="A"]) .settings-choice, :where(html[data-nutrium-renderer="A"]) .settings-switch-row { cursor: pointer; }
+:where(html[data-nutrium-renderer="A"]) .settings-choice:has(input:checked) { background: var(--accent-light); }
+:where(html[data-nutrium-renderer="A"]) .settings-note { font-size: .82rem; color: var(--muted); margin: 8px 0 13px; }
+:where(html[data-nutrium-renderer="A"]) .settings-row > :is(input[type=date], input[aria-label="Название"]) { width: min(58%, 180px); }
+:where(html[data-nutrium-renderer="A"]) .settings-row:has(select) { flex-wrap: wrap; }
+:where(html[data-nutrium-renderer="A"]) .settings-row:has(select) .settings-label { flex: 1 1 110px; }
+:where(html[data-nutrium-renderer="A"]) .settings-row select { flex: 1 1 145px; width: auto; max-width: 100%; }
+:where(html[data-nutrium-renderer="A"]) .settings-days { padding: 10px; }
+:where(html[data-nutrium-renderer="A"]) .settings-weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin-top: 8px; }
+:where(html[data-nutrium-renderer="A"]) .settings-weekdays button { padding: 3px 0; font-size: .73rem; }
+:where(html[data-nutrium-renderer="A"]) .settings-actions { display: grid; gap: 8px; margin-top: 10px; }
+:where(html[data-nutrium-renderer="A"]) .settings-amount input[type=number] { width: 5ch; }
+:where(html[data-nutrium-renderer="A"]) .distribution-error { margin: 7px 10px 10px; }
+:where(html[data-nutrium-renderer="A"]) .day-boundary-slider { position: relative; padding-top: 32px; }
+:where(html[data-nutrium-renderer="A"]) .day-boundary-slider input { display: block; padding: 0; background: transparent; border: 0; touch-action: pan-y; cursor: pointer; }
+:where(html[data-nutrium-renderer="A"]) .day-boundary-bubble {
+    position: absolute; top: 0; left: clamp(29px, var(--position), calc(100% - 29px));
+    translate: -50%; border: var(--edge); border-radius: 4px; background: var(--accent);
+    padding: 3px 6px; font-size: .82rem; font-weight: 800; font-variant-numeric: tabular-nums; pointer-events: none;
+}
+:where(html[data-nutrium-renderer="A"]) .day-boundary-ticks { display: flex; justify-content: space-between; font-size: .73rem; margin-bottom: 12px; }
+:where(html[data-nutrium-renderer="A"]) .meal-layout-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+:where(html[data-nutrium-renderer="A"]) .meal-layout-option { min-width: 0; padding: 8px; background: var(--panel); border: var(--edge); border-radius: var(--radius); cursor: pointer; }
+:where(html[data-nutrium-renderer="A"]) .meal-layout-option.chosen { background: var(--accent); box-shadow: 2px 2px 0 var(--ink); }
+:where(html[data-nutrium-renderer="A"]) .meal-example { display: grid; gap: 4px; padding: 6px; background: var(--panel); border: 1px solid var(--ink); border-radius: 3px; font-size: .73rem; }
+:where(html[data-nutrium-renderer="A"]) .meal-example span { padding-bottom: 2px; border-bottom: 1px solid var(--line); }
+:where(html[data-nutrium-renderer="A"]) .meal-period-list > button { text-align: start; }
+:where(html[data-nutrium-renderer="A"]) .meal-period-list > button + button { border-top: 1px solid var(--line); }
+:where(html[data-nutrium-renderer="A"]) .quota-row { gap: 14px; }
+:where(html[data-nutrium-renderer="A"]) .quota-row .progress { min-width: 45px; }
+:where(html[data-nutrium-renderer="A"]) .survey-details > label { margin-bottom: 12px; }
+
+:where(html[data-nutrium-renderer="A"]) .chart-tile { position: relative; box-shadow: 4px 4px 0 var(--ink); }
+:where(html[data-nutrium-renderer="A"]) .chart-tile h2 { margin: 0 0 10px; }
+:where(html[data-nutrium-renderer="A"]) .history-period-control button { font-size: .75rem; }
+:where(html[data-nutrium-renderer="A"]) .chart-readout {
+    display: grid; align-items: center; min-height: 6.2rem; padding: 8px 11px; margin: 9px 0 4px;
+    background: var(--metric-fill, var(--accent-light)); border: 1px solid var(--ink); border-radius: 5px;
+    font-variant-numeric: tabular-nums;
+}
+:where(html[data-nutrium-renderer="A"]) .chart-readout > * { grid-area: 1 / 1; min-width: 0; }
+:where(html[data-nutrium-renderer="A"]) .chart-overview {
+    display: grid; gap: 2px;
+}
+:where(html[data-nutrium-renderer="A"]) .chart-overview .metric { font-size: clamp(1.7rem, 6vw, 2.7rem); }
+:where(html[data-nutrium-renderer="A"]) .chart-overview .metric small { font-size: .83rem; letter-spacing: 0; }
+:where(html[data-nutrium-renderer="A"]) .chart-overview.selection-active { visibility: hidden; }
+:where(html[data-nutrium-renderer="A"]) .chart-range { font-size: .72rem; }
+:where(html[data-nutrium-renderer="A"]) .history-viewport { position: relative; isolation: isolate; margin: 5px 0 0; }
+:where(html[data-nutrium-renderer="A"]) .history-plot { display: block; width: 100%; overflow: hidden; pointer-events: none; user-select: none; }
+:where(html[data-nutrium-renderer="A"]) .history-scroll {
+    position: absolute; inset: 0 var(--plot-right) 0 var(--plot-left); z-index: 2; direction: ltr; overflow-x: auto; overflow-y: hidden;
+    scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; user-select: none; -webkit-touch-callout: none;
+    cursor: crosshair;
+}
+:where(html[data-nutrium-renderer="A"]) .history-scroll.mouse-dragging { cursor: grabbing; }
+:where(html[data-nutrium-renderer="A"]) .history-scroll:focus-visible { outline-width: 2px; outline-offset: -2px; border-radius: 3px; }
+:where(html[data-nutrium-renderer="A"]) .history-scroll::-webkit-scrollbar { display: none; }
+:where(html[data-nutrium-renderer="A"]) .history-scroll-track { display: flex; height: 100%; pointer-events: none; }
+:where(html[data-nutrium-renderer="A"]) .history-chunk { flex: none; height: 100%; }
+:where(html[data-nutrium-renderer="A"]) .history-chunk svg { display: block; width: 100%; height: 100%; overflow: visible; }
+:where(html[data-nutrium-renderer="A"]) .history-scroll.page-scroll:not(.mouse-dragging) { scroll-snap-type: x mandatory; }
+:where(html[data-nutrium-renderer="A"]) .history-scroll.page-scroll .history-chunk { scroll-snap-align: start; }
+:where(html[data-nutrium-renderer="A"]) .history-plot text, :where(html[data-nutrium-renderer="A"]) .history-chunk text, :where(html[data-nutrium-renderer="A"]) .report-weight-plot text { font-size: 10px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+:where(html[data-nutrium-renderer="A"]) .selection-line {
+    position: absolute; z-index: 1; top: -9px; bottom: var(--plot-bottom); width: 1.5px;
+    background: var(--ink); left: var(--selection-x); translate: -50%; pointer-events: none;
+}
+:where(html[data-nutrium-renderer="A"]) .selection-line::before {
+    content: ''; position: absolute; top: 0; left: 50%; translate: -50%; width: 8px; height: 5px; background: var(--ink);
+}
+:where(html[data-nutrium-renderer="A"]) .chart-selection { font-size: .75rem; line-height: 1.2; }
+:where(html[data-nutrium-renderer="A"]) .selection-value { font-size: 1.32rem; font-weight: 820; margin-block: 2px; }
+:where(html[data-nutrium-renderer="A"]) .chart-selection small { display: block; font-size: .7rem; }
+:where(html[data-nutrium-renderer="A"]) .chart-empty {
+    display: grid; place-items: center; min-height: 96px; padding: 12px;
+    border: 1px solid var(--line); border-top: 0; border-right: 0;
+    background: repeating-linear-gradient(to top, transparent 0 23px, var(--line) 23px 24px);
+}
+:where(html[data-nutrium-renderer="A"]) .chart-empty p {
+    color: var(--muted); font-size: .84rem; background: var(--panel); padding: 5px 9px; border: 1px solid var(--line); border-radius: 4px;
+}
+:where(html[data-nutrium-renderer="A"]) .chart-legend { gap: 5px 10px; }
+:where(html[data-nutrium-renderer="A"]) .chart-legend small { display: inline-flex; align-items: center; gap: 4px; }
+:where(html[data-nutrium-renderer="A"]) .legend-swatch, :where(html[data-nutrium-renderer="A"]) .weight-dot, :where(html[data-nutrium-renderer="A"]) .weight-mean-swatch, :where(html[data-nutrium-renderer="A"]) .target-swatch { display: inline-block; flex: none; width: 11px; height: 11px; border: 1px solid var(--ink); }
+:where(html[data-nutrium-renderer="A"]) .weight-dot { border-radius: 50%; }
+:where(html[data-nutrium-renderer="A"]) .weight-mean-swatch { width: 16px; height: 3px; border: 0; }
+:where(html[data-nutrium-renderer="A"]) .target-swatch { width: 16px; height: 0; border: 0; border-top: 2px dashed var(--ink); }
+:where(html[data-nutrium-renderer="A"]) .report-list button { display: flex; align-items: center; justify-content: space-between; text-align: start; }
+:where(html[data-nutrium-renderer="A"]) .report-detail { background: var(--paper); border: 0; padding: 0; gap: 15px; }
+:where(html[data-nutrium-renderer="A"]) .report-section {
+    background: var(--panel); border: var(--edge); border-radius: var(--radius);
+    box-shadow: 3px 3px 0 var(--ink); padding: 13px;
+}
+:where(html[data-nutrium-renderer="A"]) .report-section h3 { margin: 0; padding-bottom: 8px; border-bottom: var(--edge); }
+:where(html[data-nutrium-renderer="A"]) .report-section .row > strong { flex: none; text-align: end; max-width: 52%; font-variant-numeric: tabular-nums; }
+:where(html[data-nutrium-renderer="A"]) .report-weight-plot { display: block; width: 100%; }
+:where(html[data-nutrium-renderer="A"]) .report-estimate { padding-top: 8px; border-top: 1px solid var(--line); }
+
+:where(html[data-nutrium-renderer="A"]) .gesture-moving { will-change: translate; }
+:where(html[data-nutrium-renderer="A"]) main.gesture-moving { position: relative; z-index: 1; background: var(--paper); box-shadow: -3px 0 0 var(--ink); }
+:where(html[data-nutrium-renderer="A"]) .gesture-preview { position: fixed; inset: 0; overflow: hidden; z-index: 0; background: var(--paper); pointer-events: none; }
+:where(html[data-nutrium-renderer="A"]) details[open] > :not(summary) { animation: nutrium-a-reveal 160ms ease-out; }
+@keyframes nutrium-a-reveal { from { opacity: 0; } to { opacity: 1; } }
+
+@media (min-width: 620px) {
+    :where(html[data-nutrium-renderer="A"]) .settings-root { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    :where(html[data-nutrium-renderer="A"]) .welcome-feature { padding: 17px; }
+}
+@media (max-width: 355px) {
+    :where(html[data-nutrium-renderer="A"]) .food-line { grid-template-columns: minmax(0, 1fr) auto; gap: 5px; }
+    :where(html[data-nutrium-renderer="A"]) .food-line .food-line-icon { display: none; }
+    :where(html[data-nutrium-renderer="A"]) .ledger-cell { padding-inline: 5px; }
+    :where(html[data-nutrium-renderer="A"]) .ledger-cell > strong { font-size: 1.02rem; }
+    :where(html[data-nutrium-renderer="A"]) .weight-cell .ledger-label { gap: 2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    :where(html[data-nutrium-renderer="A"]) *, :where(html[data-nutrium-renderer="A"]) *::before, :where(html[data-nutrium-renderer="A"]) *::after { animation-duration: 0s !important; transition-duration: 0s !important; }
+    :where(html[data-nutrium-renderer="A"]) button:active:not(:disabled) { translate: none !important; }
+    :where(html[data-nutrium-renderer="A"]) .voice-level-track { transform: none !important; }
+}
+:where(html[data-nutrium-renderer="A"]) .report-metric .progress { --meter-fill: var(--metric-fill, var(--accent)); height: 9px; }
+:where(html[data-nutrium-renderer="A"]) .sheet:focus-visible, :where(html[data-nutrium-renderer="A"]) .capture-panel:focus-visible, :where(html[data-nutrium-renderer="A"]) .food-camera:focus-visible { outline-offset: -5px; }
+:where(html[data-nutrium-renderer="A"]) .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+:where(html[data-nutrium-renderer="A"]) [data-nutrium-screen=privacy] .masthead h1 { font-size: clamp(1.49rem, 7vw, 3.65rem); }
+:where(html[data-nutrium-renderer="A"]) .food-line { grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 3px 8px; }
+:where(html[data-nutrium-renderer="A"]) .food-line.has-nutrition { grid-template-columns: auto minmax(0, 1fr) auto; }
+:where(html[data-nutrium-renderer="A"]) .food-line .food-line-icon { grid-row: 1 / span 2; align-self: center; }
+:where(html[data-nutrium-renderer="A"]) .food-line-name { line-height: 1.24; }
+:where(html[data-nutrium-renderer="A"]) .food-line-name small { margin-top: 2px; }
+:where(html[data-nutrium-renderer="A"]) .entry-energy { text-align: end; line-height: 1.24; max-width: 13ch; }
+:where(html[data-nutrium-renderer="A"]) .entry-energy small { font-size: .73rem; font-weight: 500; }
+:where(html[data-nutrium-renderer="A"]) .entry-macros { grid-column: 2/-1; font-variant-numeric: tabular-nums; }
+:where(html[data-nutrium-renderer="A"]) .history-series .excluded { opacity: .56; }
+@media (max-width: 355px) {
+    :where(html[data-nutrium-renderer="A"]) .food-line { grid-template-columns: minmax(0, 1fr); }
+    :where(html[data-nutrium-renderer="A"]) .food-line.has-nutrition { grid-template-columns: minmax(0, 1fr) auto; }
+    :where(html[data-nutrium-renderer="A"]) .entry-macros { grid-column: 1/-1; }
+}
+:where(html[data-nutrium-renderer="A"]) .composer-send { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: .79rem; padding-inline: 8px; }
+:where(html[data-nutrium-renderer="A"]) .settings-icon, :where(html[data-nutrium-renderer="A"]) .photo-source-icon { stroke-width: 1.85; }
+@media (max-width: 355px) {
+    :where(html[data-nutrium-renderer="A"]) .sheet-heading .header-tools { gap: 5px; }
+    :where(html[data-nutrium-renderer="A"]) .sheet-heading .icon-button:not(.sheet-tool) { --depth: 2px; }
+}
+:where(html[data-nutrium-renderer="A"]) :is(.capture-overlay, .overlay):has(> [data-a-modal-top]) { z-index: 26; }
+:where(html[data-nutrium-renderer="A"]) .primary:disabled {
+    opacity: 1;
+    color: #625962;
+    background: #e7e1d5;
+    border-color: #9c9099;
+    box-shadow: none;
+}
+:where(html[data-nutrium-renderer="A"]) .capture-backdrop:active:not(:disabled), :where(html[data-nutrium-renderer="A"]) .weight-backdrop:active:not(:disabled) { translate: none; }
+@media (prefers-reduced-motion: reduce) {
+    :where(html[data-nutrium-renderer="A"]) .voice-level-track span { transform: none !important; height: 7px; }
+}
+
+:where(html[data-nutrium-renderer="A"]) .food-line-name small { display: block; font-weight: 520; }
+:where(html[data-nutrium-renderer="A"]) .feedback-attachment { display: grid; gap: 5px; }
+@media (max-width: 355px) {
+    :where(html[data-nutrium-renderer="A"]) [data-nutrium-screen=privacy] .masthead h1 { font-size: clamp(1.34rem, 7vw, 2rem); }
+}
+
+:where(html[data-nutrium-renderer="A"]) .pilot-welcome .pilot-callout {background:var(--accent);border:2px solid var(--ink);border-radius:4px;box-shadow:3px 3px 0 var(--ink);color:var(--ink)}
+
+:root[data-nutrium-renderer="A"] { --feedback-check:var(--ink); }
+
+/* Switch visuals: shared native control and calculated thumb geometry. */
+:where(html[data-nutrium-renderer="A"]) .settings-switch-track { --switch-width:47px; --switch-height:27px; --switch-thumb:19px; --switch-border:2px; border:var(--edge); border-radius:5px; background:#e8dfd3; transition:background-color 140ms; }
+:where(html[data-nutrium-renderer="A"]) .settings-switch-thumb { border:1px solid var(--ink); border-radius:2px; background:var(--panel); transition:translate 175ms var(--snap),background-color 140ms; }
+:where(html[data-nutrium-renderer="A"]) .settings-switch:checked + .settings-switch-track { background:var(--accent); }
+:where(html[data-nutrium-renderer="A"]) .settings-switch:checked + .settings-switch-track .settings-switch-thumb { background:var(--ink); }
+
+/* An actionable checklist strip rather than a fourth coloured metric ticket. */
+:where(html[data-nutrium-renderer="A"]) .day-completeness {
+    border-block: 2px solid var(--ink);
+    padding-block: 12px;
+}
+:where(html[data-nutrium-renderer="A"]) .completeness-symbol {
+    background: var(--accent);
+    border: 2px solid var(--ink);
+    border-radius: 6px;
+}
+:where(html[data-nutrium-renderer="A"]) button.completeness-choice {
+    background: var(--panel);
+    border: 2px solid var(--ink);
+    border-radius: 8px;
+    box-shadow: 0 2px 0 var(--ink);
+    transition: background-color 160ms, translate 160ms, box-shadow 160ms;
+}
+:where(html[data-nutrium-renderer="A"]) button.completeness-choice[aria-pressed=true] {
+    background: var(--accent);
+    color: var(--ink);
+}
+:where(html[data-nutrium-renderer="A"]) button.completeness-choice:active:not([aria-disabled=true]) {
+    translate: 0 2px;
+    box-shadow: none;
+}
+
+:where(html[data-nutrium-renderer="A"]) .meal-create-heading > button { margin: 0; }

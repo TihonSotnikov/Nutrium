@@ -1,0 +1,6 @@
+/* Test-only, deliberately plain, document-scoped styles. */
+:root[data-nutrium-renderer="proof"] { font: 16px/1.5 system-ui,sans-serif; background: white; color: black; }
+:where(html[data-nutrium-renderer="proof"]) body { margin: 0; }
+:where(html[data-nutrium-renderer="proof"]) main { padding: 20px; min-height: 100dvh; }
+:where(html[data-nutrium-renderer="proof"]) button { font: inherit; margin: 4px; padding: 8px; min-height:44px; }
+:where(html[data-nutrium-renderer="proof"]) [role="dialog"] { position:fixed; inset:auto 0 0; max-height:80vh; overflow:auto; padding:20px; border:2px solid; background:white; }

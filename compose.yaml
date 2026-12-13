@@ -1,0 +1,80 @@
+name: nutrium
+x-app: &app
+  image: nutrium:${NUTRIUM_RELEASE:-dev}
+  build:
+    context: .
+    args:
+      NUTRIUM_RELEASE: ${NUTRIUM_RELEASE:-unversioned}
+  env_file:
+    - path: .env
+      required: false
+  init: true
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+  restart: unless-stopped
+  environment:
+    DATABASE_URL: postgresql+psycopg://nutrium@${POSTGRES_HOST:-database}:5432/nutrium
+    PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    DELETION_JOURNAL: /ledger/deletions.jsonl
+    MINIAPP_URL: ${MINIAPP_URL:-}
+  volumes:
+    - ${NUTRIUM_LEDGER_DIR:-./local-ledger}:/ledger
+
+services:
+  database:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: nutrium
+      POSTGRES_DB: nutrium
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nutrium"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  migrate:
+    <<: *app
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      database:
+        condition: service_healthy
+
+  bot:
+    <<: *app
+    command: ["python", "-m", "nutrium.telegram"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "nutrium.ops", "health"]
+      interval: 30s
+      timeout: 15s
+      start_period: 20s
+      retries: 3
+
+  worker:
+    <<: *app
+    command: ["python", "-m", "nutrium.worker"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "nutrium.ops", "health", "--worker"]
+      interval: 30s
+      timeout: 15s
+      start_period: 20s
+      retries: 3
+
+  miniapp:
+    <<: *app
+    command: ["python", "-m", "nutrium.miniapp"]
+    ports:
+      - "127.0.0.1:${MINIAPP_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+volumes:
+  db-data:

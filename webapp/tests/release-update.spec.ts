@@ -1,0 +1,56 @@
+import {test,expect} from '@playwright/test';
+import {createHmac} from 'node:crypto';
+
+const current='0'.repeat(64),next='a'.repeat(64);
+
+test('release update waits for unfinished capture and avoids a stale reload loop',async({page})=>{
+ const values={auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id:70146})};
+ const check=Object.entries(values).sort().map(([k,v])=>k+'='+v).join('\n');
+ const secret=createHmac('sha256','WebAppData').update('123456:browser-fixture').digest();
+ const raw=new URLSearchParams({...values,hash:createHmac('sha256',secret).update(check).digest('hex')}).toString();
+ await page.route('https://telegram.org/js/telegram-web-app.js',route=>route.fulfill({contentType:'application/javascript',body:`window.Telegram={WebApp:{initData:${JSON.stringify(raw)},ready(){},expand(){},BackButton:{show(){},hide(){},onClick(){},offClick(){}},isActive:true}};`}));
+ const versionResponse=await page.request.get('/release');
+ expect(versionResponse.ok()).toBe(true);
+ expect(versionResponse.headers()['cache-control']).toBe('no-store');
+ let generation='';
+ const api=async(action:string,data:Record<string,unknown>={})=>{
+   const response=await page.request.post('/api',{headers:{'X-Telegram-Init-Data':raw},data:{action,data,generation,operation:crypto.randomUUID()}});
+   const payload=await response.json();expect(response.status(),payload.error).toBe(200);generation=payload.generation;return payload.result;
+ };
+ await api('bootstrap');
+ const profile=await api('profile_preview',{profile:{birth:'2000-01-01',sex:'male',height:180,weight:75,goal:'maintain',training:'none',training_duration:'none',everyday_routine:'seated_mobile',zone:'Europe/Moscow'}});
+ await api('profile_confirm',{id:profile.id,version:profile.version,use_target:true});
+ let release=current;
+ await page.route('**/release',route=>route.fulfill({json:{release},headers:{'Cache-Control':'no-store'}}));
+ await page.route('**/api',async route=>{
+   if(route.request().postDataJSON().action==='bootstrap'){
+     const response=await route.fetch();const json=await response.json();json.result.recognition=true;json.result.show_update=false;await route.fulfill({response,json});
+   }else await route.continue();
+ });
+ await page.goto('/?example=preserved#example-fragment');
+ await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
+ const button=(name:string)=>page.getByRole('button',{name,exact:true});
+ await button('Записать еду').click();
+ const input=page.getByLabel('Опишите еду',{exact:true});
+ await input.fill('Не потерять этот текст');
+ release=next;
+ await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
+ await expect(page.getByText('Доступно обновление. Оно установится после завершения текущего действия.',{exact:true})).toBeVisible();
+ await expect(input).toHaveValue('Не потерять этот текст');
+ expect(new URL(page.url()).searchParams.get('release')).toBeNull();
+ await button('Закрыть').click();
+ await page.getByRole('dialog',{name:'Подтверждение'}).getByRole('button',{name:'Подтвердить',exact:true}).click();
+ await expect.poll(()=>new URL(page.url()).searchParams.get('release'),{timeout:15000}).toBe(next);
+ expect(new URL(page.url()).searchParams.get('example')).toBe('preserved');
+ expect(new URL(page.url()).hash).toBe('#example-fragment');
+ // The fixture intentionally still serves the old bundle: a second check must
+ // leave the page usable instead of repeatedly navigating.
+ await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
+ let navigations=0;
+ page.on('framenavigated',frame=>{if(frame===page.mainFrame())navigations++;});
+ const requested=page.waitForResponse(r=>r.url().endsWith('/release'));
+ await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
+ await requested;
+ await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
+ expect(navigations).toBe(0);
+});

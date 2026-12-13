@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nutrium Lab</title>
+  <link rel="stylesheet" href="/lab/style.css">
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">N</div>
+      <div><h1>Nutrium Lab</h1><p>Локальный тестовый стенд · только синтетические данные</p></div>
+    </div>
+    <div class="header-actions">
+      <button id="diagnostics" type="button" class="secondary">Зафиксировать баг</button>
+      <button id="reset" type="button" class="primary">Сбросить сценарий</button>
+    </div>
+  </header>
+  <main>
+    <section class="toolbar" aria-label="Управление стендом">
+      <div class="field scenario">
+        <label for="scenario">Сценарий / экран</label>
+        <select id="scenario">
+          <optgroup label="Онбординг">
+            <option value="new">Новый пользователь</option>
+            <option value="onboarding">Онбординг · заполнение профиля</option>
+          </optgroup>
+          <optgroup label="Работа с приложением">
+            <option value="diary" selected>Дневник · история за 120 дней</option>
+            <option value="empty">Пустой день</option>
+            <option value="stats">Статистика · история за 120 дней</option>
+            <option value="food">Запись и распознавание еды</option>
+            <option value="weight">Ввод веса</option>
+            <option value="settings">Настройки</option>
+          </optgroup>
+          <optgroup label="Особые состояния">
+            <option value="survey">Еженедельный опрос</option>
+            <option value="restricted">Ограниченная персонализация</option>
+          </optgroup>
+        </select>
+      </div>
+      <div class="field">
+        <label for="device">Размер экрана</label>
+        <select id="device">
+          <option value="320x568">320 × 568 · компактный</option>
+          <option value="375x667">375 × 667 · небольшой</option>
+          <option value="390x844" selected>390 × 844 · стандартный</option>
+          <option value="430x932">430 × 932 · большой</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="layout">Просмотр</label>
+        <select id="layout">
+          <option value="row">Все четыре в ряд</option>
+          <option value="grid">Сетка 2 × 2</option>
+          <option value="A">Только A</option>
+          <option value="B">Только B</option>
+          <option value="C">Только C</option>
+          <option value="D">Только D</option>
+        </select>
+      </div>
+      <label class="toggle"><input id="sync" type="checkbox" checked><span>Синхронизация<br><small>Действия во всех окнах</small></span></label>
+      <details class="environment">
+        <summary>Окружение</summary>
+        <div class="environment-content">
+          <div class="field">
+            <label for="platform">Telegram</label>
+            <select id="platform"><option value="ios">iOS</option><option value="android">Android</option></select>
+          </div>
+          <div class="field">
+            <label for="network">Сеть</label>
+            <select id="network">
+              <option value="normal">Обычная</option><option value="slow">Медленная</option>
+              <option value="offline">Нет соединения</option><option value="error">Ошибка сервера</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="recognition">Распознавание</label>
+            <select id="recognition">
+              <option value="success">Синтетический результат</option>
+              <option value="slow">Медленный ответ</option><option value="error">Ошибка</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="clock">Дата и время (до ±1 года)</label>
+            <input id="clock" type="datetime-local">
+          </div>
+          <button id="apply-clock" class="secondary">Применить время</button>
+          <button id="real-clock" class="secondary">Текущее время</button>
+          <label class="toggle"><input id="keyboard" type="checkbox"><span>Имитировать клавиатуру</span></label>
+        </div>
+      </details>
+    </section>
+    <div class="statusline" role="status"><span id="status">Подготавливаем тестовые данные…</span><span id="revision"></span></div>
+    <section class="devices" id="devices" aria-label="Варианты оформления"></section>
+    <details class="log">
+      <summary>Журнал синхронизации <span id="log-count"></span></summary>
+      <ol id="events"></ol>
+    </details>
+  </main>
+  <dialog id="bug-dialog">
+    <form method="dialog">
+      <h2>Зафиксировать баг</h2>
+      <p>Сценарий, экран, последние действия и параметры окружения будут сохранены в JSON. При желании можно сделать снимок вкладки.</p>
+      <label for="bug-notes">Что произошло?</label>
+      <textarea id="bug-notes" rows="4" placeholder="Например: оформление C не открыло статистику"></textarea>
+      <div class="dialog-actions">
+        <button type="button" id="save-bug" class="primary">Сохранить отчёт</button>
+        <button type="button" id="capture-bug" class="secondary">Снимок вкладки</button>
+        <button value="cancel" class="secondary">Закрыть</button>
+      </div>
+      <p id="bug-status" role="status"></p>
+    </form>
+  </dialog>
+  <script type="module" src="/lab/dashboard.js"></script>
+</body>
+</html>

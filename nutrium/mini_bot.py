@@ -1,0 +1,184 @@
+"""Telegram launch and short notifications for the Mini App deployment."""
+
+import os
+from datetime import datetime, timedelta
+from urllib.parse import urlencode, urlsplit
+
+from aiogram import Bot, Dispatcher, F, Router
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, MenuButtonWebApp, WebAppInfo
+
+
+def launch_url(settings, destination=""):
+    url = settings.miniapp_url.rstrip("/")
+    params = {}
+    release = os.environ.get("NUTRIUM_RELEASE", "")
+    if release not in ("", "local", "unversioned"):
+        params["release"] = release
+    if destination:
+        params["destination"] = destination
+    return url + ("?" + urlencode(params) if params else "")
+
+
+def launch_markup(settings, destination=""):
+    label = (
+        "Посмотреть отчёт"
+        if destination.startswith("report_")
+        else "Посмотреть расчёт"
+        if destination.startswith("proposal_")
+        else "Записать вес" if destination == "weight"
+        else "Записать еду" if destination == "food"
+        else "Пройти опрос" if destination == "survey"
+        else "Открыть Nutrium"
+    )
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text=label, web_app=WebAppInfo(url=launch_url(settings, destination))
+                )
+            ]
+        ]
+    )
+
+
+def validate_url(value):
+    url = urlsplit(value)
+    if (
+        url.scheme != "https"
+        or not url.hostname
+        or url.username
+        or url.password
+        or url.query
+        or url.fragment
+    ):
+        raise RuntimeError(
+            "MINIAPP_URL must be an HTTPS application URL without credentials or query."
+        )
+
+
+async def run(settings):
+    validate_url(settings.miniapp_url)
+    router = Router()
+
+    @router.message(F.chat.type == "private")
+    async def launch(message):
+        if settings.pilot and message.chat.id not in settings.allowed_ids:
+            await message.answer("Доступ к тестированию не предоставлен.")
+            return
+        command = (message.text or "").split(maxsplit=1)
+        text = (
+            "Ваш дневник питания Nutrium."
+            if command and command[0].split("@", 1)[0] == "/start"
+            else "Записывайте еду и просматривайте дневник в приложении."
+        )
+        if message.photo:
+            text = "Чтобы записать еду, добавьте фотографию в приложении Nutrium."
+        await message.answer(text, reply_markup=launch_markup(settings, "food" if message.photo else ""))
+
+    dispatcher = Dispatcher()
+    dispatcher.include_router(router)
+    async with Bot(settings.bot_token.get_secret_value()) as bot:
+        await bot.set_chat_menu_button(
+            menu_button=MenuButtonWebApp(
+                text="Nutrium", web_app=WebAppInfo(url=launch_url(settings))
+            )
+        )
+        await dispatcher.start_polling(bot, allowed_updates=["message"])
+
+
+async def notify(factory, settings, bot, owner, key, *, now):
+    """Use immutable report and versioned proposal records; do not render a chat screen."""
+    from nutrium.presentation import TelegramDiary
+    from nutrium.scheduling import weight_gap
+    from nutrium.storage import Draft, Job, Record
+    from nutrium.worker import eligible
+
+    with factory.begin() as db:
+        app = TelegramDiary.open(db, settings, owner, now())
+        job = db.get(Job, key)
+        if not job or not app or job.status != "sending":
+            return
+        destination = ""
+        text = None
+        report_id = None
+        if eligible(app, job):
+            if job.kind == "mini_survey_notice":
+                destination = "survey"
+                text = (
+                    "Вы уже неделю тестируете Nutrium. Помогите нам улучшить приложение — пройдите опрос."
+                    if job.data.get("initial") else
+                    "Помогите улучшить Nutrium — пройдите или продолжите опрос."
+                ) + " Около 30 вопросов, 15–20 минут. Ответы сохраняются, можно продолжить позже."
+            elif job.kind == "report":
+                row = db.get(Record, job.data.get("id"))
+                if (
+                    row
+                    and row.owner == owner
+                    and app.weight_recording
+                    and not app.age_review_pending
+                    and app.mode != "tracker"
+                    and app.config_at(app.now).id == job.data.get("clock")
+                    and app.account.settings.get("report", {}).get("period")
+                    and app.now - job.created < timedelta(days=1)
+                ):
+                    report_id = row.id
+                    period = row.data.get("period")
+                    text = (
+                        "Отчёт за неделю готов."
+                        if period == 7
+                        else "Отчёт за две недели готов."
+                        if period == 14
+                        else "Ваш отчёт готов."
+                    )
+                    destination = f"report_{row.id}"
+            elif job.kind == "proposal":
+                row = db.get(Draft, job.data.get("draft"))
+                if (
+                    row
+                    and row.owner == owner
+                    and row.state == "open"
+                    and app.proposal_valid(row.data)
+                ):
+                    text, destination = (
+                        "Nutrium уточнил оценку вашего расхода энергии и предлагает обновить дневные цели.",
+                        f"proposal_{row.id}",
+                    )
+            elif job.kind == "screen":
+                reminder = job.data.get("background", {}).get("reminder")
+                if (
+                    reminder
+                    and app.can_weigh
+                    and app.day_at(app.now).id == reminder.get("day")
+                    and app.config_at(app.now).id == reminder.get("clock")
+                    and app.now < datetime.fromisoformat(reminder["scheduled"]) + timedelta(hours=1)
+                    and not any(e.kind == "weight" for e in app.entries(app.day_at(app.now)))
+                ):
+                    if reminder["kind"] == "weight_gap" and weight_gap(app) == reminder.get("gap"):
+                        text = "Вы не записывали вес последние три дня. Измерения помогают Nutrium уточнять дневные цели."
+                    elif reminder["kind"] == "weight":
+                        schedule = app.account.settings.get("weight", {})
+                        if (
+                            schedule.get("enabled")
+                            and schedule.get("since", "") <= reminder["scheduled"]
+                        ):
+                            text = "Не забудьте записать вес."
+        if text and job.kind == "screen":
+            destination = "weight"
+        if not text:
+            job.status, job.data = "canceled", {}
+            return
+        chat, attempt, generation = app.chat, job.attempts, app.account.generation
+    await bot.send_message(chat, text, reply_markup=launch_markup(settings, destination))
+    with factory.begin() as db:
+        app = TelegramDiary.open(db, settings, owner, now())
+        job = db.get(Job, key)
+        if (
+            app
+            and job
+            and job.status == "sending"
+            and job.attempts == attempt
+            and app.account.generation == generation
+        ):
+            job.status, job.data = "done", {}
+            if report_id and (row := db.get(Record, report_id)):
+                row.data = {**row.data, "delivered": True, "delivery": "delivered"}

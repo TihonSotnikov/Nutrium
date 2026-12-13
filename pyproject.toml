@@ -1,0 +1,27 @@
+[project]
+name = "nutrium"
+version = "0.1.0"
+description = "A Russian-language Telegram nutrition diary"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "aiogram>=3.28,<4",
+  "alembic>=1.16,<2",
+  "httpx>=0.28,<1",
+  "matplotlib>=3.10,<4",
+  "pillow>=11,<13",
+  "psycopg[binary]>=3.2,<4",
+  "pydantic-settings>=2.8,<3",
+  "sqlalchemy>=2.0,<2.1",
+  "tzdata",
+  "zxing-cpp>=2.3,<4",
+]
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "ruff>=0.12,<1", "scipy>=1.15,<2"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100

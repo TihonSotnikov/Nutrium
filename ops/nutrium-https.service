@@ -1,0 +1,23 @@
+[Unit]
+Description=Nutrium HTTPS reverse proxy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+User=nutrium-https
+Group=nutrium-https
+Environment=XDG_DATA_HOME=/var/lib/nutrium-https
+Environment=XDG_CONFIG_HOME=/var/lib/nutrium-https
+ExecStart=/usr/local/bin/nutrium-caddy run --config /etc/nutrium-https/Caddyfile --adapter caddyfile
+Restart=on-failure
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/nutrium-https
+
+[Install]
+WantedBy=multi-user.target

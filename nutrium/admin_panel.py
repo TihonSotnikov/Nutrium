@@ -1,0 +1,575 @@
+"""Password-gated pilot administration; never return credentials or diary contents."""
+
+import hashlib
+import hmac
+import math
+from collections import defaultdict
+from datetime import timedelta
+from statistics import median
+from threading import Lock
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import func, select
+
+from nutrium.domain import RuleError
+from nutrium.storage import Account, Entry, ModelCost, Record, TelegramSession
+from nutrium.weekly_survey import QUESTIONS, SECTIONS
+
+_balance_cache = {}
+_balance_lock = Lock()
+
+
+def available(app):
+    return (
+        app.settings.pilot
+        and app.settings.beta_tools
+        and bool(app.settings.admin_password_verifier.get_secret_value())
+    )
+
+
+def unlocked(app):
+    row = app.record("admin_grant", "panel")
+    return bool(
+        available(app)
+        and row
+        and row.data.get("generation") == app.account.generation
+        and row.data.get("verifier") == verifier_id(app)
+        and row.created + timedelta(days=1) > app.now
+    )
+
+
+def verifier_id(app):
+    return hashlib.sha256(
+        app.settings.admin_password_verifier.get_secret_value().encode()
+    ).hexdigest()
+
+
+def require(app):
+    if not unlocked(app):
+        raise RuleError("Войдите в админ-панель.")
+
+
+def password_verifier(password, salt):
+    return salt.hex() + ":" + hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 600_000).hex()
+
+
+def login(app, password):
+    if not available(app):
+        return {"ok": False, "error": "Админ-панель недоступна."}
+    if app.db.bind.dialect.name == "postgresql":
+        app.db.execute(select(func.pg_advisory_xact_lock(3, 0)))
+    cutoff = app.now - timedelta(minutes=15)
+    failures = app.db.execute(
+        select(Record.owner, func.count())
+        .where(Record.kind == "admin_failure", Record.created > cutoff)
+        .group_by(Record.owner)
+    ).all()
+    if (
+        sum(n for _, n in failures) >= 30
+        or sum(n for owner, n in failures if owner == app.owner) >= 5
+    ):
+        return {"ok": False, "error": "Слишком много попыток. Попробуйте через 15 минут."}
+    verifier = app.settings.admin_password_verifier.get_secret_value()
+    valid = False
+    if isinstance(password, str) and len(password) <= 128:
+        try:
+            salt, _ = verifier.split(":", 1)
+            valid = hmac.compare_digest(password_verifier(password, bytes.fromhex(salt)), verifier)
+        except ValueError:
+            pass
+    if not valid:
+        from nutrium.application import uid
+
+        app.record("admin_failure", uid(), {})
+        return {"ok": False, "error": "Неверный пароль."}
+    row = app.record("admin_grant", "panel", {})
+    row.created = app.now
+    row.data = {"generation": app.account.generation, "verifier": verifier_id(app)}
+    return {"ok": True}
+
+
+def open_event(app):
+    if not app.settings.pilot or not app.settings.beta_tools:
+        return {"ok": True}
+    row = app.record("pilot_open", "last", {})
+    row.created = app.now
+    # Keep one UTC daily record, no detailed event stream or content.
+    app.record("pilot_open_day", app.now.date().isoformat(), {})
+    return {"ok": True}
+
+
+def number(v):
+    return v if type(v) in (float, int) and math.isfinite(v) and v >= 0 else None
+
+
+def summarize(rows):
+    reported = estimated = unknown = estimated_count = failed = pending = 0
+    latency = []
+    for row in rows:
+        d = row.data
+        cost = number(d.get("cost_rub"))
+        estimate = number(d.get("estimated_cost_rub"))
+        if cost is not None:
+            reported += cost
+        else:
+            unknown += 1
+            if estimate is not None:
+                estimated += estimate
+                estimated_count += 1
+        status = d.get("result")
+        if status == "started":
+            pending += 1
+        elif status not in ("ok", "success"):
+            failed += 1
+        if (ms := number(d.get("ms"))) is not None:
+            latency.append(ms)
+    return {
+        "reported": reported,
+        "estimated": estimated,
+        "unknown": unknown,
+        "estimated_count": estimated_count,
+        "calls": len(rows),
+        "failed": failed,
+        "pending": pending,
+        "median_ms": median(latency) if latency else None,
+    }
+
+
+def provider(row):
+    value = row.data.get("provider")
+    # Before routing all provider requests went through Polza.
+    return value if isinstance(value, str) and len(value) <= 32 else "polza"
+
+
+def provider_breakdown(rows):
+    groups = defaultdict(list)
+    for row in rows:
+        groups[provider(row)].append(row)
+    return {key: summarize(values) for key, values in groups.items()}
+
+
+def expenses(app):
+    zone = app.config_at(app.now).zone if app.profile else "UTC"
+    tz = ZoneInfo(zone)
+    cutoff = app.now - timedelta(days=90)
+    earliest_account = app.db.scalar(select(func.min(Account.created)))
+    earliest_cost = app.db.scalar(select(func.min(ModelCost.created)))
+    earliest = min((v for v in (earliest_account, earliest_cost) if v is not None), default=app.now)
+    cutoff = max(cutoff, earliest)
+    rows = app.db.scalars(
+        select(ModelCost).where(ModelCost.created >= cutoff).order_by(ModelCost.created)
+    ).all()
+    # Aggregate by local date and hour, not a diary boundary. The first
+    # retention day is explicitly partial; no points outside coverage.
+    buckets = defaultdict(list)
+    for row in rows:
+        local = row.created.astimezone(tz)
+        buckets[(local.date().isoformat(), local.hour, provider(row))].append(row)
+    return {
+        "zone": zone,
+        "from_date": cutoff.astimezone(tz).date().isoformat(),
+        "today": app.now.astimezone(tz).date().isoformat(),
+        "cutoff": cutoff.isoformat(),
+        "buckets": [
+            dict(date=date, hour=hour, provider=key, **summarize(values))
+            for (date, hour, key), values in buckets.items()
+        ],
+        "providers": sorted({"polza", "nodul", "routerai"} | {provider(r) for r in rows}),
+    }
+
+
+def period_rows(app, data):
+    zone = app.config_at(app.now).zone if app.profile else "UTC"
+    tz = ZoneInfo(zone)
+    today = app.now.astimezone(tz).date().isoformat()
+    start, end = data.get("start", "0001-01-01"), data.get("end", today)
+    from datetime import date
+
+    try:
+        start, end = date.fromisoformat(start), date.fromisoformat(end)
+    except (ValueError, TypeError) as error:
+        raise RuleError("Проверьте период.") from error
+    if start > end:
+        raise RuleError("Проверьте период.")
+    rows = app.db.scalars(
+        select(ModelCost).where(ModelCost.created >= app.now - timedelta(days=90))
+    ).all()
+    return [r for r in rows if start <= r.created.astimezone(tz).date() <= end]
+
+
+def testers(app, data):
+    db = app.db
+    enrollments = {
+        r.owner: r
+        for r in db.scalars(
+            select(Record).where(Record.kind == "mini_test", Record.key == "enrolled")
+        )
+    }
+    opened = {
+        r.owner: r.created
+        for r in db.scalars(select(Record).where(Record.kind == "pilot_open", Record.key == "last"))
+    }
+    days = defaultdict(set)
+    for row in db.scalars(
+        select(Record).where(
+            Record.kind == "pilot_open_day", Record.created >= app.now - timedelta(days=7)
+        )
+    ):
+        days[row.owner].add(row.key)
+    completions = {
+        r.owner: r
+        for r in db.scalars(
+            select(Record).where(Record.kind == "mini_survey", Record.key == "completed")
+        )
+    }
+    drafts = {
+        r.owner
+        for r in db.scalars(
+            select(Record).where(Record.kind == "mini_survey", Record.key == "draft_v2")
+        )
+    }
+    food_counts = dict(
+        db.execute(
+            select(Entry.owner, func.count()).where(Entry.kind == "food").group_by(Entry.owner)
+        ).all()
+    )
+    logging = defaultdict(set)
+    for owner, day in db.execute(
+        select(Entry.owner, Entry.day).where(
+            Entry.kind == "food", Entry.confirmed >= app.now - timedelta(days=7)
+        )
+    ):
+        logging[owner].add(day)
+    costs = defaultdict(list)
+    for row in period_rows(app, data):
+        costs[row.owner].append(row)
+    result = []
+    for account, chat in db.execute(
+        select(Account, TelegramSession.chat).join(
+            TelegramSession, TelegramSession.owner == Account.id
+        )
+    ):
+        if chat not in app.settings.allowed_ids:
+            continue
+        enrolled = enrollments.get(account.id)
+        status = (
+            "not_enrolled"
+            if not enrolled
+            else "completed"
+            if account.id in completions
+            else "started"
+            if account.id in drafts
+            else "awaiting"
+            if enrolled.created + timedelta(days=7) <= app.now
+            else "not_due"
+        )
+        result.append(
+            {
+                "id": str(account.id),
+                "chat": str(chat),
+                "created": account.created.isoformat(),
+                "enrolled": enrolled.created.isoformat() if enrolled else None,
+                "last_open": opened[account.id].isoformat() if account.id in opened else None,
+                "active_days": len(days[account.id]),
+                "design": account.settings.get("appearance"),
+                "food_count": food_counts.get(account.id, 0),
+                "logging_days": len(logging[account.id]),
+                "survey": status,
+                "costs": provider_breakdown(costs[account.id]),
+            }
+        )
+    return result
+
+
+def surveys(app):
+    rows = app.db.scalars(
+        select(Record)
+        .where(Record.kind == "mini_survey", Record.key == "completed")
+        .order_by(Record.created.desc())
+    ).all()
+    return {
+        "sections": SECTIONS,
+        "questions": QUESTIONS,
+        "responses": [
+            {"owner": str(r.owner), "created": r.created.isoformat(), "answers": r.data}
+            for r in rows
+        ],
+    }
+
+
+def feedback(app, *, detail=None):
+    query = (
+        select(Record)
+        .where(Record.kind == "feedback", Record.created > app.now - timedelta(days=30))
+        .order_by(Record.created.desc())
+    )
+    if detail is not None:
+        query = query.where(Record.id == detail)
+    rows = app.db.scalars(query.limit(1000 if detail is None else 1)).all()
+    return [
+        {
+            "id": r.id,
+            "owner": str(r.owner),
+            "created": r.created.isoformat(),
+            "data": r.data
+            if detail is not None
+            else {k: v for k, v in r.data.items() if k in ("text", "design", "screen", "audience")},
+            "attachments": len(r.data.get("miniapp_images", []))
+            + bool(r.data.get("screenshot"))
+            + len(r.data.get("photos", [])),
+        }
+        for r in rows
+    ]
+
+
+def manual_balances(app):
+    rows = app.db.scalars(
+        select(Record).where(Record.kind == "admin_balance").order_by(Record.created.desc())
+    ).all()
+    result = {}
+    for row in rows:
+        result.setdefault(
+            row.key,
+            {"amount": row.data["amount"], "at": row.created.isoformat(), "source": "manual"},
+        )
+    return result
+
+
+def nodul_counter(app):
+    """The key's spending counter is not the payer's wallet balance."""
+    import httpx
+
+    key = app.settings.nodul_key.get_secret_value()
+    if not key or app.settings.synthetic:
+        return None
+    try:
+        response = httpx.get(
+            "https://router.nodul.ru/api/v1/key",
+            headers={"Authorization": "Bearer " + key},
+            timeout=5,
+            follow_redirects=False,
+        )
+        response.raise_for_status()
+        data = response.json()["data"]
+        usage = number(data["usage"])
+        reset = data["limit_reset"]
+        if (
+            usage is None
+            or data.get("currency") != "PnP"
+            or reset not in (None, "daily", "weekly", "monthly")
+        ):
+            return None
+        local = app.now.astimezone(ZoneInfo("Europe/Moscow")).date()
+        period = (
+            local.isoformat()
+            if reset == "daily"
+            else (local - timedelta(days=local.weekday())).isoformat()
+            if reset == "weekly"
+            else local.isoformat()[:7]
+            if reset == "monthly"
+            else "lifetime"
+        )
+        return {
+            "usage": usage,
+            "reset": reset,
+            "period": period,
+            "key": hashlib.sha256(key.encode()).hexdigest(),
+        }
+    except (httpx.HTTPError, ValueError, TypeError, KeyError):
+        return None
+
+
+def nodul_ledger(app):
+    return app.db.scalar(
+        select(Record)
+        .where(Record.kind == "admin_nodul_balance")
+        .order_by(Record.created.desc())
+        .limit(1)
+    )
+
+
+def nodul_balance(app):
+    row = nodul_ledger(app)
+    if row is None:
+        return {"source": "unavailable"}
+    d = row.data
+    confirmed = d["confirmed_pnp"]
+    topups = d.get("topups_pnp", 0)
+    result = {
+        "confirmed_pnp": confirmed,
+        "confirmed_at": row.created.isoformat(),
+        "topups_pnp": topups,
+        "source": "estimated",
+        "at": app.now.isoformat(),
+    }
+    anchor, current = d.get("counter"), nodul_counter(app)
+    same = bool(
+        anchor and current and all(anchor[k] == current[k] for k in ("key", "reset", "period"))
+    )
+    # A reset or rotation breaks the counter baseline even if it later grows again.
+    invalid = d.get("counter_invalid", False) or bool(
+        anchor and current and (not same or current["usage"] < d.get("last_usage", anchor["usage"]))
+    )
+    if invalid and not d.get("counter_invalid"):
+        row.data = {**d, "counter_invalid": True}
+    if same and not invalid:
+        spent = current["usage"] - anchor["usage"]
+        row.data = {**d, "last_usage": current["usage"]}
+        result.update(source="calculated", method="key", spent_pnp=spent)
+    elif row.created >= app.now - timedelta(days=90):
+        # Never combine local costs with the cumulative API delta. Local history
+        # is a separate, potentially incomplete estimate and excludes other keys.
+        rows = app.db.scalars(select(ModelCost).where(ModelCost.created >= row.created)).all()
+        costs = summarize([r for r in rows if provider(r) == "nodul"])
+        known_delta = (
+            max(0, d.get("last_usage", anchor["usage"]) - anchor["usage"]) if anchor else 0
+        )
+        spent = max(known_delta, (costs["reported"] + costs["estimated"]) / 100)
+        result.update(method="local", spent_pnp=spent, unknown=costs["unknown"], reconcile=True)
+    else:
+        return {**result, "source": "unavailable", "reconcile": True}
+    pnp = confirmed + topups - spent
+    return {**result, "amount_pnp": pnp, "amount": pnp * 100}
+
+
+def change_nodul_balance(app, action, data):
+    amount = number(data.get("amount_pnp"))
+    try:
+        operation = UUID(data.get("operation")).hex
+    except (TypeError, ValueError, AttributeError) as error:
+        raise RuleError("Некорректный идентификатор операции.") from error
+    if amount is None or amount > 1_000_000 or (action == "admin_nodul_topup" and amount == 0):
+        raise RuleError("Проверьте количество PnP.")
+    if app.db.bind.dialect.name == "postgresql":
+        app.db.execute(select(func.pg_advisory_xact_lock(3, 1)))
+    receipt = app.record("admin_nodul_op", operation)
+    if receipt:
+        if receipt.data != {"action": action, "amount": amount}:
+            raise RuleError("Идентификатор уже использован.")
+        return {"ok": True}
+    row = nodul_ledger(app)
+    if action == "admin_nodul_set":
+        if row is None:
+            row = app.record("admin_nodul_balance", "wallet", {})
+        row.created = app.now
+        row.data = {"confirmed_pnp": amount, "topups_pnp": 0, "counter": nodul_counter(app)}
+    else:
+        if row is None:
+            raise RuleError("Сначала укажите текущий баланс.")
+        row.data = {**row.data, "topups_pnp": row.data.get("topups_pnp", 0) + amount}
+    app.record("admin_nodul_op", operation, {"action": action, "amount": amount})
+    return {"ok": True}
+
+
+def balances(app):
+    from concurrent.futures import ThreadPoolExecutor
+
+    import httpx
+
+    manual = manual_balances(app)
+    if app.db.bind.dialect.name == "postgresql":
+        app.db.execute(select(func.pg_advisory_xact_lock(3, 1)))
+    manual["nodul"] = nodul_balance(app)
+    if app.settings.synthetic:
+        return manual
+    routes = {
+        "polza": ("https://polza.ai/api/v2/balance", app.settings.polza_key.get_secret_value()),
+        "routerai": (
+            "https://routerai.ru/api/v1/credits",
+            app.settings.routerai_key.get_secret_value(),
+        ),
+    }
+
+    # No redirects or user-provided destinations; credentials are never returned.
+    def fetch(item):
+        name, (url, key) = item
+        if not key:
+            return name, manual.get(name, {"source": "unavailable"})
+        cache_key = (name, hashlib.sha256(key.encode()).hexdigest())
+        with _balance_lock:
+            saved = _balance_cache.get(cache_key)
+            if saved and app.now - saved[0] < timedelta(minutes=1):
+                return name, saved[1]
+        try:
+            response = httpx.get(
+                url, headers={"Authorization": "Bearer " + key}, timeout=5, follow_redirects=False
+            )
+            response.raise_for_status()
+            payload = response.json()
+            value = (
+                payload["amount"]
+                if name == "polza"
+                else payload["data"].get("credits", payload["data"].get("total_credits"))
+            )
+            value = float(value)
+            if not math.isfinite(value):
+                raise ValueError("Invalid balance")
+            result = {"source": "live", "amount": value, "at": app.now.isoformat()}
+            if name == "polza" and "available" in payload:
+                value = float(payload["available"])
+                if math.isfinite(value):
+                    result["available"] = value
+        except (httpx.HTTPError, ValueError, TypeError, KeyError):
+            result = (
+                {**saved[1], "source": "stale"}
+                if saved and saved[1].get("amount") is not None
+                else {
+                    **manual.get(name, {}),
+                    "source": "manual" if name in manual else "unavailable",
+                    "error": True,
+                }
+            )
+        with _balance_lock:
+            _balance_cache[cache_key] = (app.now, result)
+        return name, result
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        return {**manual, **dict(pool.map(fetch, routes.items()))}
+
+
+def dispatch(app, action, data):
+    if action == "admin_status":
+        return {"available": available(app), "unlocked": unlocked(app)}
+    if action == "admin_login":
+        return login(app, data.get("password"))
+    if action == "admin_logout":
+        row = app.record("admin_grant", "panel")
+        if row:
+            app.db.delete(row)
+        return {"ok": True}
+    require(app)
+    if action == "admin_expenses":
+        return expenses(app)
+    if action == "admin_testers":
+        return testers(app, data)
+    if action == "admin_provider_stats":
+        return provider_breakdown(period_rows(app, data))
+    if action == "admin_surveys":
+        return surveys(app)
+    if action == "admin_feedback":
+        return feedback(app)
+    if action == "admin_feedback_detail":
+        rows = feedback(app, detail=data.get("id", ""))
+        if not rows:
+            raise RuleError("Отзыв недоступен.")
+        return rows[0]
+    if action == "admin_feedback_delete":
+        row = app.db.get(Record, data.get("id"))
+        if row and row.kind == "feedback":
+            app.db.delete(row)
+        return {"ok": True}
+    if action == "admin_balances":
+        return balances(app)
+    if action in ("admin_nodul_set", "admin_nodul_topup"):
+        return change_nodul_balance(app, action, data)
+    if action == "admin_balance_set":
+        key = data.get("provider")
+        amount = number(data.get("amount"))
+        if key not in ("polza", "routerai") or amount is None:
+            raise RuleError("Проверьте баланс.")
+        row = app.record("admin_balance", key, {})
+        row.data = {"amount": amount}
+        row.created = app.now
+        return {"ok": True}
+    raise RuleError("Действие недоступно.")

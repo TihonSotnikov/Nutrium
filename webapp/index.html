@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+  <meta name="theme-color" content="#f4f4f4"/>
+  <title>Nutrium</title>
+  <style>
+    body { margin: 0; }
+    html:not([data-nutrium-renderer]) { background: #f4f4f4; }
+    .nutrium-startup {
+      position: fixed; inset: 0; z-index: 100; box-sizing: border-box;
+      display: grid; align-content: center; justify-items: center; gap: 16px;
+      padding: max(24px, var(--safe-top, 0px)) 24px max(24px, var(--safe-bottom, 0px));
+      background: #f4f4f4; color: #171717; text-align: center;
+      font: 16px/1.5 system-ui, -apple-system, sans-serif;
+      overflow: auto;
+    }
+    .nutrium-startup img { display: block; width: 72px; height: 72px; object-fit: contain; }
+    .nutrium-startup h1 { margin: 0; color: inherit; font: 650 28px/1.2 system-ui, -apple-system, sans-serif; letter-spacing: -.04em; }
+    .nutrium-startup p { margin: 0; max-width: 32ch; color: #404040; font: inherit; }
+    .nutrium-startup .startup-indicator {
+      box-sizing: border-box; width: 24px; height: 24px; margin: 8px 0 0;
+      border: 2px solid #d5d5d5; border-top-color: #171717; border-radius: 50%;
+      animation: nutrium-startup-spin .8s linear infinite;
+    }
+    .nutrium-startup button {
+      min-height: 44px; padding: 8px 24px; border: 1px solid #171717; border-radius: 10px;
+      background: #171717; color: #fff; font: 600 16px/1.3 system-ui, -apple-system, sans-serif;
+      box-shadow: none; transform: none;
+    }
+    .nutrium-startup button:focus-visible { outline: 2px solid #171717; outline-offset: 3px; }
+    .nutrium-startup[inert] { pointer-events: none; }
+    @keyframes nutrium-startup-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .nutrium-startup .startup-indicator { animation: none; } }
+  </style>
+</head>
+<body>
+  <div id="startup-shell" class="nutrium-startup" aria-busy="true">
+    <img src="/src/runtime/brand-logo.svg" alt="" width="72" height="72" data-nutrium-logo/>
+    <h1>Nutrium</h1>
+    <div class="startup-indicator" role="status" aria-label="Загрузка"></div>
+  </div>
+  <div id="app"></div>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

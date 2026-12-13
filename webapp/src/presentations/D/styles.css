@@ -1,0 +1,557 @@
+:root[data-nutrium-renderer="D"] {
+  color-scheme: light;
+  --paper: #f8f6f0;
+  --ink: #271a31;
+  --muted: #625766;
+  --accent: #513367;
+  --accent-light: #ebdcfa;
+  --accent-soft: #f1e8fa;
+  --on-accent: #fff;
+  --surface: #fffdf9;
+  --sunken: #f0ece5;
+  --line: #dfd6e0;
+  --rail: #eee9f2;
+  --hero: #322040;
+  --pear: #dcf197;
+  --on-pear: #29341b;
+  --danger: #882e35;
+  --danger-light: #ffdee0;
+  --weight: #554886;
+  --weight-bg: #ece5fc;
+  --protein: #6a4292;
+  --protein-bg: #ebe0fa;
+  --fat: #a64e43;
+  --fat-bg: #f8e2d9;
+  --carbs: #52642c;
+  --carbs-bg: #e9efcf;
+  --disclosure-ease: var(--settle);
+    --settle: cubic-bezier(.16, 1, .3, 1);
+  --content: 42rem;
+  --gutter: clamp(14px, 4vw, 26px);
+  --pad-left: max(var(--gutter), var(--safe-left));
+  --pad-right: max(var(--gutter), var(--safe-right));
+  background: var(--paper);
+  color: var(--ink);
+  overflow-x: clip;
+  scrollbar-gutter: stable;
+}
+:root[data-nutrium-renderer="D"]:has(.modal-veil.visible) { overflow-y: hidden; }
+:where(html[data-nutrium-renderer="D"]) body { margin: 0; overflow-x: clip; font: 1rem/1.5 system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+:where(html[data-nutrium-renderer="D"]) *, :where(html[data-nutrium-renderer="D"]) *::before, :where(html[data-nutrium-renderer="D"]) *::after { box-sizing: border-box; }
+:where(html[data-nutrium-renderer="D"]) svg { flex-shrink: 0; vertical-align: middle; }
+:where(html[data-nutrium-renderer="D"]) [hidden] { display: none !important; }
+:where(html[data-nutrium-renderer="D"]) main { width: min(100%, var(--content)); margin: 0 auto; padding: calc(var(--safe-top) + 10px) var(--pad-right) calc(var(--safe-bottom) + 40px) var(--pad-left); }
+:where(html[data-nutrium-renderer="D"]) .page-content:has(.nav) main { padding-bottom: calc(var(--safe-bottom) + 110px); }
+:where(html[data-nutrium-renderer="D"]) main > :not(header) + * { margin-top: 12px; }
+:where(html[data-nutrium-renderer="D"]) main > :last-child { margin-bottom: 0; }
+:where(html[data-nutrium-renderer="D"]) h1, :where(html[data-nutrium-renderer="D"]) h2, :where(html[data-nutrium-renderer="D"]) h3, :where(html[data-nutrium-renderer="D"]) p { margin: 0; }
+:where(html[data-nutrium-renderer="D"]) h1, :where(html[data-nutrium-renderer="D"]) h2, :where(html[data-nutrium-renderer="D"]) h3 { line-height: 1.17; text-wrap: pretty; }
+:where(html[data-nutrium-renderer="D"]) h1 { font-size: clamp(1.55rem, 6vw, 2.45rem); letter-spacing: -.055em; font-weight: 780; overflow-wrap: anywhere; }
+:where(html[data-nutrium-renderer="D"]) h2 { font-size: 1.375rem; letter-spacing: -.035em; font-weight: 730; }
+:where(html[data-nutrium-renderer="D"]) h3 { font-size: 1.06rem; letter-spacing: -.02em; }
+:where(html[data-nutrium-renderer="D"]) p, :where(html[data-nutrium-renderer="D"]) label, :where(html[data-nutrium-renderer="D"]) small, :where(html[data-nutrium-renderer="D"]) strong { overflow-wrap: anywhere; }
+:where(html[data-nutrium-renderer="D"]) small, :where(html[data-nutrium-renderer="D"]) .muted, :where(html[data-nutrium-renderer="D"]) .settings-note { color: var(--muted); font-size: .8125rem; }
+:where(html[data-nutrium-renderer="D"]) a { color: var(--accent); text-underline-offset: .16em; }
+:where(html[data-nutrium-renderer="D"]) b, :where(html[data-nutrium-renderer="D"]) strong { font-weight: 740; }
+:where(html[data-nutrium-renderer="D"]) .row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+:where(html[data-nutrium-renderer="D"]) .stack { display: grid; align-content: start; gap: 12px; min-width: 0; }
+:where(html[data-nutrium-renderer="D"]) .stack > *, :where(html[data-nutrium-renderer="D"]) .row > * { min-width: 0; }
+:where(html[data-nutrium-renderer="D"]) .spread { justify-content: space-between; }
+:where(html[data-nutrium-renderer="D"]) .grow { flex: 1; min-width: 0; }
+:where(html[data-nutrium-renderer="D"]) .wrap { flex-wrap: wrap; }
+:where(html[data-nutrium-renderer="D"]) .full { width: 100%; }
+:where(html[data-nutrium-renderer="D"]) .center { text-align: center; }
+:where(html[data-nutrium-renderer="D"]) .metric { font-weight: 760; font-size: clamp(2.2rem, 9vw, 3.75rem); line-height: 1.07; letter-spacing: -.066em; font-variant-numeric: tabular-nums; }
+:where(html[data-nutrium-renderer="D"]) .metric small { font-size: .9rem; letter-spacing: 0; }
+:where(html[data-nutrium-renderer="D"]) .panel { padding: clamp(14px, 4vw, 22px); background: var(--surface); border-radius: 26px; }
+:where(html[data-nutrium-renderer="D"]) .panel > h2:not(:last-child), :where(html[data-nutrium-renderer="D"]) .panel > h3:not(:last-child) { margin-bottom: 10px; }
+:where(html[data-nutrium-renderer="D"]) .panel.stack > h2, :where(html[data-nutrium-renderer="D"]) .panel.stack > h3 { margin-bottom: 0; }
+:where(html[data-nutrium-renderer="D"]) summary { cursor: pointer; min-height: 44px; align-content: center; font-weight: 650; color: var(--accent); }
+:where(html[data-nutrium-renderer="D"]) details[open] > summary { margin-bottom: 8px; }
+:where(html[data-nutrium-renderer="D"]) pre { max-width: 100%; }
+
+:where(html[data-nutrium-renderer="D"]) button, :where(html[data-nutrium-renderer="D"]) input, :where(html[data-nutrium-renderer="D"]) select, :where(html[data-nutrium-renderer="D"]) textarea { font: inherit; color: inherit; }
+:where(html[data-nutrium-renderer="D"]) button {
+  background: var(--sunken); border: 0; border-radius: 18px; min-height: 48px;
+  padding: 9px 14px; cursor: pointer; font-size: .925rem; font-weight: 680; line-height: 1.25;
+  overflow-wrap: anywhere; touch-action: manipulation;
+  transition: background-color 160ms ease, color 160ms ease, border-radius 320ms var(--settle), transform 260ms var(--settle);
+}
+@media (hover: hover) {
+  :where(html[data-nutrium-renderer="D"]) button:enabled:hover { background-image: linear-gradient(#51336712, #51336712); }
+}
+:where(html[data-nutrium-renderer="D"]) button:active:enabled { transform: scale(.97); border-radius: 12px; transition-duration: 80ms; }
+:where(html[data-nutrium-renderer="D"]) button:disabled, :where(html[data-nutrium-renderer="D"]) input:disabled, :where(html[data-nutrium-renderer="D"]) select:disabled, :where(html[data-nutrium-renderer="D"]) textarea:disabled { opacity: .53; cursor: default; }
+:where(html[data-nutrium-renderer="D"]) .primary { background-color: var(--accent); color: var(--on-accent); min-height: 50px; border-radius: 26px; }
+:where(html[data-nutrium-renderer="D"]) .danger { background: var(--danger-light); color: var(--danger); }
+:where(html[data-nutrium-renderer="D"]) .quiet { color: var(--accent); background-color: transparent; }
+:where(html[data-nutrium-renderer="D"]) .selected { color: var(--accent); background: var(--accent-light); }
+:where(html[data-nutrium-renderer="D"]) :focus-visible { outline: 2px solid #8653a3; outline-offset: 3px; }
+:where(html[data-nutrium-renderer="D"]) h1[tabindex="-1"]:focus-visible { outline: none; }
+:where(html[data-nutrium-renderer="D"]) input, :where(html[data-nutrium-renderer="D"]) textarea, :where(html[data-nutrium-renderer="D"]) select {
+  max-width: 100%; min-width: 0; min-height: 48px; padding: 10px 12px;
+  font-size: max(16px, 1rem);
+  border: 1px solid transparent; border-bottom-color: #9e8ca7;
+  border-radius: 14px 14px 5px 5px; background: var(--sunken);
+}
+:where(html[data-nutrium-renderer="D"]) input:not([type=checkbox],[type=radio]), :where(html[data-nutrium-renderer="D"]) select, :where(html[data-nutrium-renderer="D"]) textarea { width: 100%; }
+:where(html[data-nutrium-renderer="D"]) input[type=radio], :where(html[data-nutrium-renderer="D"]) input[type=checkbox] { width: 20px; height: 20px; min-height: 0; padding: 0; flex: none; accent-color: var(--accent); }
+:where(html[data-nutrium-renderer="D"]) input[type=range] { accent-color: var(--accent); padding-inline: 0; border: 0; background: transparent; }
+:where(html[data-nutrium-renderer="D"]) input[type=file] { min-height: 44px; padding: 8px; font-size: .8125rem; }
+:where(html[data-nutrium-renderer="D"]) textarea { min-height: 86px; resize: vertical; }
+:where(html[data-nutrium-renderer="D"]) textarea::placeholder, :where(html[data-nutrium-renderer="D"]) input::placeholder { color: var(--muted); opacity: 1; }
+:where(html[data-nutrium-renderer="D"]) input[aria-invalid=true], :where(html[data-nutrium-renderer="D"]) .needs-review { border-color: var(--danger); }
+:where(html[data-nutrium-renderer="D"]) form, :where(html[data-nutrium-renderer="D"]) fieldset { min-width: 0; margin: 0; }
+:where(html[data-nutrium-renderer="D"]) label:has(> :where(input:not([type=radio],[type=checkbox]), textarea, select)) { display: grid; gap: 6px; }
+:where(html[data-nutrium-renderer="D"]) .icon-button { display: inline-grid; place-items: center; flex: none; width: 46px; height: 46px; min-height: 46px; padding: 0; border-radius: 50%; color: var(--accent); background: transparent; }
+:where(html[data-nutrium-renderer="D"]) .icon-button:focus-visible { outline-offset: -2px; }
+
+:where(html[data-nutrium-renderer="D"]) .app-header { margin-bottom: 17px; }
+:where(html[data-nutrium-renderer="D"]) .heading-line { display: flex; align-items: center; gap: 7px; min-height: 52px; }
+:where(html[data-nutrium-renderer="D"]) .heading-line h1 { flex: 1; min-width: 0; }
+:where(html[data-nutrium-renderer="D"]) .heading-line > .icon-button:first-child { margin-left: -7px; }
+:where(html[data-nutrium-renderer="D"]) .root-header h1 { font-size: clamp(1.65rem, 5.8vw, 2.3rem); }
+:where(html[data-nutrium-renderer="D"]) .feedback-trigger { background-color: var(--accent-soft); }
+:where(html[data-nutrium-renderer="D"]) .onboarding-progress { margin: 8px 0 0; }
+:where(html[data-nutrium-renderer="D"]) .app-header > .create-meal-button { margin-top: 10px; }
+:where(html[data-nutrium-renderer="D"]) .startup-screen { min-height: var(--visible-height, 100dvh); padding: 24px; display: grid; justify-items: center; align-content: center; gap: 14px; text-align: center; }
+:where(html[data-nutrium-renderer="D"]) .destination-loading, :where(html[data-nutrium-renderer="D"]) .recognition-progress { text-align: center; justify-content: center; padding: 24px 14px; }
+:where(html[data-nutrium-renderer="D"]) .recognition-progress strong { font-size: .925rem; }
+
+:where(html[data-nutrium-renderer="D"]) .nav { position: fixed; bottom: 0; z-index: 4; width: 100%; background: var(--rail); border-top: 1px solid #e3dbe8; padding: 8px var(--pad-right) calc(var(--safe-bottom) + 8px) var(--pad-left); }
+:where(html[data-nutrium-renderer="D"]) .nav-inner { max-width: 390px; margin: auto; display: grid; grid-template-columns: 1fr minmax(0, 1.72fr) 1fr; gap: 7px; align-items: center; }
+:where(html[data-nutrium-renderer="D"]) .nav button { padding: 0; min-height: 54px; font-size: .72rem; color: var(--muted); background-color: transparent; }
+:where(html[data-nutrium-renderer="D"]) .nav button:not(.capture-fab) { display: grid; grid-template-rows: 30px auto; place-items: center; gap: 1px; border-radius: 15px; }
+:where(html[data-nutrium-renderer="D"]) .nav button > span:has(svg) { display: grid; place-items: center; width: 43px; height: 29px; border-radius: 18px; transition: background-color 200ms ease, width 300ms var(--settle); }
+:where(html[data-nutrium-renderer="D"]) .nav button.active { color: var(--ink); }
+:where(html[data-nutrium-renderer="D"]) .nav button.active > span { width: min(64px, 100%); background: #e0cfee; color: var(--accent); }
+:where(html[data-nutrium-renderer="D"]) .nav .capture-fab { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px; font-size: .875rem; border-radius: 21px; background: var(--pear); color: var(--on-pear); }
+:where(html[data-nutrium-renderer="D"]) .nav .capture-fab:active { border-radius: 14px; }
+
+:where(html[data-nutrium-renderer="D"]) .date-nav { display: flex; align-items: stretch; gap: 3px; }
+:where(html[data-nutrium-renderer="D"]) .date-nav > button { background: var(--sunken); height: auto; min-height: 50px; border-radius: 9px 23px 23px 9px; }
+:where(html[data-nutrium-renderer="D"]) .date-nav > button:first-child { border-radius: 23px 9px 9px 23px; }
+:where(html[data-nutrium-renderer="D"]) .date-nav > .today-button { background: var(--accent-light); border-radius: 9px; }
+:where(html[data-nutrium-renderer="D"]) .date-picker { position: relative; flex: 1; min-width: 0; display: flex; justify-content: center; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 9px; background: var(--sunken); color: var(--ink); font-size: .875rem; font-weight: 710; text-align: center; }
+:where(html[data-nutrium-renderer="D"]) .date-reading { display: grid; line-height: 1.24; gap: 1px; }
+:where(html[data-nutrium-renderer="D"]) .date-reading small { font-size: .72rem; font-weight: 550; }
+:where(html[data-nutrium-renderer="D"]) .date-picker > svg { color: var(--accent); }
+:where(html[data-nutrium-renderer="D"]) .date-picker > input { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: pointer; }
+:where(html[data-nutrium-renderer="D"]) .date-picker > input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+:where(html[data-nutrium-renderer="D"]) .date-picker:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+:where(html[data-nutrium-renderer="D"]) .diary-actions > :not(:last-child) { margin-bottom: 2px; }
+:where(html[data-nutrium-renderer="D"]) .day-energy { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 9px 10px; min-height: 180px; padding: clamp(16px, 5vw, 27px); color: #fff6fe; background: radial-gradient(ellipse at 86% 30%, #4c3159, var(--hero) 72%); border-radius: 34px 34px 15px 34px; }
+:where(html[data-nutrium-renderer="D"]) .energy-reading { display: grid; justify-items: start; align-content: center; min-width: 0; }
+:where(html[data-nutrium-renderer="D"]) .energy-reading h2 { font-size: .9rem; color: #f1dcfb; letter-spacing: .015em; }
+:where(html[data-nutrium-renderer="D"]) .energy-total { font-weight: 770; font-size: clamp(2.5rem, 12vw, 4.65rem); line-height: 1.03; letter-spacing: -.065em; font-variant-numeric: tabular-nums; margin-block: 4px 2px; }
+:where(html[data-nutrium-renderer="D"]) .energy-target { color: #eee0f4; font-size: .875rem; }
+:where(html[data-nutrium-renderer="D"]) .energy-balance { display: inline-flex; gap: 2px 6px; flex-wrap: wrap; width: fit-content; margin-top: 13px; padding: 5px 10px; border-radius: 12px 12px 5px 12px; background: #ffffff1b; color: #f7ecfc; font-size: .76rem; }
+:where(html[data-nutrium-renderer="D"]) .energy-balance b { color: var(--pear); }
+:where(html[data-nutrium-renderer="D"]) .energy-balance.over b { color: #ffd2be; }
+:where(html[data-nutrium-renderer="D"]) .energy-dial { --dial-fill: var(--pear); position: relative; display: grid; place-items: center; flex: 0 0 clamp(90px, 31vw, 152px); aspect-ratio: 1; }
+:where(html[data-nutrium-renderer="D"]) .energy-dial.over { --dial-fill: #ffd2be; }
+:where(html[data-nutrium-renderer="D"]) .dial-face { display: block; width: 100%; height: auto; overflow: visible; fill: none; rotate: -90deg; }
+:where(html[data-nutrium-renderer="D"]) .dial-track { stroke: #f1d8ff29; stroke-width: 9; }
+:where(html[data-nutrium-renderer="D"]) .dial-ticks { stroke: #f1d8ff75; stroke-width: 2; stroke-dasharray: .28 1.72; }
+:where(html[data-nutrium-renderer="D"]) .dial-progress { stroke: var(--dial-fill); stroke-width: 9; stroke-dasharray: 1 1; stroke-linecap: round; transition: stroke-dashoffset 340ms var(--settle), stroke 200ms ease, opacity 180ms ease; }
+:where(html[data-nutrium-renderer="D"]) .dial-progress.empty { opacity: 0; }
+:where(html[data-nutrium-renderer="D"]) .energy-dial span { width: 49%; aspect-ratio: 1; position: absolute; display: grid; place-items: center; border-radius: 50%; color: var(--dial-fill); background: #ffffff13; }
+:where(html[data-nutrium-renderer="D"]) .energy-dial span svg { width: 58%; height: auto; }
+:where(html[data-nutrium-renderer="D"]) .day-macros { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; }
+:where(html[data-nutrium-renderer="D"]) .macro-tile { display: grid; grid-template-rows: auto auto 1fr auto; padding: 11px 10px; min-width: 0; gap: 2px; color: var(--nutrient); background: var(--nutrient-bg); border-radius: 12px; }
+:where(html[data-nutrium-renderer="D"]) .macro-tile:first-child { border-radius: 24px 12px 12px 24px; }
+:where(html[data-nutrium-renderer="D"]) .macro-tile:last-child { border-radius: 12px 24px 24px 12px; }
+:where(html[data-nutrium-renderer="D"]) [data-metric=protein] { --nutrient: var(--protein); --nutrient-bg: var(--protein-bg); }
+:where(html[data-nutrium-renderer="D"]) [data-metric=fat] { --nutrient: var(--fat); --nutrient-bg: var(--fat-bg); }
+:where(html[data-nutrium-renderer="D"]) [data-metric=carbs] { --nutrient: var(--carbs); --nutrient-bg: var(--carbs-bg); }
+:where(html[data-nutrium-renderer="D"]) .macro-label { font-weight: 740; font-size: clamp(.72rem, 3.2vw, .875rem); overflow-wrap: anywhere; }
+:where(html[data-nutrium-renderer="D"]) .macro-tile strong { font-size: clamp(1.3rem, 6vw, 1.65rem); line-height: 1.12; letter-spacing: -.045em; font-variant-numeric: tabular-nums; color: var(--ink); }
+:where(html[data-nutrium-renderer="D"]) .macro-tile small { font-size: .715rem; color: inherit; }
+:where(html[data-nutrium-renderer="D"]) .progress { height: 6px; border-radius: 8px; background: #51336720; overflow: hidden; min-width: 14px; }
+:where(html[data-nutrium-renderer="D"]) .progress > span { display: block; min-width: 0; height: 100%; border-radius: inherit; background: var(--nutrient, var(--accent)); transition: width 340ms var(--settle); }
+:where(html[data-nutrium-renderer="D"]) .macro-tile .progress { margin-top: 8px; height: 4px; }
+:where(html[data-nutrium-renderer="D"]) .macro-tile .progress > span { width: 100%; transform: scaleX(var(--progress)); transform-origin: left center; transition: transform 340ms var(--settle); }
+:where(html[data-nutrium-renderer="D"]) .day-weight { width: 100%; display: flex; align-items: center; gap: 9px; padding: 7px 12px 7px 7px; border-radius: 25px; background: var(--weight-bg); color: var(--weight); text-align: left; }
+:where(html[data-nutrium-renderer="D"]) .weight-symbol, :where(html[data-nutrium-renderer="D"]) .food-symbol { display: grid; place-items: center; flex: none; width: 37px; height: 37px; border-radius: 50%; background: #ded4f4; }
+:where(html[data-nutrium-renderer="D"]) .day-weight strong { font-size: 1.15rem; }
+:where(html[data-nutrium-renderer="D"]) .day-weight small { color: inherit; }
+:where(html[data-nutrium-renderer="D"]) .nutrition-unavailable { display: flex; align-items: center; gap: 10px; color: var(--muted); }
+:where(html[data-nutrium-renderer="D"]) .day-records { padding-top: 7px; display: grid; gap: 5px; }
+:where(html[data-nutrium-renderer="D"]) .day-records > h2 { margin: 0 0 5px 2px; }
+:where(html[data-nutrium-renderer="D"]) .empty-state { min-height: 128px; display: grid; place-items: center; align-content: center; gap: 9px; border-radius: 28px; padding: 20px 16px; background: var(--sunken); text-align: center; color: var(--muted); }
+:where(html[data-nutrium-renderer="D"]) .empty-symbol { border-radius: 17px 17px 10px 17px; display: grid; place-items: center; width: 46px; height: 46px; background: var(--accent-light); color: var(--accent); }
+:where(html[data-nutrium-renderer="D"]) .food-entries, :where(html[data-nutrium-renderer="D"]) .meal-diary-section > div[id] { display: grid; gap: 3px; }
+:where(html[data-nutrium-renderer="D"]) .entry { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 8px; padding: 9px; text-align: left; background: var(--surface); border-radius: 10px; }
+:where(html[data-nutrium-renderer="D"]) .entry:first-child { border-radius: 22px 22px 10px 10px; }
+:where(html[data-nutrium-renderer="D"]) .entry:last-child { border-radius: 10px 10px 22px 22px; }
+:where(html[data-nutrium-renderer="D"]) .entry:only-child { border-radius: 22px; }
+:where(html[data-nutrium-renderer="D"]) .entry.meal-gap { margin-top: 6px; }
+:where(html[data-nutrium-renderer="D"]) .entry > svg { grid-column: -2; grid-row: 1; color: var(--muted); }
+:where(html[data-nutrium-renderer="D"]) .food-symbol { grid-column: 1; color: var(--accent); background: var(--accent-soft); width: 34px; height: 34px; }
+:where(html[data-nutrium-renderer="D"]) .food-name { grid-area: 1 / 2; display: grid; gap: 3px; overflow-wrap: anywhere; }
+:where(html[data-nutrium-renderer="D"]) .food-name small { font-weight: 520; }
+:where(html[data-nutrium-renderer="D"]) .entry:has(.entry-nutrition) { align-items: start; row-gap: 6px; }
+:where(html[data-nutrium-renderer="D"]) .entry:has(.entry-nutrition) > :is(svg,.food-symbol) { grid-row: 1 / span 2; align-self: center; }
+:where(html[data-nutrium-renderer="D"]) .entry-nutrition { grid-area: 2 / 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 9px; font-size: .8rem; color: var(--accent); font-variant-numeric: tabular-nums; }
+:where(html[data-nutrium-renderer="D"]) .entry-nutrition small { font-size: .75rem; font-weight: 520; }
+:where(html[data-nutrium-renderer="D"]) .meal-diary-section { background: var(--sunken); border-radius: 12px; padding: 5px; }
+:where(html[data-nutrium-renderer="D"]) .meal-diary-section:nth-child(2) { border-radius: 23px 23px 12px 12px; }
+:where(html[data-nutrium-renderer="D"]) .meal-diary-section:last-child { border-radius: 12px 12px 23px 23px; }
+:where(html[data-nutrium-renderer="D"]) .meal-diary-section > h2 { padding: 9px; font-size: 1rem; }
+:where(html[data-nutrium-renderer="D"]) .meal-diary-title-row { display: flex; gap: 5px; align-items: center; }
+:where(html[data-nutrium-renderer="D"]) .meal-diary-title { flex: 1; font-size: 1rem; min-width: 0; letter-spacing: 0; }
+:where(html[data-nutrium-renderer="D"]) .meal-diary-header { display: flex; align-items: center; flex-wrap: wrap; width: 100%; min-height: 48px; gap: 4px 8px; padding: 5px 8px; color: var(--ink); text-align: left; }
+:where(html[data-nutrium-renderer="D"]) .meal-diary-name { overflow-wrap: anywhere; }
+:where(html[data-nutrium-renderer="D"]) .meal-diary-header > small { margin-left: auto; }
+:where(html[data-nutrium-renderer="D"]) .meal-diary-header .progress { flex: 1 1 25px; height: 4px; }
+:where(html[data-nutrium-renderer="D"]) .meal-diary-chevron { width: 7px; height: 7px; border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform 230ms var(--settle); margin-inline: 3px; }
+:where(html[data-nutrium-renderer="D"]) .meal-diary-header[aria-expanded=true] .meal-diary-chevron { transform: rotate(45deg); }
+:where(html[data-nutrium-renderer="D"]) .meal-diary-add, :where(html[data-nutrium-renderer="D"]) .saved-meal-add { display: grid; flex: none; place-items: center; width: 46px; height: 46px; min-height: 46px; background: var(--pear); color: var(--on-pear); padding: 0; border-radius: 17px; }
+
+/* Capture and every secondary overlay share the same dock and surface geometry. */
+:where(html[data-nutrium-renderer="D"]) .modal-veil { position: fixed; inset: 0; z-index: 9; background: #251334; pointer-events: none; opacity: 0; transition: opacity 150ms ease-out; }
+:where(html[data-nutrium-renderer="D"]) .modal-veil[data-sheet-closing] { transition: none; }
+:where(html[data-nutrium-renderer="D"]) .modal-veil.visible { opacity: .43; transition-duration: 180ms; }
+:where(html[data-nutrium-renderer="D"]) .overlay, :where(html[data-nutrium-renderer="D"]) .capture-overlay { position: fixed; inset: 0; z-index: 20; }
+:where(html[data-nutrium-renderer="D"]) .overlay { display: grid; align-items: end; justify-items: center; padding-inline: var(--safe-left) var(--safe-right); }
+:where(html[data-nutrium-renderer="D"]) .overlay:has(.sheet[data-nutrium-nested]) { background: #25133436; }
+:where(html[data-nutrium-renderer="D"]) .capture-overlay { z-index: 10; }
+:where(html[data-nutrium-renderer="D"]) .capture-backdrop, :where(html[data-nutrium-renderer="D"]) .weight-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; padding: 0; border-radius: 0 !important; transform: none !important; touch-action: none; }
+:where(html[data-nutrium-renderer="D"]) :is(.capture-backdrop,.weight-backdrop) { background: transparent !important; }
+:where(html[data-nutrium-renderer="D"]) .sheet, :where(html[data-nutrium-renderer="D"]) .capture-panel {
+  position: relative; width: min(100%, 38rem); min-width: 0; overflow-y: auto;
+  overscroll-behavior: contain; border-radius: 32px 32px 0 0;
+  padding: 17px max(18px,var(--safe-right)) calc(20px + var(--safe-bottom)) max(18px,var(--safe-left));
+  background: var(--surface); color: var(--ink);
+  outline: none; scroll-padding-block: 18px;
+}
+:where(html[data-nutrium-renderer="D"]) .sheet { max-height: max(100px, calc(var(--visible-height, 100dvh) - var(--safe-top) - 12px)); }
+:where(html[data-nutrium-renderer="D"]) .capture-panel {
+  --capture-max-height: min(44rem, calc(var(--visible-height, 100dvh) - var(--safe-top) - 24px));
+  --sheet-center: -50%;
+  position: absolute; bottom: var(--keyboard-inset, 0px); left: 50%; transform: translateX(-50%);
+  max-height: var(--capture-max-height); background: #faf6fc;
+  padding-top: 9px;
+}
+:where(html[data-nutrium-renderer="D"]) .capture-panel::before, :where(html[data-nutrium-renderer="D"]) .weight-overlay .sheet::before { content: ''; width: 35px; height: 4px; background: #b6a4c0; border-radius: 6px; justify-self: center; }
+:where(html[data-nutrium-renderer="D"]) .capture-panel .sheet-title { position: sticky; top: -9px; z-index: 2; background: #faf6fc; padding-block: 4px; }
+:where(html[data-nutrium-renderer="D"]) .sheet-title h2, :where(html[data-nutrium-renderer="D"]) .sheet > h2 { font-size: clamp(1.35rem,6vw,1.8rem); }
+:where(html[data-nutrium-renderer="D"]) .weight-field { color: var(--weight); font-size: .85rem; font-weight: 690; }
+:where(html[data-nutrium-renderer="D"]) .weight-field input { border-radius: 17px 17px 7px 7px; background: var(--weight-bg); color: var(--ink); font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+:where(html[data-nutrium-renderer="D"]) .sheet-tools { gap: 1px; }
+:where(html[data-nutrium-renderer="D"]) .sheet-tools button { background: var(--accent-soft); }
+:where(html[data-nutrium-renderer="D"]) .sheet .dialog-feedback { display: inline-flex; gap: 7px; align-items: center; justify-self: center; padding-inline: 8px; font-size: .79rem; }
+:where(html[data-nutrium-renderer="D"]) .settings-confirm-overlay { align-items: center; padding: 12px var(--pad-right) 12px var(--pad-left); }
+:where(html[data-nutrium-renderer="D"]) .settings-confirm-overlay .sheet { width: min(100%, 28rem); border-radius: 30px; padding: 22px; }
+:where(html[data-nutrium-renderer="D"]) .feedback-overlay { z-index: 42; }
+:where(html[data-nutrium-renderer="D"]) .overlay .sheet, :where(html[data-nutrium-renderer="D"]) .capture-panel { animation: nutrium-d-sheet-in 235ms var(--settle) backwards; }
+:where(html[data-nutrium-renderer="D"]) .overlay:has(.sheet[data-nutrium-nested]) { animation: nutrium-d-nested-veil 150ms ease-out backwards; }
+@media (min-width: 700px) {
+  :where(html[data-nutrium-renderer="D"]) .capture-panel, :where(html[data-nutrium-renderer="D"]) .overlay:not(.settings-confirm-overlay) .sheet { border-radius: 32px; margin-bottom: 12px; }
+}
+:where(html[data-nutrium-renderer="D"]) .photo-source-option { display: flex; gap: 12px; align-items: center; text-align: left; padding: 8px; background: var(--accent-soft); }
+:where(html[data-nutrium-renderer="D"]) .photo-source-icon { width: 44px; height: 44px; display: grid; place-items: center; flex: none; background: var(--accent-light); border-radius: 16px; color: var(--accent); }
+:where(html[data-nutrium-renderer="D"]) .photo-source-option svg { flex: none; }
+:where(html[data-nutrium-renderer="D"]) .update-changes { margin: 0; padding-left: 20px; font-size: .875rem; }
+:where(html[data-nutrium-renderer="D"]) .update-changes li + li { margin-top: 7px; }
+
+:where(html[data-nutrium-renderer="D"]) .composer { border-radius: 24px; padding: 8px; gap: 5px; background: var(--accent-soft); }
+:where(html[data-nutrium-renderer="D"]) .composer-body { display: grid; min-width: 0; }
+:where(html[data-nutrium-renderer="D"]) .composer-body > * { grid-area: 1 / 1; min-width: 0; }
+:where(html[data-nutrium-renderer="D"]) .composer textarea { background: transparent; padding: 10px; border: 1px solid transparent; border-radius: 17px; resize: none; min-height: 68px; transition: background-color 140ms ease; }
+:where(html[data-nutrium-renderer="D"]) .composer textarea:focus { background: var(--surface); border-color: #9c76b2; outline-offset: -2px; }
+:where(html[data-nutrium-renderer="D"]) .composer-body.voice-active textarea { visibility: hidden; }
+:where(html[data-nutrium-renderer="D"]) .voice-status { align-self: center; display: grid; gap: 4px; padding-inline: 8px; color: var(--accent); font-size: .79rem; }
+:where(html[data-nutrium-renderer="D"]) .composer-row { gap: 6px; }
+:where(html[data-nutrium-renderer="D"]) .composer-icon { display: inline-grid; place-items: center; padding: 0; width: 46px; height: 46px; min-height: 46px; border-radius: 50%; background-color: var(--surface); color: var(--accent); }
+:where(html[data-nutrium-renderer="D"]) .composer-icon.primary { background-color: var(--accent); color: var(--on-accent); }
+:where(html[data-nutrium-renderer="D"]) .composer-send { min-height: 46px; margin-inline-start: auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding-inline: 12px; border-radius: 19px; transition-property: background-color,color,border-radius,transform,opacity; }
+:where(html[data-nutrium-renderer="D"]) .composer-send:disabled { background: #e2d4eb; color: #604d69; opacity: 1; }
+:where(html[data-nutrium-renderer="D"]) .capture-alternatives { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 3px 9px; }
+:where(html[data-nutrium-renderer="D"]) .capture-alternatives > small { flex: 1 1 8rem; padding-inline-start: 5px; }
+:where(html[data-nutrium-renderer="D"]) .capture-alternatives .secondary-action { display: inline-flex; gap: 6px; align-items: center; padding-inline: 10px; }
+:where(html[data-nutrium-renderer="D"]) .capture-alternatives .primary { color: var(--on-accent); background: var(--accent); }
+:where(html[data-nutrium-renderer="D"]) .capture-date { display: flex; align-items: center; gap: 7px; color: var(--accent); font-weight: 650; font-size: .84rem; padding: 5px 8px; }
+:where(html[data-nutrium-renderer="D"]) .capture-empty { padding: 9px 12px; text-align: center; }
+:where(html[data-nutrium-renderer="D"]) .capture-locked { opacity: .46; }
+:where(html[data-nutrium-renderer="D"]) .secondary-action { justify-self: start; color: var(--accent); background: transparent; text-align: left; }
+:where(html[data-nutrium-renderer="D"]) .thumbs { display: flex; flex-wrap: wrap; gap: 6px; }
+:where(html[data-nutrium-renderer="D"]) .thumb { position: relative; width: 85px; aspect-ratio: 1; min-width: 0; }
+:where(html[data-nutrium-renderer="D"]) .thumb > img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 16px; }
+:where(html[data-nutrium-renderer="D"]) .thumb button { position: absolute; top: 0; right: 0; min-height: 44px; min-width: 44px; max-width: 100%; padding: 3px; border-radius: 15px; background: #322040ed; color: white; font-size: .68rem; }
+:where(html[data-nutrium-renderer="D"]) .voice-levels { overflow: hidden; height: 30px; border-radius: 18px; background: var(--accent-light); }
+:where(html[data-nutrium-renderer="D"]) .voice-level-track { display: flex; align-items: center; justify-content: space-between; gap: 2px; height: 100%; padding-inline: 6px; }
+:where(html[data-nutrium-renderer="D"]) .voice-level-track span { width: 3px; flex: 0 0 3px; height: 90%; border-radius: 6px; background: var(--accent); }
+:where(html[data-nutrium-renderer="D"]) .period-control { background: var(--sunken); border-radius: 23px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 3px; padding: 3px; }
+:where(html[data-nutrium-renderer="D"]) .period-control button { border-radius: 20px; background: transparent; min-height: 44px; padding: 5px; font-size: .79rem; }
+:where(html[data-nutrium-renderer="D"]) .period-control button.selected { background: var(--accent); color: var(--on-accent); }
+:where(html[data-nutrium-renderer="D"]) .capture-meal-picker { display: flex; overflow: auto; scrollbar-width: thin; }
+:where(html[data-nutrium-renderer="D"]) .capture-meal-picker button { flex: 1 0 auto; padding-inline: 13px; max-width: 85%; }
+:where(html[data-nutrium-renderer="D"]) .capture-food-tabs { background: var(--accent-soft); }
+:where(html[data-nutrium-renderer="D"]) .capture-food-tabs button { font-size: .78rem; }
+:where(html[data-nutrium-renderer="D"]) .capture-meals { gap: 7px; padding-top: 10px; border-top: 1px solid var(--line); }
+:where(html[data-nutrium-renderer="D"]) .create-meal-button { display: flex; align-items: center; justify-content: center; gap: 6px; background: var(--accent-soft); color: var(--accent); }
+:where(html[data-nutrium-renderer="D"]) .saved-meal { gap: 5px; }
+:where(html[data-nutrium-renderer="D"]) .saved-meal-card { text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 58px; border-radius: 20px 10px 10px 20px; background: var(--surface); }
+:where(html[data-nutrium-renderer="D"]) .saved-meal-card small { display: block; font-size: .72rem; }
+:where(html[data-nutrium-renderer="D"]) .saved-meal-calories { text-align: right; color: var(--accent); }
+:where(html[data-nutrium-renderer="D"]) .saved-meal-add { align-self: stretch; height: auto; }
+
+:where(html[data-nutrium-renderer="D"]) .review-card { display: grid; gap: 13px; background: var(--surface); }
+:where(html[data-nutrium-renderer="D"]) .portion-card { background: var(--accent-soft); }
+:where(html[data-nutrium-renderer="D"]) .food-card-heading { align-items: start; flex-wrap: wrap; }
+:where(html[data-nutrium-renderer="D"]) .food-card-heading > h2 { flex: 1 1 8rem; overflow-wrap: anywhere; padding-top: 6px; }
+:where(html[data-nutrium-renderer="D"]) .portion-amount, :where(html[data-nutrium-renderer="D"]) .settings-amount { display: inline-flex; align-items: center; gap: 5px; justify-content: end; max-width: 100%; }
+:where(html[data-nutrium-renderer="D"]) .portion-amount input, :where(html[data-nutrium-renderer="D"]) .settings-amount input { font-weight: 720; font-variant-numeric: tabular-nums; min-height: 44px; padding-inline: 6px; text-align: center; color: var(--accent); background: var(--accent-light); }
+:where(html[data-nutrium-renderer="D"]) .portion-amount > span { color: var(--muted); font-size: .85rem; }
+:where(html[data-nutrium-renderer="D"]) .remove-food { flex: 0 0 44px; padding: 0; font-size: 1.35rem; color: var(--danger); background: var(--danger-light); }
+:where(html[data-nutrium-renderer="D"]) .nutrition-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 3px; }
+:where(html[data-nutrium-renderer="D"]) .nutrition-grid > div { background: var(--nutrient-bg, var(--sunken)); color: var(--nutrient, var(--ink)); display: grid; align-content: start; gap: 1px; padding: 8px 5px; border-radius: 10px; text-align: center; }
+:where(html[data-nutrium-renderer="D"]) .nutrition-grid > div:first-child { border-radius: 16px 10px 10px 16px; }
+:where(html[data-nutrium-renderer="D"]) .nutrition-grid > div:last-child { border-radius: 10px 16px 16px 10px; }
+:where(html[data-nutrium-renderer="D"]) .nutrition-grid strong { font-variant-numeric: tabular-nums; }
+:where(html[data-nutrium-renderer="D"]) .nutrition-grid small { color: inherit; font-size: .68rem; }
+:where(html[data-nutrium-renderer="D"]) .initial-macros { grid-template-columns: repeat(3,minmax(0,1fr)); }
+:where(html[data-nutrium-renderer="D"]) .initial-target-preview { display: grid; gap: 10px; }
+:where(html[data-nutrium-renderer="D"]) .edit-values { text-align: left; background: var(--accent-soft); }
+:where(html[data-nutrium-renderer="D"]) .field-hint, :where(html[data-nutrium-renderer="D"]) .food-warning, :where(html[data-nutrium-renderer="D"]) .notice, :where(html[data-nutrium-renderer="D"]) .error { border-radius: 15px; background: #fff0d6; color: #64401d; padding: 9px 12px; font-size: .875rem; }
+:where(html[data-nutrium-renderer="D"]) .error { background: var(--danger-light); color: var(--danger); }
+:where(html[data-nutrium-renderer="D"]) .field-hint { display: block; font-size: .79rem; }
+:where(html[data-nutrium-renderer="D"]) .notice { border-inline-start: 3px solid #a87b42; }
+:where(html[data-nutrium-renderer="D"]) .basis-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.25fr); gap: 8px; align-items: center; }
+:where(html[data-nutrium-renderer="D"]) label.basis-row { display: grid; }
+:where(html[data-nutrium-renderer="D"]) .food-fields .basis-row:first-child { grid-template-columns: 1fr; }
+:where(html[data-nutrium-renderer="D"]) .basis-row .row > * { flex: 1 1 0; }
+:where(html[data-nutrium-renderer="D"]) .meal-picker { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.4fr); gap: 8px; align-items: center; padding: 7px 10px; border-radius: 14px; background: var(--surface); }
+:where(html[data-nutrium-renderer="D"]) .weight-input { max-width: 8rem; }
+
+:where(html[data-nutrium-renderer="D"]) .settings-root { display: grid; gap: 14px; }
+:where(html[data-nutrium-renderer="D"]) .settings-group + .settings-group { margin-top: 14px; }
+:where(html[data-nutrium-renderer="D"]) .settings-root .settings-group + .settings-group { margin-top: 0; }
+:where(html[data-nutrium-renderer="D"]) .settings-group-title { margin: 0 0 6px 12px; font-size: .82rem; font-weight: 750; letter-spacing: .01em; color: var(--accent); }
+:where(html[data-nutrium-renderer="D"]) .settings-panel.panel { background: transparent; display: grid; gap: 3px; padding: 0; }
+:where(html[data-nutrium-renderer="D"]) .settings-row, :where(html[data-nutrium-renderer="D"]) button.settings-row, :where(html[data-nutrium-renderer="D"]) label.settings-row, :where(html[data-nutrium-renderer="D"]) a.settings-row { width: 100%; display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 56px; padding: 7px 12px; text-align: left; border-radius: 9px; background-color: var(--surface); color: var(--ink); }
+:where(html[data-nutrium-renderer="D"]) .settings-row:first-child, :where(html[data-nutrium-renderer="D"]) .settings-days:first-child { border-radius: 24px 24px 9px 9px; }
+:where(html[data-nutrium-renderer="D"]) .settings-row:last-child, :where(html[data-nutrium-renderer="D"]) .settings-days:last-child { border-radius: 9px 9px 24px 24px; }
+:where(html[data-nutrium-renderer="D"]) .settings-row:only-child, :where(html[data-nutrium-renderer="D"]) .settings-days:only-child { border-radius: 24px; }
+:where(html[data-nutrium-renderer="D"]) .settings-row:has(:checked) { background: var(--accent-soft); }
+:where(html[data-nutrium-renderer="D"]) .settings-row.settings-danger { color: var(--danger); background: #fff1ed; }
+:where(html[data-nutrium-renderer="D"]) .settings-row :is(input[type=date],select) { width: auto; max-width: 100%; }
+:where(html[data-nutrium-renderer="D"]) .settings-row:has(select) { flex-wrap: wrap; }
+:where(html[data-nutrium-renderer="D"]) .settings-row:has(select) select { flex: 1 1 135px; }
+:where(html[data-nutrium-renderer="D"]) .settings-row a { text-decoration: none; }
+:where(html[data-nutrium-renderer="D"]) a.settings-row { justify-content: space-between; }
+:where(html[data-nutrium-renderer="D"]) .settings-label { flex: 1 1 auto; min-width: 0; font-size: .92rem; font-weight: 655; overflow-wrap: anywhere; }
+:where(html[data-nutrium-renderer="D"]) .settings-label small { display: block; margin-top: 2px; font-weight: 480; }
+:where(html[data-nutrium-renderer="D"]) .settings-value { max-width: 44%; min-width: 0; flex: 0 1 auto; text-align: right; color: var(--muted); font-size: .81rem; overflow-wrap: anywhere; }
+:where(html[data-nutrium-renderer="D"]) .settings-icon { color: var(--accent); width: 35px; height: 35px; padding: 8px; background: var(--accent-light); border-radius: 13px; }
+:where(html[data-nutrium-renderer="D"]) .settings-chevron { color: var(--accent); width: 17px; height: 17px; }
+:where(html[data-nutrium-renderer="D"]) .settings-note { padding-inline: 3px; line-height: 1.55; }
+:where(html[data-nutrium-renderer="D"]) .settings-row > input[aria-label="Название"] { max-width: 62%; }
+:where(html[data-nutrium-renderer="D"]) .settings-choice, :where(html[data-nutrium-renderer="D"]) .settings-switch-row { cursor: pointer; }
+:where(html[data-nutrium-renderer="D"]) .settings-days { padding: 12px; border-radius: 9px; background: var(--surface); }
+:where(html[data-nutrium-renderer="D"]) .settings-weekdays { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 3px; margin-top: 8px; }
+:where(html[data-nutrium-renderer="D"]) .settings-weekdays button { min-height: 44px; font-size: .78rem; padding: 4px 1px; border-radius: 15px; }
+:where(html[data-nutrium-renderer="D"]) .settings-actions { display: grid; gap: 7px; }
+:where(html[data-nutrium-renderer="D"]) .meal-layout-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+:where(html[data-nutrium-renderer="D"]) .meal-layout-option { border-radius: 24px; background: var(--surface); padding: 9px; display: grid; gap: 8px; cursor: pointer; font-weight: 650; font-size: .86rem; }
+:where(html[data-nutrium-renderer="D"]) .meal-layout-option.chosen { background: var(--accent-light); box-shadow: inset 0 0 0 2px var(--accent); }
+:where(html[data-nutrium-renderer="D"]) .meal-example { display: grid; height: 160px; align-content: start; gap: 3px; padding: 8px; border-radius: 17px; background: var(--paper); color: var(--accent); font-size: .71rem; }
+:where(html[data-nutrium-renderer="D"]) .meal-example > span { background: var(--accent-soft); padding-inline: 5px; border-radius: 6px; }
+:where(html[data-nutrium-renderer="D"]) .meal-example > strong { line-height: 1.08; }
+:where(html[data-nutrium-renderer="D"]) .distribution-error, :where(html[data-nutrium-renderer="D"]) .invalid-total { color: var(--danger); }
+:where(html[data-nutrium-renderer="D"]) .meal-period-list { display: grid; gap: 4px; }
+:where(html[data-nutrium-renderer="D"]) .meal-period-list button { background: var(--surface); }
+:where(html[data-nutrium-renderer="D"]) .day-boundary-slider { position: relative; padding-top: 35px; }
+:where(html[data-nutrium-renderer="D"]) .day-boundary-slider input { display: block; margin: 0; }
+:where(html[data-nutrium-renderer="D"]) .day-boundary-bubble { position: absolute; top: 0; left: clamp(28px, var(--position), calc(100% - 28px)); transform: translateX(-50%); border-radius: 12px; background: var(--accent-light); color: var(--accent); padding: 3px 8px; font-size: .84rem; font-variant-numeric: tabular-nums; }
+:where(html[data-nutrium-renderer="D"]) .day-boundary-ticks { display: flex; justify-content: space-between; color: var(--muted); font-size: .72rem; }
+:where(html[data-nutrium-renderer="D"]) .info-button { display: inline-grid; vertical-align: middle; place-items: center; width: 44px; min-height: 44px; padding: 0; border-radius: 50%; background: var(--accent-light); color: var(--accent); }
+:where(html[data-nutrium-renderer="D"]) .expenditure-label { flex: 1; min-width: 0; }
+:where(html[data-nutrium-renderer="D"]) .expenditure-tip { display: block; margin-top: 7px; padding: 8px 10px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); font-size: .8125rem; }
+:where(html[data-nutrium-renderer="D"]) .info-inline { white-space: normal; }
+:where(html[data-nutrium-renderer="D"]) .reference-summary { align-items: start; }
+:where(html[data-nutrium-renderer="D"]) .quota-row { gap: 17px; }
+:where(html[data-nutrium-renderer="D"]) .proposal-comparison { width: 100%; border-collapse: separate; border-spacing: 0 3px; table-layout: fixed; font-size: clamp(.71rem, 3.4vw, .87rem); overflow-wrap: anywhere; }
+:where(html[data-nutrium-renderer="D"]) .proposal-comparison th, :where(html[data-nutrium-renderer="D"]) .proposal-comparison td { padding: 7px 4px; text-align: right; font-variant-numeric: tabular-nums; }
+:where(html[data-nutrium-renderer="D"]) .proposal-comparison th:first-child { text-align: left; width: 37%; }
+:where(html[data-nutrium-renderer="D"]) .proposal-comparison tbody { background: var(--sunken); }
+:where(html[data-nutrium-renderer="D"]) .proposal-comparison td:last-child { background: var(--accent-light); }
+
+:where(html[data-nutrium-renderer="D"]) .stats-grid { display: grid; gap: 9px; min-width: 0; }
+:where(html[data-nutrium-renderer="D"]) .chart-tile { --series-accent: var(--accent); padding-inline: clamp(9px, 3vw, 21px); overflow: hidden; }
+:where(html[data-nutrium-renderer="D"]) .chart-tile[data-chart=weight] { --series-accent: var(--weight); background: #f4effe; }
+:where(html[data-nutrium-renderer="D"]) .chart-tile > h2 { padding-inline: 6px; }
+:where(html[data-nutrium-renderer="D"]) .chart-readout { display: grid; align-items: stretch; margin: 8px auto 0; min-height: 100px; max-width: 460px; }
+:where(html[data-nutrium-renderer="D"]) .chart-readout > * { grid-area: 1 / 1; min-width: 0; }
+:where(html[data-nutrium-renderer="D"]) .chart-overview { display: grid; align-content: center; gap: 2px; padding: 7px; color: var(--series-accent); }
+:where(html[data-nutrium-renderer="D"]) .chart-overview.selection-active { visibility: hidden; }
+:where(html[data-nutrium-renderer="D"]) .chart-range { display: block; font-variant-numeric: tabular-nums; }
+:where(html[data-nutrium-renderer="D"]) .history-viewport { position: relative; margin-top: 8px; isolation: isolate; max-width: 460px; margin-inline: auto; }
+:where(html[data-nutrium-renderer="D"]) .history-plot { width: 100%; display: block; overflow: hidden; pointer-events: none; user-select: none; }
+:where(html[data-nutrium-renderer="D"]) .history-plot text, :where(html[data-nutrium-renderer="D"]) .history-chunk text, :where(html[data-nutrium-renderer="D"]) .report-weight-plot text { font-size: 10px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+:where(html[data-nutrium-renderer="D"]) .history-scroll { position: absolute; inset: 0 10.625%; z-index: 2; direction: ltr; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; user-select: none; -webkit-touch-callout: none; }
+:where(html[data-nutrium-renderer="D"]) .history-scroll::-webkit-scrollbar { display: none; }
+:where(html[data-nutrium-renderer="D"]) .history-scroll:focus-visible { outline-offset: -2px; border-radius: 6px; }
+:where(html[data-nutrium-renderer="D"]) .history-scroll-track { display: flex; height: 100%; pointer-events: none; }
+:where(html[data-nutrium-renderer="D"]) .history-chunk { flex: none; height: 100%; }
+:where(html[data-nutrium-renderer="D"]) .history-chunk svg { display: block; width: 100%; height: 100%; overflow: visible; }
+:where(html[data-nutrium-renderer="D"]) .history-scroll.page-scroll:not(.mouse-dragging) { scroll-snap-type: x mandatory; }
+:where(html[data-nutrium-renderer="D"]) .history-scroll.page-scroll .history-chunk { scroll-snap-align: start; }
+:where(html[data-nutrium-renderer="D"]) .selection-line { position: absolute; z-index: 1; top: -8px; bottom: 13.889%; width: 1px; background: var(--series-accent); left: var(--selection-x); transform: translateX(-50%); pointer-events: none; }
+:where(html[data-nutrium-renderer="D"]) .selection-line::before { content: ''; display: block; width: 5px; height: 5px; border-radius: 50%; background: var(--series-accent); transform: translate(-2px, -2px); }
+:where(html[data-nutrium-renderer="D"]) .chart-selection { min-height: 100%; display: grid; align-content: center; gap: 1px; padding: 7px 11px; border-radius: 18px 18px 8px 8px; background: var(--accent-soft); color: var(--series-accent); font-size: .79rem; line-height: 1.28; }
+:where(html[data-nutrium-renderer="D"]) .chart-selection small { color: var(--muted); font-size: .75rem; }
+:where(html[data-nutrium-renderer="D"]) .selection-value { font-size: 1.35rem; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -.025em; }
+:where(html[data-nutrium-renderer="D"]) .chart-legend { gap: 2px 11px; padding: 4px 7px 2px; }
+:where(html[data-nutrium-renderer="D"]) .chart-legend small { display: inline-flex; align-items: center; gap: 5px; }
+:where(html[data-nutrium-renderer="D"]) .legend-swatch, :where(html[data-nutrium-renderer="D"]) .weight-dot, :where(html[data-nutrium-renderer="D"]) .weight-mean-swatch, :where(html[data-nutrium-renderer="D"]) .target-swatch { display: inline-block; flex: none; width: 11px; height: 11px; border-radius: 3px; background: var(--weight); }
+:where(html[data-nutrium-renderer="D"]) .weight-dot { border-radius: 50%; }
+:where(html[data-nutrium-renderer="D"]) .target-swatch, :where(html[data-nutrium-renderer="D"]) .weight-mean-swatch { width: 14px; height: 0; background: none; border-top: 2px dashed var(--accent); border-radius: 0; }
+:where(html[data-nutrium-renderer="D"]) .weight-mean-swatch { height: 2px; border: 0; }
+:where(html[data-nutrium-renderer="D"]) .reports-link { display: flex; align-items: center; gap: 12px; padding-inline: 15px; text-align: left; color: var(--accent); background: var(--accent-light); }
+:where(html[data-nutrium-renderer="D"]) .report-detail { background: transparent; padding: 0; }
+:where(html[data-nutrium-renderer="D"]) .report-section { border-radius: 22px; padding: 15px; background: var(--surface); }
+:where(html[data-nutrium-renderer="D"]) .report-section:nth-child(2) { background: var(--weight-bg); }
+:where(html[data-nutrium-renderer="D"]) .report-section > .stack { gap: 5px; }
+:where(html[data-nutrium-renderer="D"]) .report-weight-plot { display: block; width: 100%; max-width: 460px; margin: auto; }
+:where(html[data-nutrium-renderer="D"]) .report-list button { display: flex; align-items: center; justify-content: space-between; gap: 7px; text-align: left; }
+:where(html[data-nutrium-renderer="D"]) .report-empty { min-height: 210px; }
+:where(html[data-nutrium-renderer="D"]) .report-empty p { max-width: 32ch; }
+:where(html[data-nutrium-renderer="D"]) .report-empty strong { color: var(--ink); }
+
+:where(html[data-nutrium-renderer="D"]) .welcome-content { gap: 11px; }
+:where(html[data-nutrium-renderer="D"]) .welcome-hero { position: relative; display: flex; flex-direction: column; align-items: start; gap: 16px; padding: 20px; border-radius: 34px 34px 14px 34px; background: var(--hero); color: #fff8ff; }
+:where(html[data-nutrium-renderer="D"]) .welcome-hero::before { content: ''; position: absolute; inset: 14px 18px auto auto; width: clamp(100px, 42%, 186px); aspect-ratio: 1; border-radius: 50%; pointer-events: none; background: radial-gradient(circle, transparent 47%, #f9d8ff3b 48% 49%, transparent 50% 63%, #f9d8ff26 64% 65%, transparent 66%); }
+:where(html[data-nutrium-renderer="D"]) .welcome-subtitle { position: relative; max-width: 18ch; font-size: clamp(1.6rem, 7vw, 2.4rem); line-height: 1.08; font-weight: 720; letter-spacing: -.05em; }
+:where(html[data-nutrium-renderer="D"]) .welcome-feature { display: flex; align-items: start; gap: 11px; border-radius: 20px; background: var(--surface); padding: 12px; }
+:where(html[data-nutrium-renderer="D"]) .welcome-icon { width: 43px; height: 43px; flex: none; display: grid; place-items: center; border-radius: 15px; background: var(--accent-light); color: var(--accent); }
+:where(html[data-nutrium-renderer="D"]) .welcome-feature:nth-of-type(3) .welcome-icon { background: var(--weight-bg); color: var(--weight); }
+:where(html[data-nutrium-renderer="D"]) .welcome-feature:nth-of-type(4) .welcome-icon { background: var(--carbs-bg); color: var(--carbs); }
+:where(html[data-nutrium-renderer="D"]) .welcome-feature h2 { font-size: 1rem; margin-bottom: 4px; }
+:where(html[data-nutrium-renderer="D"]) .welcome-feature p, :where(html[data-nutrium-renderer="D"]) .welcome-science { font-size: .855rem; color: var(--muted); }
+:where(html[data-nutrium-renderer="D"]) .welcome-science { padding: 8px 3px; }
+:where(html[data-nutrium-renderer="D"]) .welcome-science .quiet { padding-inline: 0; }
+:where(html[data-nutrium-renderer="D"]) .welcome-start { gap: 4px; text-align: center; }
+:where(html[data-nutrium-renderer="D"]) .welcome-legal { font-size: .78rem; }
+:where(html[data-nutrium-renderer="D"]) .survey-details > label { margin-top: 10px; }
+:where(html[data-nutrium-renderer="D"]) .profile-row { min-height: 44px; padding-block: 6px; }
+:where(html[data-nutrium-renderer="D"]) .profile-row + .profile-row { border-top: 1px solid var(--line); }
+
+:where(html[data-nutrium-renderer="D"]) .app-banner { position: fixed; left: 50%; transform: translateX(-50%); top: calc(var(--visible-top, 0px) + var(--safe-top) + 8px); width: min(calc(100% - var(--pad-left) - var(--pad-right)), 34rem); z-index: 50; border-radius: 22px; background: var(--hero); color: white; box-shadow: 0 3px 12px #23112a40; }
+:where(html[data-nutrium-renderer="D"]) .app-banner.banner-error { color: var(--danger); background: var(--danger-light); }
+:where(html[data-nutrium-renderer="D"]) .app-banner.over-dialog { pointer-events: none; }
+:where(html[data-nutrium-renderer="D"]) .banner-message { display: flex; justify-content: space-between; gap: 12px; align-items: center; width: 100%; padding: 10px 14px; text-align: left; border-radius: inherit; color: inherit; background: transparent; }
+:where(html[data-nutrium-renderer="D"]) .banner-message small { display: block; color: #eee2f2; }
+:where(html[data-nutrium-renderer="D"]) .banner-actions { padding: 0 8px 8px; }
+:where(html[data-nutrium-renderer="D"]) .banner-actions button { background: #f1e8fa; color: var(--accent); }
+:where(html[data-nutrium-renderer="D"]) .banner-actions .primary { background: var(--pear); color: #2b321a; }
+:where(html[data-nutrium-renderer="D"]) .spinner { width: 27px; height: 27px; flex: none; display: inline-block; border: 3px solid var(--accent-light); border-top-color: var(--accent); border-radius: 50%; animation: nutrium-d-spin 850ms linear infinite; }
+:where(html[data-nutrium-renderer="D"]) .gesture-moving { will-change: translate; }
+:where(html[data-nutrium-renderer="D"]) main.gesture-moving { position: relative; z-index: 2; background: var(--paper); box-shadow: -3px 0 14px #23112a30; }
+:where(html[data-nutrium-renderer="D"]) .gesture-preview { position: fixed; inset: 0; overflow: hidden; z-index: 1; background: var(--paper); pointer-events: none; }
+
+@keyframes nutrium-d-arrive {
+  from { opacity: 0; translate: 0 5px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes nutrium-d-sheet-in {
+  from { transform: translate(var(--sheet-center, 0px), 36px); opacity: .82; }
+  to { transform: translate(var(--sheet-center, 0px), 0); opacity: 1; }
+}
+@keyframes nutrium-d-nested-veil { from { background-color: transparent; } }
+@keyframes nutrium-d-veil { from { opacity: 0; } to { opacity: 1; } }
+@keyframes nutrium-d-spin { to { rotate: 1turn; } }
+
+@media (max-width: 359px) {
+  :where(html[data-nutrium-renderer="D"]) .heading-line { gap: 4px; }
+  :where(html[data-nutrium-renderer="D"]) .energy-dial { flex-basis: 27vw; }
+  :where(html[data-nutrium-renderer="D"]) .nav .capture-fab { font-size: .78rem; gap: 4px; }
+  :where(html[data-nutrium-renderer="D"]) .capture-fab svg { width: 18px; height: 18px; }
+  :where(html[data-nutrium-renderer="D"]) .settings-row { gap: 6px; }
+  :where(html[data-nutrium-renderer="D"]) .settings-icon { width: 30px; height: 30px; padding: 6px; }
+  :where(html[data-nutrium-renderer="D"]) .nutrition-grid > div { padding-inline: 3px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(html[data-nutrium-renderer="D"]) *, :where(html[data-nutrium-renderer="D"]) *::before, :where(html[data-nutrium-renderer="D"]) *::after { animation-duration: 0s !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
+  :where(html[data-nutrium-renderer="D"]) button:active:enabled { transform: none !important; }
+  :where(html[data-nutrium-renderer="D"]) .voice-levels { display: none; }
+}
+
+/* These compact rows reserve a column for the entire numeric reading. */
+:where(html[data-nutrium-renderer="D"]) .saved-meal-card { display: grid; grid-template-columns: minmax(0,1fr) max-content; }
+:where(html[data-nutrium-renderer="D"]) .saved-meal-card:not(:has(.saved-meal-calories)) { grid-template-columns: 1fr; }
+:where(html[data-nutrium-renderer="D"]) .saved-meal-calories { white-space: nowrap; font-variant-numeric: tabular-nums; }
+:where(html[data-nutrium-renderer="D"]) .overlay { padding-top:calc(var(--visible-top,0px) + var(--safe-top)); padding-bottom: var(--keyboard-inset, 0px); }
+:where(html[data-nutrium-renderer="D"]) .settings-confirm-overlay { padding-top:calc(var(--visible-top,0px) + var(--safe-top) + 12px); padding-bottom: calc(var(--keyboard-inset, 0px) + 12px); }
+:where(html[data-nutrium-renderer="D"]) .welcome-hero { padding-block: 18px; }
+:where(html[data-nutrium-renderer="D"]) .welcome-start { margin-bottom: 6px; }
+:where(html[data-nutrium-renderer="D"]) .meal-layout-option > .row { align-items: center; }
+:where(html[data-nutrium-renderer="D"]) .meal-layout-option { grid-template-rows: auto 1fr; }
+:where(html[data-nutrium-renderer="D"]) .capture-backdrop, :where(html[data-nutrium-renderer="D"]) .weight-backdrop { -webkit-tap-highlight-color: transparent; }
+:where(html[data-nutrium-renderer="D"]) .report-detail > .report-section:first-child { background: var(--hero); color: #fff6fe; border-radius: 30px 30px 12px 30px; }
+:where(html[data-nutrium-renderer="D"]) .report-detail > .report-section:first-child small { color: #f0e2f6; }
+:where(html[data-nutrium-renderer="D"]) .report-detail > .report-section:first-child {
+  --weight: #ddc9f3;
+  --line: #ffffff36;
+  --muted: #e8d9ef;
+}
+:where(html[data-nutrium-renderer="D"]) [data-nutrium-screen=about] > details { padding: 5px 14px; border-radius: 17px; background: var(--surface); }
+:where(html[data-nutrium-renderer="D"]) [data-nutrium-screen=about] > details[open] { padding-bottom: 14px; }
+:where(html[data-nutrium-renderer="D"]) [data-nutrium-screen=about] > details > p + p { margin-top: 9px; }
+:where(html[data-nutrium-renderer="D"]) [data-nutrium-screen=about] > p { padding: 16px; border-radius: 25px; background: var(--accent-soft); }
+:where(html[data-nutrium-renderer="D"]) [data-nutrium-screen=onboarding] > .stack > h2 { font-size: clamp(1.45rem,6.6vw,2.1rem); max-width: 24ch; margin-block: 4px; }
+:where(html[data-nutrium-renderer="D"]) [data-nutrium-screen=survey] > .stack h2:not(:first-child) { margin-top: 10px; }
+@media (min-width: 740px) {
+  :where(html[data-nutrium-renderer="D"]) .date-nav { gap: 6px; }
+  :where(html[data-nutrium-renderer="D"]) .day-energy { min-height: 210px; padding-inline: 32px; }
+  :where(html[data-nutrium-renderer="D"]) .day-macros { gap: 8px; }
+  :where(html[data-nutrium-renderer="D"]) .macro-tile { padding: 15px 16px; }
+  :where(html[data-nutrium-renderer="D"]) .macro-tile strong { font-size: 1.8rem; }
+}
+
+:where(html[data-nutrium-renderer="D"]) [data-nutrium-screen=privacy] h1 { font-size: clamp(1.16rem, 5.3vw, 2rem); hyphens: auto; }
+:where(html[data-nutrium-renderer="D"]) .nutrition-grid strong > small { display: block; }
+:where(html[data-nutrium-renderer="D"]) .capture-panel .thumb { width: 79px; }
+:where(html[data-nutrium-renderer="D"]) .banner-message { touch-action: none; }
+
+:where(html[data-nutrium-renderer="D"]) .pilot-welcome .pilot-callout {background:var(--accent-light);border-radius:24px;color:var(--ink)}
+
+:root[data-nutrium-renderer="D"] { --feedback-check:var(--accent); }
+
+:where(html[data-nutrium-renderer="D"]) .feedback-file-button {position:relative;display:grid;place-items:center;min-height:44px;padding:8px 12px;border-radius:24px;color:var(--accent);background:var(--accent-light);font-weight:650;cursor:pointer;text-align:center;}
+:where(html[data-nutrium-renderer="D"]) .feedback-file-button input {position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;}
+:where(html[data-nutrium-renderer="D"]) .feedback-file-button:focus-within {outline:2px solid var(--accent);outline-offset:2px;}
+:where(html[data-nutrium-renderer="D"]) .feedback-file-button.disabled {opacity:.6;cursor:default;}
+
+/* Switch visuals: shared native control and calculated thumb geometry. */
+:where(html[data-nutrium-renderer="D"]) .settings-switch-track { --switch-width:52px; --switch-height:32px; --switch-thumb:16px; --switch-border:2px; border:2px solid #887994; border-radius:20px; background:#e7deeb; transition:background-color 200ms ease,border-color 200ms ease; }
+:where(html[data-nutrium-renderer="D"]) .settings-switch-thumb { background:#725e80; border-radius:50%; transition:translate 280ms var(--settle),scale 280ms var(--settle),background-color 200ms ease; }
+:where(html[data-nutrium-renderer="D"]) .settings-switch:checked + .settings-switch-track { background:var(--accent); border-color:var(--accent); }
+:where(html[data-nutrium-renderer="D"]) .settings-switch:checked + .settings-switch-track .settings-switch-thumb { scale:1.35; background:var(--on-accent); }
+
+/* Expressive tonal checklist with equal outlined selection buttons. */
+:where(html[data-nutrium-renderer="D"]) .day-completeness {
+    background: var(--accent-soft);
+    border-radius: 20px;
+    padding: 14px;
+}
+:where(html[data-nutrium-renderer="D"]) .completeness-symbol {
+    background: var(--accent);
+    color: var(--on-accent);
+    border-radius: 50%;
+}
+:where(html[data-nutrium-renderer="D"]) button.completeness-choice {
+    min-height: 48px;
+    background: transparent;
+    border: 1px solid #9e8ca7;
+    color: var(--accent);
+    border-radius: 24px;
+}
+:where(html[data-nutrium-renderer="D"]) button.completeness-choice[aria-pressed=true] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+}
+
+:where(html[data-nutrium-renderer="D"]) .meal-create-heading > button { margin: 0; }

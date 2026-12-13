@@ -1,0 +1,66 @@
+import {test,expect} from '@playwright/test';
+import {createHmac} from 'node:crypto';
+
+test('unsent text and photo, reviewed portions, and lost response survive safely',async({page})=>{
+ const values={auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id:70139})};
+ const check=Object.entries(values).sort().map(([k,v])=>k+'='+v).join('\n');
+ const secret=createHmac('sha256','WebAppData').update('123456:browser-fixture').digest();
+ const raw=new URLSearchParams({...values,hash:createHmac('sha256',secret).update(check).digest('hex')}).toString();
+ await page.route('https://telegram.org/js/telegram-web-app.js',route=>route.fulfill({contentType:'application/javascript',body:`window.Telegram={WebApp:{initData:${JSON.stringify(raw)},ready(){},expand(){},BackButton:{show(){},hide(){},onClick(){},offClick(){}},isActive:true}};`}));
+ let operations:string[]=[];
+ await page.route('**/api',async route=>{
+  const body=route.request().postDataJSON();
+  if(body.action==='bootstrap'){
+   const response=await route.fetch();const json=await response.json();json.result.recognition=true;await route.fulfill({response,json});
+  }else if(body.action==='food_review_save'){
+   operations.push(body.operation);
+   if(operations.length===1){const response=await route.fetch();expect(response.ok()).toBe(true);await route.abort();}else await route.continue();
+  }else await route.continue();
+ });
+ let generation='';
+ const api=async(action:string,data:Record<string,unknown>={})=>{
+   const response=await page.request.post('/api',{headers:{'X-Telegram-Init-Data':raw},data:{action,data,generation,operation:crypto.randomUUID()}});
+   const payload=await response.json();expect(response.status(),payload.error).toBe(200);generation=payload.generation;return payload.result;
+ };
+ await api('bootstrap');
+ const profile=await api('profile_preview',{profile:{birth:'2000-01-01',sex:'male',height:180,weight:75,goal:'maintain',training:'none',training_duration:'none',everyday_routine:'seated_mobile',zone:'Europe/Moscow'}});
+ await api('profile_confirm',{id:profile.id,version:profile.version,use_target:true});
+ await page.goto('/');
+ const button=(name:string)=>page.getByRole('button',{name,exact:true});
+ await button('Записать еду').click();
+ await page.getByLabel('Опишите еду',{exact:true}).fill('Незавершённый обед');
+ await page.getByLabel('Галерея',{exact:true}).setInputFiles({name:'food.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yQAAAAASUVORK5CYII=','base64')});
+ await expect(page.getByAltText('Фото еды')).toBeVisible();
+ // Wait for the actual IndexedDB transaction, not an arbitrary sleep.
+ async function stored(){return page.evaluate(async()=>new Promise<any>((resolve,reject)=>{const req=indexedDB.open('nutrium-food-draft',1);req.onerror=()=>reject(req.error);req.onsuccess=()=>{const db=req.result;const read=db.transaction('drafts').objectStore('drafts').getAll();read.onsuccess=()=>{resolve(read.result.map(x=>({text:x.text,photos:x.photos.length,amounts:x.amounts})));db.close();};read.onerror=()=>reject(read.error);};}));}
+ await expect.poll(async()=>await stored()).toEqual([expect.objectContaining({text:'Незавершённый обед',photos:1})]);
+ await page.reload();
+ await button('Продолжить запись').click();
+ await expect(page.getByLabel('Опишите еду',{exact:true})).toHaveValue('Незавершённый обед');
+ await expect(page.getByAltText('Фото еды')).toBeVisible();
+ await button('Закрыть').click();
+ await page.getByRole('dialog',{name:'Подтверждение'}).getByRole('button',{name:'Подтвердить',exact:true}).click();
+ await expect.poll(async()=>await stored()).toEqual([]);
+ const food={name:'Рис',amount:100,unit:'g',basis_amount:100,basis_unit:'g',basis:{kcal:100,protein:4,fat:4,carbs:12}};
+ await api('manual_prepare',{items:[food,{...food,name:'Овощи'}]});
+ await page.reload();
+ await button('Продолжить запись').click();
+ await expect(page.getByLabel('Количество: Рис')).toHaveValue('100');
+ await page.getByLabel('Количество: Рис').fill('150');
+ await page.getByLabel('Количество: Овощи').fill('50');
+ await expect(page.locator('.review-card').filter({hasText:'Рис'})).toContainText('150');
+ await expect.poll(async()=>JSON.stringify(await stored())).toContain('150');
+ await page.reload();
+ await button('Продолжить запись').click();
+ await expect(page.getByLabel('Количество: Рис')).toHaveValue('150');
+ await expect(page.getByLabel('Количество: Овощи')).toHaveValue('50');
+ await button('Записать всё').click();
+ await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
+ expect(operations.length).toBe(2);expect(operations[0]).toBe(operations[1]);
+ const entries=(await api('diary')).entries.filter((e:any)=>e.kind==='food');
+ expect(entries).toHaveLength(2);expect(entries.find((e:any)=>e.data.name==='Рис').data.amount).toBe(150);
+ expect(entries.find((e:any)=>e.data.name==='Овощи').data.amount).toBe(50);
+ await page.reload();
+ await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
+ await expect(button('Продолжить запись')).toHaveCount(0);
+});

@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+!webapp/.env.test
+.bootstrap-credentials
+.nutrium-private/
+logs/
+*.agekey
+*.dump.age
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mplconfig/
+*.pyc
+.DS_Store
+local-ledger/

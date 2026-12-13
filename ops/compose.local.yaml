@@ -1,0 +1,30 @@
+x-local-app: &local-app
+  image: nutrium:local
+  restart: "no"
+  volumes: !override
+    - ./nutrium:/app/nutrium:ro
+    - ./migrations:/app/migrations:ro
+    - ./alembic.ini:/app/alembic.ini:ro
+  environment:
+    TEST_TELEGRAM_TOKEN: ${TEST_TELEGRAM_TOKEN:?Set TEST_TELEGRAM_TOKEN in the local .env}
+    ALLOWLIST: ${ALLOWLIST:?Set ALLOWLIST in the local .env}
+    POLZA_KEY: ""
+    NODUL_RECOGNITION_WEIGHT: "0"
+    ROUTERAI_RECOGNITION_WEIGHT: "0"
+    ADDITIONAL_RECOGNITION_ROUTES: "[]"
+    CATALOG_ENABLED: "false"
+    PILOT: "true"
+    SYNTHETIC: "true"
+    DELETION_JOURNAL: /tmp/nutrium-local-deletions.jsonl
+
+services:
+  database:
+    restart: "no"
+    ports:
+      - "127.0.0.1:5432:5432"
+  migrate:
+    <<: *local-app
+  bot:
+    <<: *local-app
+  worker:
+    <<: *local-app

@@ -1,0 +1,248 @@
+/* Platform geometry only. Presentation styling belongs to the active renderer. */
+:root {
+    --safe-top: calc(max(env(safe-area-inset-top), var(--tg-safe-area-inset-top, 0px)) + var(--tg-content-safe-area-inset-top, 0px));
+    --safe-bottom: calc(max(env(safe-area-inset-bottom), var(--tg-safe-area-inset-bottom, 0px)) + var(--tg-content-safe-area-inset-bottom, 0px));
+    --safe-left: max(env(safe-area-inset-left), var(--tg-safe-area-inset-left, 0px), var(--tg-content-safe-area-inset-left, 0px));
+    --safe-right: max(env(safe-area-inset-right), var(--tg-safe-area-inset-right, 0px), var(--tg-content-safe-area-inset-right, 0px));
+}
+
+/* Text fields use the active renderer's text color, including on iOS.
+   The font floor avoids automatic focus zoom without disabling pinch zoom. */
+:root[data-nutrium-renderer] :is(input:not([type=hidden],[type=range],[type=radio],[type=checkbox],[type=button],[type=submit],[type=file]), textarea, [contenteditable=true]) {
+    caret-color: currentColor;
+}
+:root[data-nutrium-renderer][data-nutrium-keyboard] {
+    scroll-padding-top: calc(var(--safe-top) + 12px);
+    scroll-padding-bottom: calc(var(--keyboard-inset, 0px) + 12px);
+}
+/* Leave enough scroll range to reach the final field and submit button even
+   when the layout viewport itself has not resized. */
+:root[data-nutrium-keyboard]:not(:has(.overlay,.capture-overlay)) #app {
+    padding-bottom: var(--keyboard-inset, 0px);
+}
+:root[data-nutrium-keyboard] .nav { visibility: hidden; }
+/* The system toolbar stays over the visual viewport while iOS pans it.
+   Cover scrolled page content underneath that reserved area. */
+:root[data-nutrium-keyboard] body::before {
+    content: "";
+    position: fixed;
+    inset-inline: 0;
+    top: var(--visible-top, 0px);
+    height: var(--safe-top);
+    background: var(--paper, var(--canvas, #f5f6f3));
+    z-index: 60;
+    pointer-events: none;
+}
+:root[data-nutrium-keyboard] :is(.overlay,.capture-overlay) {
+    --safe-bottom: 0px;
+    --sheet-inset: 0px;
+}
+:root[data-nutrium-keyboard] :is(.sheet,.capture-panel) {
+    scroll-padding-block: 12px;
+}
+/* The header can scroll out of the way on a short keyboard viewport. */
+:root[data-nutrium-keyboard] :is(.sheet,.capture-panel) :is(.sheet-heading,.capture-header,.sheet-title) {
+    position: relative;
+    top: auto;
+}
+
+/* Cross-renderer transition; individual screens keep their own motion profiles. */
+::view-transition-old(root) { animation: nutrium-appearance-out 220ms ease-in both; }
+::view-transition-new(root) { animation: nutrium-appearance-in 300ms cubic-bezier(.2,.8,.2,1) both; }
+@keyframes nutrium-appearance-out { to { opacity:0; transform:scale(.995); } }
+@keyframes nutrium-appearance-in { from { opacity:0; transform:scale(1.005); } to { opacity:1; transform:none; } }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration:0s; }
+}
+::view-transition { pointer-events:none; }
+
+[data-nutrium-feedback-moved] {
+  position:fixed !important;
+  left:clamp(calc(var(--safe-left,0px) + 6px),var(--movable-feedback-x),max(calc(var(--safe-left,0px) + 6px),calc(100vw - var(--safe-right,0px) - var(--feedback-width) - 6px))) !important;
+  top:clamp(calc(var(--visible-top,0px) + var(--safe-top,0px) + 6px),var(--movable-feedback-y),max(calc(var(--visible-top,0px) + var(--safe-top,0px) + 6px),calc(var(--visible-top,0px) + var(--visible-height,100dvh) - var(--safe-bottom,0px) - var(--feedback-height) - 6px))) !important;
+  right:auto !important;
+  bottom:auto !important;
+  z-index:41;
+}
+.gesture-loading-label { padding:calc(var(--safe-top,0px) + 32px) 20px 20px; text-align:center; font-size:1.1rem; font-weight:650; }
+
+/* Compact native time fields. Keep the 44px target and iOS font floor;
+   reserve enough width for the locale's AM/PM and native picker affordance. */
+:root[data-nutrium-renderer] input.time-control[type=time] {
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    width: 124px;
+    min-width: 0;
+    max-width: 100%;
+    height: 44px;
+    min-height: 44px;
+    margin: 0;
+    padding: 4px 8px;
+    font-size: max(16px,1rem);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    appearance: none;
+    -webkit-appearance: none;
+}
+:root[data-nutrium-renderer] input.time-control[type=time]::-webkit-date-and-time-value {
+    min-width: 0;
+    text-align: center;
+}
+/* Draw the track on an ordinary element, rather than a replaced checkbox
+   whose pseudo-elements and internal sizing depend on the browser. The
+   original native checkbox remains focusable and the whole label clickable. */
+:root[data-nutrium-renderer] .settings-switch-control {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    min-height: 44px;
+    margin-inline-start: auto;
+}
+:root[data-nutrium-renderer] .settings-switch-control > input.settings-switch {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+:root[data-nutrium-renderer] .settings-switch-track {
+    position: relative;
+    box-sizing: border-box;
+    flex: none;
+    width: var(--switch-width);
+    height: var(--switch-height);
+    pointer-events: none;
+}
+:root[data-nutrium-renderer] .settings-switch-thumb {
+    position: absolute;
+    box-sizing: border-box;
+    width: var(--switch-thumb);
+    height: var(--switch-thumb);
+    top: calc((var(--switch-height) - 2 * var(--switch-border) - var(--switch-thumb)) / 2);
+    left: calc((var(--switch-height) - 2 * var(--switch-border) - var(--switch-thumb)) / 2);
+}
+:root[data-nutrium-renderer] .settings-switch:checked + .settings-switch-track .settings-switch-thumb {
+    translate: calc(var(--switch-width) - var(--switch-height)) 0;
+}
+:root[data-nutrium-renderer] .settings-switch:focus-visible + .settings-switch-track {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+}
+:root[data-nutrium-renderer] .settings-switch:disabled + .settings-switch-track { opacity: .53; }
+@media(prefers-reduced-motion:reduce) {
+    :root[data-nutrium-renderer] :is(.settings-switch-track,.settings-switch-thumb) { transition: none; }
+}
+
+/* Diary completeness is an action, not another nutrition readout. */
+.day-completeness {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+    margin-block: 14px;
+    padding: 12px 0;
+    box-sizing: border-box;
+    overflow-anchor: none;
+}
+.completeness-question {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: 10px;
+    align-items: center;
+}
+.completeness-question p {
+    margin: 0;
+    font-size: .95rem;
+    font-weight: 650;
+    line-height: 1.36;
+    text-wrap: pretty;
+}
+.completeness-symbol {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    flex: none;
+}
+.completeness-choices {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+button.completeness-choice {
+    position: relative;
+    min-width: 0;
+    min-height: 44px;
+    padding: 9px 26px;
+    font-size: .95rem;
+    line-height: 1.25;
+    text-align: center;
+    font-weight: 650;
+    touch-action: manipulation;
+}
+.completeness-check {
+    position: absolute;
+    top: 50%;
+    left: 10px;
+    transform: translateY(-50%) scale(.8);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 160ms ease, transform 180ms ease;
+}
+.completeness-choice[aria-pressed=true] .completeness-check {
+    opacity: 1;
+    transform: translateY(-50%) scale(1);
+}
+.completeness-choice[aria-disabled=true] {
+    cursor: default;
+    opacity: .65;
+}
+.completeness-hint {
+    margin: 0;
+    font-size: .78rem;
+    line-height: 1.35;
+}
+@media (prefers-reduced-motion: reduce) {
+    :is(.completeness-choice,.completeness-check) {
+        transition: none;
+    }
+}
+
+
+/* Compact full-page template creation header. Existing appearance-specific
+   button styles remain intact, and the title can wrap without moving tools. */
+.meal-create-heading {
+    display: grid !important;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+}
+.meal-create-heading > h1 {
+    min-width: 0;
+    max-width: none;
+    margin: 0;
+    font-size: clamp(1.05rem, 5.2vw, 1.65rem);
+    line-height: 1.16;
+    letter-spacing: -.025em;
+    text-align: start;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+}
+.meal-create-heading > button {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    height: 44px;
+}
