@@ -68,4 +68,4 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-Browser tests use synthetic data and mocked integrations. Physical Telegram clients and live provider behavior require separate verification.
+The [Checks workflow](.github/workflows/checks.yml) runs the Python suite against disposable PostgreSQL, builds the frontend, and runs shared browser and Lab tests on GitHub Actions. Browser tests use synthetic data and mocked integrations. Physical Telegram clients and live provider behavior require separate verification.

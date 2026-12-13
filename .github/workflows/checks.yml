@@ -1,0 +1,60 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: nutrium_test
+          POSTGRES_PASSWORD: disposable-test-password
+          POSTGRES_DB: nutrium_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nutrium_test -d nutrium_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.15'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Install Python dependencies and media tools
+        run: |
+          uv sync --locked
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+      - name: Python checks and PostgreSQL tests
+        env:
+          NUTRIUM_TEST_POSTGRES: postgresql+psycopg://nutrium_test:disposable-test-password@127.0.0.1:5432/nutrium_test
+        run: |
+          uv run --locked ruff check .
+          uv run --locked pytest -q
+      - name: Frontend build and browser tests
+        working-directory: webapp
+        run: |
+          npm ci
+          npm run check
+          npm run build
+          npx playwright install --with-deps chromium
+          npm run test:browser
+          npm run test:lab
