@@ -5,6 +5,7 @@ x-app: &app
     context: .
     args:
       NUTRIUM_RELEASE: ${NUTRIUM_RELEASE:-unversioned}
+      NUTRIUM_VERSION: ${NUTRIUM_VERSION:-unversioned}
   env_file:
     - path: .env
       required: false

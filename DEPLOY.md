@@ -207,6 +207,12 @@ health checks and restart counts. Exercise Polza text, photo, label and voice an
 catalogue lookup in a separate allowlisted real-mode test deployment with its own
 bot and database. [Telegram verification](docs/telegram.md#verification)
 
+### Release versioning
+
+The product version is the immutable `vMAJOR.MINOR.PATCH` Git tag of the release source, starting with `v0.1.0`. Major milestones require owner approval; use minor versions for new or substantially revised functionality and patch versions for corrections or polish. Package metadata is not the product version. Publish a concise English summary with each GitHub Release; never reuse a published version for different source.
+
+For a tagged release, derive `NUTRIUM_VERSION` in the clean tagged source checkout with `python3 ops/release-id.py --version` and pass that value unchanged to the build host. Untagged development builds use `unversioned`. The build embeds this version in the frontend and application image, separately from the 64-character release fingerprint. The settings footer reflects the loaded bundle; `/release` reports the server version and fingerprint. Keep the source commit and immutable image identity distinct from both.
+
 ### Candidate preparation (non-destructive)
 
 Run the Python tests against a disposable PostgreSQL cluster, not the existing
@@ -220,8 +226,9 @@ uv run --locked pytest -q
 python3 ops/release-id.py
 ```
 
-Record the source fingerprint; it includes runtime sources and dependency locks
-(including the current runtime sources), not secrets. On the identified build host,
+Record the source fingerprint; it includes runtime sources, dependency locks and
+the supplied `NUTRIUM_VERSION`, not secrets. For a tagged release export the
+version derived above before computing the fingerprint. On the identified build host,
 use the approved checkout and explicit Compose project. Set `PROJECT` to the
 inventoried project name and export `MINIAPP_URL` to the approved HTTPS origin
 (no trailing slash or path). The environment override does not rewrite `.env`.

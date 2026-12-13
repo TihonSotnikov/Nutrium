@@ -27,6 +27,7 @@
  import MealPlanSettings from './MealPlanSettings.svelte';
  import MealLayoutChoice from './MealLayoutChoice.svelte';
  import SettingsGroup from './SettingsGroup.svelte';
+ import VersionFooter from '../../runtime/VersionFooter.svelte';
  import SettingsRow from './SettingsRow.svelte';
  import SettingsSwitch from './SettingsSwitch.svelte';
  import DayBoundary from './DayBoundary.svelte';
@@ -327,6 +328,7 @@
         <SettingsRow label="Подробнее о Nutrium" icon="about" action={()=>navigate('about')}/>
       </SettingsGroup>
       {#if $boot.admin}<SettingsGroup title="Тестирование"><SettingsRow label="Админ-панель" disabled={$busy} action={()=>perform(openAdmin)}/></SettingsGroup>{/if}
+      <VersionFooter/>
     </div>
   {:else if $settingsPage==='notifications'}
     {#if $boot.can_weigh}

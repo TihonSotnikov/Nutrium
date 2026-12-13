@@ -1,5 +1,6 @@
 <script lang="ts">
     import AppearanceChoices from '../../runtime/AppearanceChoices.svelte';
+    import VersionFooter from '../../runtime/VersionFooter.svelte';
     import AdminPanel from "../../runtime/AdminPanel.svelte";
  import AdminFeedbackDetails from '../../runtime/AdminFeedbackDetails.svelte';
     import type { RendererRuntime } from '../../runtime/contract';
@@ -147,6 +148,7 @@
                     action={() => perform(openAdmin)}
                 /></SettingsGroup
             >{/if}
+        <VersionFooter/>
     </div>
 {:else if $settingsPage === 'notifications'}
     {#if bootstrap.can_weigh}

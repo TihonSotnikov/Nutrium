@@ -162,6 +162,7 @@ test('public settings switch persists across all four designs and feedback opt-o
    await expect(button(page,'Оформление '+id)).toHaveAttribute('aria-pressed','true');
    await expect.poll(async()=> (await api('bootstrap')).design).toBe(id);
    await expect(page.getByRole('heading',{name:'Настройки',exact:true})).toBeVisible();
+   await expect(page.getByText('Nutrium 0.0.0',{exact:true})).toBeVisible();
    await page.screenshot({path:'test-results/integration/settings-'+id+'.png',fullPage:true,animations:'disabled'});
  }
  expect(launches()).toBe(top);

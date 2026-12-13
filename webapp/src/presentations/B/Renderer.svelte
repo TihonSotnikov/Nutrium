@@ -14,6 +14,7 @@
  import AdminPanel from "../../runtime/AdminPanel.svelte";
  import AdminFeedbackDetails from '../../runtime/AdminFeedbackDetails.svelte';
  import AppearanceChoices from '../../runtime/AppearanceChoices.svelte';
+ import VersionFooter from '../../runtime/VersionFooter.svelte';
 
  import './styles.css';
  import Icon from './Icon.svelte';
@@ -254,6 +255,7 @@
         <SettingsRow label="Подробнее о Nutrium" icon="about" action={()=>navigate('about')}/>
       </SettingsGroup>
       {#if $boot.admin}<SettingsGroup title="Тестирование"><SettingsRow label="Админ-панель" disabled={$busy} action={()=>perform(openAdmin)}/></SettingsGroup>{/if}
+      <VersionFooter/>
     </div>
   {:else if $settingsPage==='notifications'}
     {#if $boot.can_weigh}

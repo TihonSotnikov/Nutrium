@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 from heapq import nlargest
+from os import getenv
 
 from sqlalchemy import case, func, select
 
@@ -137,8 +138,6 @@ def diagnostic_context(app, state):
         }
         for row in calls
     )
-    from nutrium import __version__
-
     def recent_first(event):
         routine = event["type"] == "delivery" and event["result"] == "delivered"
         return event["time"], not routine
@@ -148,7 +147,7 @@ def diagnostic_context(app, state):
         "field": state.get("field"),
         "operation": state.get("id"),
         "error": bool(state.get("error")),
-        "version": __version__,
+        "version": getenv("NUTRIUM_VERSION", "unversioned"),
         "actions": list(reversed(nlargest(10, actions, key=recent_first))),
     }
 

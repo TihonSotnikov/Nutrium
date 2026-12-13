@@ -81,6 +81,7 @@ def create_app(settings, factory=None, assets=ASSETS):
     factory = factory or sessions(settings.database_url)
     app = web.Application(client_max_size=140 * 1024 * 1024)
     release = os.environ.get("NUTRIUM_RELEASE", "local")
+    version = os.environ.get("NUTRIUM_VERSION", "unversioned")
 
     def health_status():
         try:
@@ -147,7 +148,9 @@ def create_app(settings, factory=None, assets=ASSETS):
         )
 
     async def current_release(request):
-        return web.json_response({"release": release}, headers={"Cache-Control": "no-store"})
+        return web.json_response(
+            {"release": release, "version": version}, headers={"Cache-Control": "no-store"}
+        )
 
     app.router.add_post("/api", api)
     app.router.add_get("/health", health)

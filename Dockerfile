@@ -4,14 +4,19 @@ COPY webapp/package.json webapp/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY webapp/ ./
 ARG NUTRIUM_RELEASE=unversioned
+ARG NUTRIUM_VERSION=unversioned
 ENV VITE_NUTRIUM_RELEASE=$NUTRIUM_RELEASE
+ENV VITE_NUTRIUM_VERSION=$NUTRIUM_VERSION
 RUN npm run build
 
 FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
 FROM python:3.13-slim-bookworm
 ARG NUTRIUM_RELEASE=unversioned
+ARG NUTRIUM_VERSION=unversioned
 LABEL org.opencontainers.image.revision=$NUTRIUM_RELEASE
+LABEL org.opencontainers.image.version=$NUTRIUM_VERSION
 ENV NUTRIUM_RELEASE=$NUTRIUM_RELEASE
+ENV NUTRIUM_VERSION=$NUTRIUM_VERSION
 COPY --from=uv /uv /usr/local/bin/uv
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 MPLCONFIGDIR=/tmp/matplotlib
 WORKDIR /app
