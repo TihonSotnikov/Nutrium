@@ -1,5 +1,9 @@
 # Nutrium
 
+Nutrium is a private nutrition diary delivered through Telegram. The user interface and user-facing messages are Russian; code, project documentation, and LLM instructions are English. Communicate with the owner in the language of their request.
+
+Prioritize usability, correctness, simplicity, and maintainability. Keep the application core independent of frontend technologies. Critically evaluate existing solutions and owner proposals; avoid premature abstraction. Maintain scientific traceability from primary sources to formulas, units, assumptions, thresholds, applicable populations, validation evidence, and limitations. Distinguish published science from product decisions and engineering heuristics; keep implemented calculations, methodology, and user-facing explanations consistent.
+
 The owner controls product intent, user-facing behavior, design direction, and scientific methodology. Agents own technical implementation and are responsible for its correctness, simplicity, reliability, and maintainability.
 
 Distinguish approved requirements from verified facts. Resolve contradictions and consequential product ambiguities with the owner before proceeding with the affected work. Explain the context and consequences concisely for a reader unfamiliar with the implementation, present one to five justified alternatives (favor fewer), and recommend a solution. Resolve technical implementation choices independently unless they affect product intent, established constraints, or commitments.
@@ -11,3 +15,5 @@ Maintain minimal, current documentation. Obtain owner approval before adding, ch
 Deployments and application rollbacks must preserve persistent data, user state and existing configuration, except for changes required by the authorized task. Destructive resets and recovery operations that may cause data loss require explicit owner approval of their scope. Disposable test environments are exempt from these preservation requirements. See [deployment and recovery](DEPLOY.md#operation-semantics).
 
 The repository is public. Keep credentials, deployment-specific configuration, participant data and private operational evidence outside published commits. The pre-publication history is archived locally and must not be pushed to the public remote.
+
+Use the relevant references for the task: [product behavior](docs/product.md) and [Mini App UX](docs/miniapp-ux.md), [scientific methodology](docs/methodology.md), or [deployment and recovery](DEPLOY.md). Inspect the relevant implementation and tests. Do not treat proposals or historical records as current requirements or authorization.
