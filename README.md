@@ -12,9 +12,9 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/appearances.webp" width="1000" alt="The same synthetic nutrition diary rendered in four experimental Nutrium appearances">
+  <img src="docs/assets/appearances.webp" width="1000" alt="The same synthetic nutrition diary rendered in four closed-beta Nutrium appearances">
 </p>
-<p align="center"><sub>Four experimental appearances, captured from the running app with synthetic data.</sub></p>
+<p align="center"><sub>Four closed-beta appearances, captured from the running app with synthetic data.</sub></p>
 
 ## Features
 
@@ -22,7 +22,7 @@
 - Model-assisted food recognition with editable results, manual entry and barcode lookup.
 - Personalized nutrition targets for eligible profiles, with adaptive estimates based on recorded intake and weight.
 - Historical statistics, weekly reports and configurable reminders.
-- Four experimental appearances sharing the same application logic and data.
+- Four selectable closed-beta appearances sharing the same application logic and data.
 
 Nutrium is in closed beta. The interface is in Russian.
 

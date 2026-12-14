@@ -4,6 +4,8 @@ Retain substantive current product requirements here, not a feature catalogue or
 
 ## Product scope
 
+The current closed beta retains all four selectable appearances (A–D) unless the owner approves a change. Appearance selection is available in main Settings; preserve shared functionality, user data and application state when switching. The public-production appearance lineup remains undecided.
+
 Nutrium is a private nutrition diary. Food recognition shows an editable preview before recording. A submission can contain multiple food items, which commit together as separate diary records. A compound dish can have its own ingredients and nutrition snapshot. An unambiguous new weight is saved directly. Editing an opened weight entry saves the changed value with a version check. Generic replacements and proposed goal changes require explicit confirmation. History shows records, saved dishes support reuse, and statistics show aggregates.
 
 The default path begins with a short interview for personalization. The app retains answers when interrupted, collects applicable fields and reviews a suggested goal. Restricted profiles can use the diary without personalized goals. The ability to calculate a goal depends on age, profile completeness and disclosed circumstances. A disclosed eating disorder activates a neutral diary with numerical food displays, weight actions and reminders hidden. The underlying records remain available for data management. Full mode starts at age 14. The starting energy estimate includes the age-specific growth allowance through age 18. [Nutrition policy](methodology.md#growth-age-production-policy)

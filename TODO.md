@@ -1,6 +1,6 @@
 # TODO
 
-- [ ] Explore a Mini App appearance inspired by [Liquid Glass](https://github.com/bilalgursen/liquid-glass).
+- [ ] Reconsider the appearance lineup: possibly merge A and B and replace B with a [Liquid Glass](https://github.com/bilalgursen/liquid-glass)-inspired design. Consider keeping only two or three appearances for public production and adding dark themes, balancing visual polish against ongoing design and maintenance effort. These are exploratory ideas, not decisions.
 - [ ] Integrate water intake tracking into the nutrition diary, including water from food and drinks, with automatic estimation and quick manual entry.
 - [ ] Expand the barcode product catalogue, particularly for Russian-market products.
 - [ ] Add optional contextual explanations inspired by Apple Health, covering metrics, their interpretation and relevant onboarding questions.
