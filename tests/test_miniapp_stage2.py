@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from urllib.parse import urlencode
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 from PIL import Image
@@ -535,11 +536,232 @@ def test_restriction_skip_is_not_negative_answer(factory):
     c.send("weight", {"value": 74, "day": b["diary"]["id"]}, status=400)
     review("skip")
     assert b["mode"] == "restricted" and b["neutral_diary"]
+    assert b["profile"]["circumstance_answer"] == "yes"
     review("no", explicit=False)
     assert b["mode"] == "restricted" and b["neutral_diary"]
     review("no")
     assert b["mode"] == "full" and not b["neutral_diary"] and b["can_weigh"]
     assert any(e["kind"] == "weight" for e in b["diary"]["entries"])
+
+
+@pytest.mark.parametrize("age", [13, 14, 18, 19])
+@pytest.mark.parametrize("answer", ["yes", "no", "skip"])
+def test_initial_profile_has_two_capability_sets(factory, age, answer):
+    c = Client(factory)
+    c.send("bootstrap")
+    today = datetime.now(ZoneInfo(PROFILE["zone"])).date()
+    birth = today.replace(month=1, day=1, year=today.year - age).isoformat()
+    restricted = age < 14 or answer == "yes"
+    draft = c.send(
+        "profile_preview",
+        {"profile": {**PROFILE, "birth": birth, "circumstance_answer": answer}},
+    )
+    preview = draft["preview"]
+    assert bool(preview["target"]) is not restricted
+    assert ("initial_weight" in preview) is not restricted
+    c.send(
+        "profile_confirm",
+        {
+            "id": draft["id"],
+            "version": draft["version"],
+            "use_target": not restricted,
+        },
+    )
+    b = c.send("bootstrap")
+    assert b["mode"] == ("restricted" if restricted else "full")
+    assert b["neutral_diary"] is restricted
+    assert b["can_weigh"] is not restricted
+    assert b["personal_available"] is not restricted
+    assert (b["diary"]["total"] is None) is restricted
+    assert (b["diary"]["target"] is None) is restricted
+    if restricted:
+        assert not b["diary"]["entries"]
+        c.send("weight", {"value": 74, "day": b["diary"]["id"]}, status=400)
+        c.send("settings", {"weight_recording": True}, status=400)
+        c.send("history", status=400)
+        c.send("energy", status=400)
+        c.send("report", {"period": 7}, status=400)
+
+
+@pytest.mark.parametrize("cause", ["age", "circumstances"])
+def test_restricted_transition_preserves_diary_and_cancels_personal_work(factory, cause):
+    from nutrium.storage import Job
+    from nutrium.worker import eligible
+
+    c = Client(factory)
+    b = c.enroll()
+    day = b["diary"]["id"]
+    weight = b["diary"]["entries"][0]
+    c.send("confirm_food", {"items": [FOOD], "day": day})
+    replacement = c.send("weight", {"value": 76, "day": day})["draft"]
+    deletion = c.send("entry_delete", {"id": weight["id"], "version": weight["version"]})
+    food = c.send("new_food", {"items": [FOOD], "day": day})
+    with factory.begin() as db:
+        app = TelegramDiary.for_chat(db, SETTINGS, OWNER, datetime.now(UTC))
+        report = app.job("report", "transition-report", {})
+        report.status = "sending"
+        reminder = app.job("reminder", "transition-reminder", {})
+        survey = app.job("mini_survey_notice", "transition-survey", {})
+        report_id, reminder_id, survey_id = report.id, reminder.id, survey.id
+
+    def edit(changes, explicit=False):
+        nonlocal b
+        draft = c.send(
+            "profile_preview",
+            {
+                "profile": {**b["profile"], **changes},
+                "base": b["profile_version"],
+                "review_risk": explicit,
+            },
+        )
+        c.send(
+            "profile_confirm",
+            {
+                "id": draft["id"],
+                "version": draft["version"],
+                "use_target": bool(draft["preview"]["target"]),
+            },
+        )
+        b = c.send("bootstrap")
+
+    if cause == "age":
+        edit({"birth": f"{datetime.now(ZoneInfo(PROFILE['zone'])).year - 13}-01-01"})
+    else:
+        edit({"circumstance_answer": "yes"}, True)
+    assert b["mode"] == "restricted"
+    assert b["diary"]["target"] is None and b["diary"]["total"] is None
+    assert [entry["kind"] for entry in b["diary"]["entries"]] == ["food"]
+    for draft in (replacement, deletion):
+        c.send("confirm", {"id": draft["id"], "version": draft["version"]}, status=400)
+    assert [d["id"] for d in c.send("drafts")] == [food["id"]]
+    with factory() as db:
+        app = TelegramDiary.for_chat(db, SETTINGS, OWNER, datetime.now(UTC))
+        for job_id in (report_id, reminder_id):
+            job = db.get(Job, job_id)
+            assert job.status == "canceled" and not eligible(app, job)
+        assert db.get(Job, survey_id).status == "ready"
+        assert db.get(Entry, weight["id"]).data["value"] == weight["data"]["value"]
+    c.send("confirm", {"id": food["id"], "version": food["version"]})
+    first = c.send("diary")["entries"][0]
+    c.send("entry_repeat_now", {"id": first["id"], "version": first["version"], "day": day})
+    c.send("meal_save", {"food": FOOD})
+    assert c.send("diary")["total"] is None
+    if cause == "age":
+        edit({"circumstance_answer": "no"}, True)
+        assert b["mode"] == "restricted"
+        edit({"birth": PROFILE["birth"]})
+    else:
+        edit({"circumstance_answer": "no"}, True)
+    assert b["mode"] == "full" and b["can_weigh"]
+    assert b["diary"]["total"]["kcal"] == 960
+    assert any(e["id"] == weight["id"] for e in b["diary"]["entries"])
+
+
+@pytest.mark.parametrize("age,answer", [(13, "no"), (13, "yes"), (18, "no"), (18, "yes")])
+def test_birthday_review_uses_same_capability_policy(factory, age, answer):
+    from nutrium.mini_service import dispatch
+
+    before = datetime(2026, 12, 13, 12, tzinfo=UTC)
+    birth = f"{2026 - age - 1}-12-14"
+    raw = {**PROFILE, "birth": birth, "circumstance_answer": answer}
+    if age == 13:
+        raw = {
+            k: v
+            for k, v in raw.items()
+            if k
+            not in ("sex", "height", "weight", "training", "training_duration", "everyday_routine")
+        }
+    with factory.begin() as db:
+        app = TelegramDiary.for_chat(db, SETTINGS, OWNER, before, create=True)
+        draft = dispatch(app, "profile_preview", {"profile": raw})
+        dispatch(
+            app,
+            "profile_confirm",
+            {
+                "id": draft["id"],
+                "version": draft["version"],
+                "use_target": bool(draft["preview"]["target"]),
+            },
+        )
+    with factory.begin() as db:
+        app = TelegramDiary.for_chat(db, SETTINGS, OWNER, before + timedelta(days=1))
+        b = dispatch(app, "bootstrap", {})
+        assert b["diary"]["target"] is None
+        if answer == "yes":
+            assert b["mode"] == "restricted" and b["age_review"] is None
+            assert not b["can_weigh"]
+        else:
+            assert b["age_review"] == ("growth" if age == 13 else "adult")
+            assert b["mode"] == ("restricted" if age == 13 else "full")
+            draft = dispatch(
+                app,
+                "profile_preview",
+                {"profile": {**PROFILE, **raw}, "base": b["profile_version"]},
+            )
+            assert draft["preview"]["target"]
+            dispatch(
+                app,
+                "profile_confirm",
+                {"id": draft["id"], "version": draft["version"], "use_target": True},
+            )
+            reviewed = dispatch(app, "bootstrap", {})
+            assert reviewed["mode"] == "full" and reviewed["age_review"] is None
+            assert reviewed["diary"]["target"] is not None
+
+
+@pytest.mark.parametrize(
+    "legacy", [{"risk": "other"}, {"circumstance_answer": "yes"}, {"personalization": False}]
+)
+def test_legacy_restriction_requires_explicit_review_and_preserves_weight_preference(
+    factory, legacy
+):
+    c = Client(factory)
+    c.enroll()
+    c.send("settings", {"weight_recording": False})
+    with factory.begin() as db:
+        app = TelegramDiary.for_chat(db, SETTINGS, OWNER, datetime.now(UTC))
+        app.account.profile = {**app.account.profile, **legacy}
+    b = c.send("bootstrap")
+    assert b["mode"] == "restricted" and b["diary"]["total"] is None
+    for answer in ("skip", "no"):
+        draft = c.send(
+            "profile_preview",
+            {
+                "profile": {**b["profile"], "circumstance_answer": answer, "risk": None},
+                "base": b["profile_version"],
+                "review_risk": True,
+            },
+        )
+        assert bool(draft["preview"]["target"]) == (answer == "no")
+        c.send(
+            "profile_confirm",
+            {"id": draft["id"], "version": draft["version"], "use_target": answer == "no"},
+        )
+        b = c.send("bootstrap")
+        assert b["mode"] == ("full" if answer == "no" else "restricted")
+        assert not b["weight_recording"] and not b["can_weigh"]
+    assert any(e["kind"] == "weight" for e in b["diary"]["entries"])
+
+
+def test_old_profile_preview_requires_recalculation(factory):
+    from nutrium.storage import Draft
+
+    c = Client(factory)
+    c.send("bootstrap")
+    c.send("questionnaire", {"profile": PROFILE, "step": 8})
+    draft = c.send("profile_preview", {"profile": PROFILE})
+    with factory.begin() as db:
+        row = db.get(Draft, draft["id"])
+        row.data = {k: v for k, v in row.data.items() if k != "policy"}
+    c.send(
+        "profile_confirm",
+        {"id": draft["id"], "version": draft["version"], "use_target": True},
+        status=400,
+    )
+    assert not c.send("bootstrap").get("drafts")
+    fresh = c.send("profile_preview", {"profile": PROFILE})
+    c.send("profile_confirm", {"id": fresh["id"], "version": fresh["version"], "use_target": True})
+    assert c.send("bootstrap")["mode"] == "full"
 
 
 def test_weight_optout_preserves_reports_and_history(factory):

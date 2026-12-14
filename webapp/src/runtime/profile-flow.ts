@@ -21,10 +21,15 @@ export function age(birth: string, zone: string): number | null {
         - (today.slice(5) < birth.slice(5) ? 1 : 0);
 }
 export function questionnaireSteps(profile: Profile, preferences=false) {
-    const ending=preferences?[7,14,15,8]:[7,8];
+    const ending=preferences?(profileRestricted(profile)?[7,14,8]:[7,14,15,8]):[7,8];
     const years = age(profile.birth, profile.zone);
     if (years !== null && years < 14) return [0, 1, ...ending];
     return profile.training === 'none' ? [0, 1, 2, 3, 6, ...ending] : [0, 1, 2, 3, 4, 6, ...ending];
+}
+export function profileRestricted(profile: Profile) {
+    const years = age(profile.birth, profile.zone) ?? profile.age_years;
+    return !!profile.risk || profile.circumstance_answer === 'yes' ||
+        profile.personalization === false || (years != null && years < 14);
 }
 // Questionnaires saved before the goal fields were merged can still contain step 16.
 export const resumeQuestionnaireStep = (step:number) => step===16 ? 0 : step;
@@ -83,8 +88,10 @@ export function validateStep(raw: Profile, step: number, initial=false): Profile
     return profile;
 }
 export function withCircumstances(profile: Profile, answer: string, editing: boolean): Profile {
-    return {...profile, circumstance_answer: answer,
-        risk: answer === 'yes' ? profile.risk || 'other' : answer === 'no' && !editing ? null : profile.risk};
+    if (answer === 'skip' && editing) return {...profile, circumstance_answer: answer,
+        risk: profile.risk || (profile.circumstance_answer === 'yes' ? 'other' : null)};
+    return {...profile, circumstance_answer: answer, personalization: true,
+        risk: answer === 'yes' ? profile.risk || 'other' : null};
 }
 export function profileRows(profile: Profile, initial=false) {
     const training = profile.training === 'none' ? 'Не тренируюсь'
@@ -103,6 +110,6 @@ export function profileRows(profile: Profile, initial=false) {
         ...(profile.training && profile.training !== 'none' ? [{step: 4, label: 'Длительность тренировок', value: duration ? duration + ' в неделю' : 'Не указана'}] : []),
         {step: 6, label: 'Повседневная активность', value: routine || 'Не указана'},
         ...(profile.goal !== 'maintain' && !profile.goal_months ? [{step: 13, label: 'Темп изменения веса', value: profile.pace ? round(Math.abs(profile.pace)) + ' кг/нед.' : 'Авто'}] : []),
-        {step: 7, label: 'Особые обстоятельства', value: profile.risk ? 'Есть' : profile.circumstance_answer === 'no' ? 'Нет' : 'Не указаны'},
+        {step: 7, label: 'Особые обстоятельства', value: profile.risk || profile.circumstance_answer === 'yes' ? 'Есть' : profile.circumstance_answer === 'no' ? 'Нет' : 'Не указаны'},
     ];
 }

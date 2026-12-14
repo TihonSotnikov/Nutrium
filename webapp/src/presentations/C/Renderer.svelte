@@ -209,7 +209,7 @@
 <button class="quiet welcome-legal" on:click={()=>navigate('privacy')}>Условия использования и конфиденциальность</button></div>{/if}
  {:else if $screen==='onboarding'||$screen==='profile'}
   <div class="stack">
-  {#if $step===-1}<ProfileSummary profile={$profile} edit={editField} settings={true} includeGoal={!$boot.personal_available}/>
+  {#if $step===-1}<ProfileSummary profile={$profile} edit={editField} settings={true} includeGoal={false} restricted={$boot.neutral_diary}/>
   {:else if $step===14}
     <h2>Приёмы пищи</h2>
     <MealLayoutChoice bind:grouped={$preferences.meal_enabled}/>
@@ -231,9 +231,9 @@
     {#if Object.keys($preview?.preview?.removed_pins||{}).length}<p class="notice">При подтверждении ручные значения будут сброшены.</p>{/if}
     {#if !$boot.profile}<div class="panel stack">
       <div class="row spread"><span>Вид дневника</span><button class="quiet" aria-label="Изменить вид дневника" on:click={()=>{$preferenceReview=structuredClone($preferences);$step=14;}}>{$preferences.meal_enabled?'По приёмам пищи':'Одним списком'} ›</button></div>
-      <div class="row spread"><span>Напоминание о взвешивании</span><button class="quiet" aria-label="Изменить напоминание о взвешивании" on:click={()=>{$preferenceReview=structuredClone($preferences);$step=15;}}>{$preferences.weight.enabled?clockText($preferences.weight.hour*60+$preferences.weight.minute):'Выключено'} ›</button></div>
+      {#if $preview?.preview?.reason_code!=='tracker'}<div class="row spread"><span>Напоминание о взвешивании</span><button class="quiet" aria-label="Изменить напоминание о взвешивании" on:click={()=>{$preferenceReview=structuredClone($preferences);$step=15;}}>{$preferences.weight.enabled?clockText($preferences.weight.hour*60+$preferences.weight.minute):'Выключено'} ›</button></div>{/if}
     </div>{/if}
-    {#if !$editProfile||$ageSetup}<details class="panel"><summary>Параметры расчёта</summary><ProfileSummary profile={$preview?.preview?.profile||$profile} initial={!$boot.profile} readonly={!!$boot.profile} edit={editReviewAnswer}/></details>{/if}
+    {#if !$editProfile||$ageSetup}<details class="panel"><summary>Параметры расчёта</summary><ProfileSummary profile={$preview?.preview?.profile||$profile} initial={!$boot.profile} restricted={$preview?.preview?.reason_code==='tracker'} readonly={!!$boot.profile} edit={editReviewAnswer}/></details>{/if}
     {#if $preview?.preview?.initial_weight}{#if $preview.preview.initial_weight.entered_date!==$preview.preview.initial_weight.date}<label class="row spread">Введённый ранее вес актуален сегодня<input type="checkbox" bind:checked={$weightCurrent}/></label>{/if}{#if $preview.preview.initial_weight.existing}<label class="row spread">Заменить имеющееся измерение ({round($preview.preview.initial_weight.existing.value)} кг)<input type="checkbox" bind:checked={$replaceWeight}/></label>{/if}{/if}
     {#if Object.keys($boot.legal_links).length}<div class="panel stack">{#each Object.entries($boot.legal_links) as [label,url]}<a href={url} target="_blank" rel="noreferrer">{label}</a>{/each}<label class="row spread">Я ознакомился(-ась) с документами<input type="checkbox" bind:checked={$setupLegal}/></label></div>{/if}
     <button class="primary" disabled={$busy||!!$boot.legal_version&&!$setupLegal||!$preview||(!$preview.preview?.target&&!!Object.keys($preview.preview?.removed_pins||{}).length)} on:click={()=>perform(()=>finishProfile(!!$preview?.preview?.target))}>{$editProfile&&!$ageSetup?($preview?.preview?.target?'Применить':'Сохранить профиль') :'Начать вести дневник'}</button>
@@ -446,7 +446,7 @@
   {#if !$mealEditor&&$mealDay&&$mealDay!==$currentDay?.today}<p class="notice">Запись за {fullDate($currentDay?.date)}</p>{/if}
   <div class="stack">{#if $meals.length>=7}<input aria-label="Поиск блюда" placeholder="Поиск" bind:value={$search}/>{/if}{#each $meals.filter(m=>m.food.name.toLowerCase().includes($search.trim().toLowerCase())) as meal (meal.id)}{@render savedMealRow(meal)}{:else}<p class="muted">{$meals.length?'По вашему запросу ничего не найдено.':'Нет сохранённых блюд.'}</p>{/each}</div>
  {:else if $displayScreen==='stats'}
-  {#if !$boot.neutral_diary}{#if $historyLoading}<div class="spinner" aria-label="Загрузка статистики"></div>{:else}{#if $boot.weight_recording}<HistoryChart points={$recentHistory} metric="weight"/>{:else}<div class="panel"><h2>Вес</h2><p class="muted">Запись веса отключена.</p><button class="full" on:click={()=>{openSettings();void tick().then(()=>document.getElementById("weight-recording-settings")?.scrollIntoView({block:"center"}));}}>Включить запись веса</button></div>{/if}<HistoryChart points={$recentHistory} metric="kcal"/>{/if}{:else}<p class="muted">Статистика недоступна с вашими настройками.</p>{/if}{#if $boot.personal_available}<button class="full" on:click={()=>perform(()=>openReport())}>Отчёты</button>{/if}
+  {#if !$boot.neutral_diary}{#if $historyLoading}<div class="spinner" aria-label="Загрузка статистики"></div>{:else}{#if $boot.weight_recording}<HistoryChart points={$recentHistory} metric="weight"/>{:else}<div class="panel"><h2>Вес</h2><p class="muted">Запись веса отключена.</p><button class="full" on:click={()=>{openSettings();void tick().then(()=>document.getElementById("weight-recording-settings")?.scrollIntoView({block:"center"}));}}>Включить запись веса</button></div>{/if}<HistoryChart points={$recentHistory} metric="kcal"/>{/if}{:else}<p class="muted">Статистика недоступна с вашими настройками.</p>{/if}{#if $boot.personal_available}<button class="full" disabled={$busy} on:click={()=>perform(()=>openReport())}>Отчёты</button>{/if}
  {:else if $displayScreen==='settings'}
   {#if !$settingsPage}
     <div class="settings-root">
@@ -461,7 +461,7 @@
       </SettingsGroup>
       <div id="weight-recording-settings"><SettingsGroup title="Вес и уведомления">
         {#if $boot.neutral_diary}<SettingsRow label="Запись веса" icon="weight" value="Недоступна"/>{:else}<SettingsSwitch label="Запись веса" icon="weight" checked={$boot.weight_recording} disabled={$busy} change={changeWeightRecording}/>{/if}
-        <SettingsRow label="Уведомления" icon="bell" detail={!$boot.weight_recording?'Приостановлены':$weightEnabled&&$boot.can_weigh?'Взвешивание в '+$weightTime:''} action={()=>{loadSettings();openSettingsPage('notifications');}}/>
+        <SettingsRow label="Уведомления" icon="bell" detail={$boot.neutral_diary?'Недоступны':!$boot.weight_recording?'Приостановлены':$weightEnabled&&$boot.can_weigh?'Взвешивание в '+$weightTime:''} action={()=>{loadSettings();openSettingsPage('notifications');}}/>
       </SettingsGroup></div>
       {#if $boot.personal_available}<SettingsGroup title="Статистика"><SettingsRow label="Отчёты" icon="report" disabled={$busy} action={()=>perform(()=>openReport())}/></SettingsGroup>{/if}
       <SettingsGroup title="Оформление"><AppearanceChoices {runtime}/></SettingsGroup>
@@ -493,7 +493,7 @@
         {/if}
       </SettingsGroup>
     {/if}
-    {#if !$boot.weight_recording}<div class="panel stack"><h2>Запись веса отключена</h2><p class="settings-note">Напоминания о взвешивании и отправка отчётов приостановлены.</p><button disabled={$busy||$boot.neutral_diary} on:click={()=>changeWeightRecording(true)}>Включить запись веса</button></div>
+    {#if !$boot.neutral_diary&&!$boot.weight_recording}<div class="panel stack"><h2>Запись веса отключена</h2><p class="settings-note">Напоминания о взвешивании и отправка отчётов приостановлены.</p><button disabled={$busy||$boot.neutral_diary} on:click={()=>changeWeightRecording(true)}>Включить запись веса</button></div>
     {:else if !$boot.can_weigh&&!$boot.personal_available}<p class="muted">Уведомления недоступны с вашими настройками.</p>{/if}
   {:else if $settingsPage==='clock'}
     {#key $boundaryRevision}<DayBoundary minute={$boot.profile?.boundary_minute??240} activeMinute={$boot.clock?.minute??240} nextBoundary={$boot.clock?.next_boundary} zone={$boot.clock?.zone||$zone} disabled={$busy} change={changeBoundary}/>{/key}

@@ -128,7 +128,9 @@ class FlatFood(StrictModel):
         return self.change(
             basis_unit=unit,
             basis_amount=100,
-            basis=Nutrition(**{key: value * 100 / amount for key, value in self.basis.model_dump().items()}),
+            basis=Nutrition(
+                **{key: value * 100 / amount for key, value in self.basis.model_dump().items()}
+            ),
         )
 
     def change(self, **updates) -> "Food":
@@ -208,10 +210,13 @@ class ProfileData(StrictModel):
         )
 
     def classified_activity(self, today: date) -> Activity | None:
+        age = self.age(today)
+        if age is None or not 14 <= age <= 120:
+            return None
         if self.everyday_routine is None:
             return self.activity
         return classify(
-            self.everyday_routine, self.training, self.training_duration, self.age(today)
+            self.everyday_routine, self.training, self.training_duration, age
         )
 
     @property
@@ -238,7 +243,13 @@ class ProfileData(StrictModel):
 
     def mode(self, today: date) -> Mode:
         age = self.age(today)
-        if self.risk or not self.personalization or age is None or not 14 <= age <= 120:
+        if (
+            self.risk
+            or self.circumstance_answer == "yes"
+            or not self.personalization
+            or age is None
+            or not 14 <= age <= 120
+        ):
             return "tracker"
         return "standard"
 

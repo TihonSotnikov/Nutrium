@@ -105,7 +105,7 @@
                 <SettingsRow
                     label="Уведомления"
                     icon="bell"
-                    detail={!bootstrap.weight_recording
+                    detail={bootstrap.neutral_diary ? 'Недоступны' : !bootstrap.weight_recording
                         ? 'Приостановлены'
                         : $weightEnabled && bootstrap.can_weigh
                           ? 'Взвешивание в ' + $weightTime
@@ -243,7 +243,7 @@
             {/if}
         </SettingsGroup>
     {/if}
-    {#if !bootstrap.weight_recording}<div class="panel stack">
+    {#if !bootstrap.neutral_diary && !bootstrap.weight_recording}<div class="panel stack">
             <h2>Запись веса отключена</h2>
             <p class="settings-note">Напоминания о взвешивании и отправка отчётов приостановлены.</p>
             <button disabled={$busy || bootstrap.neutral_diary} on:click={() => changeWeightRecording(true)}

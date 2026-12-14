@@ -688,10 +688,10 @@ test('About uses identical copy and restricted onboarding shows only the entry n
    return copy;
  }
  let restrictedCopy:string[]|undefined;
- for(const [i,design] of designs.entries()){
-   await test.step('restricted '+design,async()=>{
-     const api=await fixtureSession(page,70153+i);
-     const raw={...profile,circumstance_answer:'yes'};
+ for(const cause of ['circumstances','age'])for(const [i,design] of designs.entries()){
+   await test.step('restricted '+cause+' '+design,async()=>{
+     const api=await fixtureSession(page,(cause==='age'?70167:70153)+i);
+     const raw=cause==='age'?{birth:`${new Date().getUTCFullYear()-12}-01-01`,goal:'maintain',zone:'Europe/Moscow',circumstance_answer:'no'}:{...profile,circumstance_answer:'yes'};
      await api('questionnaire',{profile:raw,step:8});
      const draft=await api('profile_preview',{profile:raw});
      expect(draft.preview.target).toBeNull();
@@ -701,6 +701,7 @@ test('About uses identical copy and restricted onboarding shows only the entry n
      await expect(page.getByRole('heading',{name:'Проверьте данные',exact:true})).toBeVisible();
      await expect(page.getByText(draft.preview.reason,{exact:true})).toHaveCount(0);
      await expect(page.getByText(notice,{exact:false})).toHaveCount(0);
+     await expect(page.getByRole('button',{name:'Изменить: Исходный вес'})).toHaveCount(0);
      await button(page,'Начать вести дневник').click();
      await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
      const warning=page.locator('.notice').filter({hasText:notice});
@@ -711,12 +712,22 @@ test('About uses identical copy and restricted onboarding shows only the entry n
      await warning.getByRole('button',{name:'Понятно'}).click();await expect(warning).toHaveCount(0);
      await page.reload();await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
      await expect(warning).toHaveCount(0);
+     await button(page,'Настройки').click();
+     await button(page,'Уведомления').click();
+     await expect(page.getByText('Уведомления недоступны с вашими настройками.',{exact:true})).toBeVisible();
+     await button(page,'Назад').click();
+     await button(page,'Профиль').click();
+     await expect(page.getByRole('button',{name:'Изменить: Дата рождения'})).toBeVisible();
+     await expect(page.getByRole('button',{name:'Изменить: Особые обстоятельства'})).toBeVisible();
+     await expect(page.getByRole('button',{name:'Изменить: Рост'})).toHaveCount(0);
+     await button(page,'Назад').click();
+     await button(page,'Назад').click();
      await button(page,'Статистика').click();
      await expect(page.getByText('Статистика недоступна с вашими настройками.',{exact:true})).toBeVisible();
      await expect(button(page,'Отчёты')).toHaveCount(0);
      const copy=await inspectAbout();
      if(restrictedCopy)expect(copy).toEqual(restrictedCopy);else restrictedCopy=copy;
-     await page.screenshot({path:testInfo.outputPath('about-'+design+'.png'),animations:'disabled'});
+     await page.screenshot({path:testInfo.outputPath('about-'+cause+'-'+design+'.png'),animations:'disabled'});
    });
  }
  const api=await fixtureSession(page,70158);
@@ -730,6 +741,35 @@ test('About uses identical copy and restricted onboarding shows only the entry n
    await expect(page.getByText(notice,{exact:false})).toHaveCount(0);
    const copy=await inspectAbout();
    if(fullCopy)expect(copy).toEqual(fullCopy);else fullCopy=copy;
+ }
+});
+
+test('reports wait for statistics loading in every presentation',async({page})=>{
+ const api=await fixtureSession(page,70172);
+ const draft=await api('profile_preview',{profile:{birth:'2000-01-01',sex:'male',height:180,weight:75,goal:'maintain',training:'none',training_duration:'none',everyday_routine:'seated_mobile',zone:'Europe/Moscow'}});
+ await api('profile_confirm',{id:draft.id,version:draft.version,use_target:true});
+ const b=await api('bootstrap');
+ await api('weight',{day:b.diary.previous.id,value:75});
+ await page.emulateMedia({reducedMotion:'reduce'});
+ for(const design of ['A','B','C','D','neutral']){
+   await page.goto('/?renderer='+design);await active(page,design);
+   await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
+   const started=deferred<void>(),release=deferred<void>();
+   const slow=async(route:import('@playwright/test').Route)=>{
+     if(route.request().postDataJSON().action==='history'){
+       started.resolve();await release.promise;
+     }
+     await route.continue();
+   };
+   await page.route('**/api',slow);
+   try{
+     await button(page,'Статистика').click();
+     await started.promise;
+     await expect(button(page,'Отчёты')).toBeDisabled();
+     release.resolve();
+     await button(page,'Отчёты').click();
+     await expect(button(page,'Сформировать отчёт за 7 дней')).toBeVisible();
+   }finally{release.resolve();await page.unroute('**/api',slow);}
  }
 });
 

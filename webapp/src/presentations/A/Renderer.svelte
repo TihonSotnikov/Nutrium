@@ -715,7 +715,7 @@
                         profile={$profile}
                         edit={editField}
                         settings={true}
-                        includeGoal={!$boot.personal_available}
+                        includeGoal={false} restricted={$boot.neutral_diary}
                     />
                 {:else if $step === 14}
                     <h2>Приёмы пищи</h2>
@@ -855,7 +855,7 @@
                                     >{$preferences.meal_enabled ? 'По приёмам пищи' : 'Одним списком'} ›</button
                                 >
                             </div>
-                            <div class="row spread">
+                            {#if $preview?.preview?.reason_code !== 'tracker'}<div class="row spread">
                                 <span>Напоминание о взвешивании</span><button
                                     class="quiet"
                                     aria-label="Изменить напоминание о взвешивании"
@@ -869,12 +869,13 @@
                                           )
                                         : 'Выключено'} ›</button
                                 >
-                            </div>
+                            </div>{/if}
                         </div>{/if}
                     {#if !$editProfile || $ageSetup}<details class="panel">
                             <summary>Параметры расчёта</summary><ProfileSummary
                                 profile={$preview?.preview?.profile || $profile}
                                 initial={!$boot.profile}
+                                restricted={$preview?.preview?.reason_code === 'tracker'}
                                 readonly={!!$boot.profile}
                                 edit={editReviewAnswer}
                             />
@@ -1239,6 +1240,7 @@
                     Статистика недоступна с вашими настройками.
                 </p>{/if}{#if $boot.personal_available}<button
                     class="full"
+                    disabled={$busy}
                     on:click={() => perform(() => openReport())}>Отчёты</button
                 >{/if}
         {:else if $displayScreen === 'settings'}

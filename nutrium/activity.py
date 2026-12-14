@@ -30,14 +30,19 @@ ADULT_CUTS = tuple(map(Fraction, ("1.53", "1.68", "1.85")))
 YOUTH_CUTS = tuple(map(Fraction, ("1.56", "1.73", "1.92")))
 
 
-def classify(routine: Routine, training: Training, duration: Duration, age: int) -> str:
+def validate_answers(routine: Routine, training: Training, duration: Duration):
     if (
         routine not in ANCHORS
         or training not in ("none", "non_resistance", "resistance")
         or duration not in HOURS
         or (training == "none") != (duration == "none")
-        or not 14 <= age <= 120
     ):
+        raise ValueError("Проверьте ответы о повседневной активности и тренировках.")
+
+
+def classify(routine: Routine, training: Training, duration: Duration, age: int) -> str:
+    validate_answers(routine, training, duration)
+    if not 14 <= age <= 120:
         raise ValueError("Проверьте ответы о повседневной активности и тренировках.")
     proxy = ANCHORS[routine] + Fraction("0.20") * HOURS[duration] / 7
     cuts = YOUTH_CUTS if age < 19 else ADULT_CUTS

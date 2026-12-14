@@ -141,18 +141,25 @@ class Diary:
     def mode(self) -> str:
         profile = self.profile
         mode = profile_mode(profile, self.today, synthetic=self.settings.synthetic)
-        if mode != "tracker" and not (
-            profile.sex
-            and profile.height
-            and profile.classified_activity(self.today)
-            and (profile.weight or self.latest_weight())
-        ):
-            return "tracker"
+        if mode != "tracker":
+            try:
+                complete = (
+                    profile.sex
+                    and profile.height
+                    and profile.classified_activity(self.today)
+                    and (profile.weight or self.latest_weight())
+                )
+            except (ValueError, TypeError):
+                complete = False
+            if not complete:
+                return "tracker"
         return mode
 
     @property
     def neutral_diary(self) -> bool:
-        return self.profile is not None and bool(self.profile.risk)
+        # A completed profile has one restricted capability set, irrespective of
+        # the cause. An incomplete legacy profile must not unlock personalization.
+        return self.profile is not None and self.mode == "tracker"
 
     @property
     def can_weigh(self) -> bool:
@@ -642,10 +649,10 @@ class Diary:
         except (ValueError, KeyError) as error:
             raise RuleError("Укажите город или часовой пояс.") from error
         validate_profile(profile, today)
-        if profile.everyday_routine:
+        if profile.everyday_routine and (activity := profile.classified_activity(today)):
             profile = profile.model_copy(
                 update={
-                    "activity": profile.classified_activity(today),
+                    "activity": activity,
                     "activity_source": "inferred",
                     "activity_version": ACTIVITY_VERSION,
                 }
@@ -671,7 +678,7 @@ class Diary:
             previous
             and profile.weight
             and previous.weight != profile.weight
-            and not profile.risk
+            and profile.mode(today) != "tracker"
         )
         if changed_weight:
             validate_measurement("weight", profile.weight)
@@ -706,7 +713,7 @@ class Diary:
                 self.restart_observation()
             if target is not None:
                 self.set_target(target, pins, "calculated", maintenance=learned)
-                if "report" not in self.account.settings:
+                if self.weight_recording and "report" not in self.account.settings:
                     self.apply_settings(
                         {
                             "schedule": (
@@ -722,6 +729,7 @@ class Diary:
                 self.clear_active_target()
         if (
             profile.height
+            and not self.neutral_diary
             and profile.age(today) in range(14, 19)
             and (not previous or previous.height != profile.height)
         ):
@@ -739,21 +747,35 @@ class Diary:
             self.activate_target(None)
 
     def deactivate_personal(self):
+        restricted = self.neutral_diary
         self.clear_active_target()
-        self.account.observation = {}
+        if self.account.observation:
+            self.account.observation = {}
         for job in self.db.scalars(
-            select(Job).where(Job.owner == self.owner, Job.status.in_(("ready", "running")))
+            select(Job).where(
+                Job.owner == self.owner, Job.status.in_(("ready", "running", "sending"))
+            )
         ):
+            if job.kind == "mini_survey_notice":
+                continue
             if (
                 job.kind in ("proposal", "completeness")
                 or job.data.get("personal")
-                or (self.neutral_diary and job.kind == "reminder")
+                or (restricted and job.kind in ("report", "reminder", "screen"))
             ):
                 self.finish_reservation(job.data.get("reservation"), "released")
                 job.status, job.data = "canceled", {}
         for draft in self.open_drafts():
-            if draft.kind == "target" or (self.neutral_diary and draft.kind == "measure"):
+            if draft.kind == "target" or (restricted and self.measurement_draft(draft)):
                 self.cancel(draft)
+
+    def measurement_draft(self, draft):
+        if draft.kind == "measure":
+            return True
+        if draft.kind in ("edit", "move", "delete_entry") and draft.data.get("entry"):
+            row = self.db.get(Entry, draft.data["entry"])
+            return bool(row and row.owner == self.owner and row.kind != "food")
+        return False
 
     def confirm_risk(self, risk):
         self.require_diary()
@@ -761,6 +783,7 @@ class Diary:
             {
                 **self.profile.model_dump(),
                 "risk": risk,
+                "circumstance_answer": "yes" if risk else "no",
             }
         ).model_dump(mode="json")
         self.account.profile_version += 1
@@ -819,6 +842,8 @@ class Diary:
         validate_measurement(kind, value)
         if kind == "weight" and not self.can_weigh:
             raise RuleError("Запись веса сейчас недоступна.")
+        if kind == "height" and self.neutral_diary:
+            raise RuleError("Запись роста сейчас недоступна.")
 
     def observe_correction(self, day):
         period = self.account.observation
@@ -1112,8 +1137,8 @@ class Diary:
             result["ids"].append(row.id)
         elif draft.kind in ("edit", "move", "delete_entry"):
             row = self.owned(Entry, data["entry"])
-            if row.kind == "weight" and not self.can_weigh:
-                raise RuleError("Изменение веса сейчас недоступно.")
+            if row.kind != "food":
+                self.require_measurement(row.kind, row.data["value"])
             if row.version != data["base"]:
                 raise RuleError("Запись изменилась. Откройте её снова.")
             if draft.kind == "edit" and row.kind != "food":
@@ -1319,6 +1344,8 @@ class Diary:
         if "weight_gap" in data:
             if not isinstance(data["weight_gap"], bool):
                 raise RuleError("Выберите настройку напоминания.")
+            if self.neutral_diary:
+                raise RuleError("Напоминания о взвешивании недоступны.")
             self.account.settings = {**self.account.settings, "weight_gap": data["weight_gap"]}
         if "clock" in data:
             zone, minute = data["clock"]
@@ -1369,6 +1396,8 @@ class Diary:
             enabled = data["weight_recording"]
             if not isinstance(enabled, bool):
                 raise RuleError("Выберите, записывать ли вес.")
+            if self.neutral_diary:
+                raise RuleError("Запись веса сейчас недоступна.")
             if enabled != self.weight_recording:
                 self.account.settings = {**self.account.settings, "weight_recording": enabled}
                 if enabled:

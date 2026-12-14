@@ -10,7 +10,7 @@ from math import ceil, floor, isfinite
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from nutrium.activity import VERSION as ACTIVITY_VERSION
-from nutrium.activity import classify
+from nutrium.activity import validate_answers
 from nutrium.domain import (
     METRICS,
     TARGET_STORAGE_MAX,
@@ -45,7 +45,7 @@ def validate_profile(profile: ProfileData, today: date):
         if not all(value is not None for value in structured):
             raise RuleError("Ответьте на вопросы об активности и тренировках.")
         try:
-            classify(*structured, profile.age(today))
+            validate_answers(*structured)
         except (ValueError, TypeError) as error:
             raise RuleError("Проверьте ответы о повседневной активности и тренировках.") from error
         if profile.activity_version not in (None, ACTIVITY_VERSION):

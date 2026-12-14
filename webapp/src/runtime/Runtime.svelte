@@ -16,7 +16,7 @@
  import type {RecentFood} from './state';
  import {readFoodDraft,writeFoodDraft,clearFoodDraft,pruneFoodDrafts,type LocalFoodDraft} from './food-draft-storage';
  import {calorieBudgets,clockText,defaultPreferences,localMeal,orderedPeriods,type MealPlan,type SetupPreferences} from './meal-plan';
- import {age,deviceZone,validZone,questionnaireSteps,resumeQuestionnaireStep,validateStep,withCircumstances,profileRows} from './profile-flow';
+ import {age,deviceZone,validZone,questionnaireSteps,resumeQuestionnaireStep,validateStep,withCircumstances,profileRows,profileRestricted} from './profile-flow';
  const displayScreen=writable<Screen>('welcome');
  const hasDialog=writable<boolean>(false);
  const invalidAmounts=writable<boolean>(false);
@@ -276,7 +276,7 @@
      $profile={...$profile,...b.questionnaire.profile};
      const defaults=defaultPreferences(),savedPreferences=b.questionnaire.preferences;
      $preferences={...defaults,...savedPreferences,weight:{...defaults.weight,...savedPreferences?.weight}};
-     $step=resumeQuestionnaireStep(b.questionnaire.step);navigate('onboarding',true);
+     $step=resumeQuestionnaireStep(b.questionnaire.step);if($step===15&&profileRestricted($profile))$step=8;navigate('onboarding',true);
      if($step===8){if(saved)$preview=saved;else await makePreview();}
    }
    else navigate('welcome',true);$pilotIntro=b.pilot;
@@ -349,7 +349,7 @@
    if($reviewEdit){
      if($step===3&&$profile.training!=='none'&&!$profile.training_duration){$step=4;return;}
      const years=age($profile.birth,$profile.zone);
-     if(years!==null&&years>=14){
+     if(years!==null&&years>=14&&!profileRestricted($profile)){
        if(!$profile.sex||!$profile.height||!$profile.weight){$step=2;return;}
        if(!$profile.training){$step=3;return;}
        if($profile.training!=='none'&&!$profile.training_duration){$step=4;return;}
@@ -359,6 +359,12 @@
      await makePreview();return;
    }
    if($editProfile&&!$ageSetup){
+     if($boot?.neutral_diary&&!profileRestricted($profile)){
+       if(!$profile.sex||!$profile.height||!$profile.weight){advanceProfileEdit(2);return;}
+       if(!$profile.training){advanceProfileEdit(3);return;}
+       if($profile.training!=='none'&&!$profile.training_duration){advanceProfileEdit(4);return;}
+       if(!$profile.everyday_routine){advanceProfileEdit(6);return;}
+     }
      if($step===3&&$profile.training!=='none'&&!$profile.training_duration){advanceProfileEdit(4);return;}
      if(($step===3||$step===4)&&!$profile.everyday_routine){advanceProfileEdit(6);return;}
      if($step===6&&!$profile.training){advanceProfileEdit(3);return;}

@@ -557,6 +557,7 @@ test('synthetic Telegram launch, onboarding, reviewed food, repeat, settings and
  await expect(page.getByRole('button',{name:/Ручная запись/})).toBeVisible();
  await page.getByRole('button',{name:'Статистика',exact:true}).click();
  await page.getByRole('button',{name:'Отчёты',exact:true}).click();
+ expect(await apiRead('report_status')).toMatchObject({status:'available'});
  await page.getByRole('button',{name:'Сформировать отчёт за 7 дней'}).click();
  await expect(page.locator('.report-detail')).toBeVisible();
  await expect(page.getByText('За эту дату уже сформирован отчёт.',{exact:true})).toHaveCount(0);

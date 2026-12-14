@@ -157,14 +157,17 @@ def test_existing_goals_and_jobs_disabled_atomically_on_health_disclosure(factor
         assert app.target() is None and app.account.active_target is None
 
 
-def test_personalization_optout_does_not_disable_factual_weight_logging(factory):
+def test_legacy_personalization_optout_uses_restricted_capabilities(factory):
     settings = Settings(allowlist=str(OWNER))
     with factory.begin() as db:
         app = Diary.open(db, settings, OWNER, NOW, create=True)
+        app.confirm_profile(PROFILE, app.target_plan(PROFILE)[0])
+        app.log_weight(75)
         app.confirm_profile(PROFILE.model_copy(update={"personalization": False}), None)
         assert app.mode == "tracker" and not app.personal_guidance
-        assert app.can_weigh and not app.neutral_diary
-        app.log_weight(75)
+        assert not app.can_weigh and app.neutral_diary
+        with pytest.raises(RuleError, match="недоступна"):
+            app.log_weight(76)
         assert app.latest_weight() == 75
 
 

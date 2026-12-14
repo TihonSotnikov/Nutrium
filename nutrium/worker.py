@@ -48,7 +48,12 @@ def eligible(app, job):
         from nutrium.weekly_survey import notice_current
 
         return notice_current(app, job)
-    if not app.weight_recording and job.kind in ("report", "proposal", "reminder", "screen"):
+    if (app.neutral_diary or not app.weight_recording) and job.kind in (
+        "report",
+        "proposal",
+        "reminder",
+        "screen",
+    ):
         return False
     if job.kind == "mini_voice" and app.now - job.created >= timedelta(hours=24):
         return False

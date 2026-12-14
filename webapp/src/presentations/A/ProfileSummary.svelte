@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { age, profileRows, type Profile } from '../../runtime/profile-flow';
+    import { profileRows, type Profile } from '../../runtime/profile-flow';
     import SettingsGroup from './SettingsGroup.svelte';
     import SettingsRow from './SettingsRow.svelte';
     export let profile: Profile;
@@ -8,7 +8,8 @@
     export let initial = false;
     export let settings = false;
     export let includeGoal = true;
-    $: rows = profileRows(profile, initial);
+    export let restricted = false;
+    $: rows = profileRows(profile, initial).filter(row => !restricted || [1, 7].includes(row.step));
 </script>
 
 {#if settings}
@@ -29,7 +30,7 @@
     {/each}
 {:else}
     <div class="panel stack">
-        {#each profileRows(profile, initial).filter((row) => !initial || (age(profile.birth, profile.zone) ?? 14) >= 14 || ![9, 10, 11, 3, 4, 6, 13].includes(row.step)) as row}
+        {#each rows as row}
             <div class="row spread profile-row">
                 <div class="grow">
                     <small>{row.label}</small>

@@ -196,12 +196,19 @@ def report_has_data(data):
 
 
 def report_source(row):
-    return row.data.get("source") or ("automatic" if row.data.get("delivery") or row.data.get("delivered") else "manual")
+    return row.data.get("source") or (
+        "automatic" if row.data.get("delivery") or row.data.get("delivered") else "manual"
+    )
 
 
 def report_for_date(app, end, source="manual"):
     return next(
-        (row for row in app.db.scalars(app.records("report")) if row.data.get("end") == end and report_source(row) == source), None
+        (
+            row
+            for row in app.db.scalars(app.records("report"))
+            if row.data.get("end") == end and report_source(row) == source
+        ),
+        None,
     )
 
 
@@ -274,6 +281,8 @@ def queue_due(app):
     from nutrium.weekly_survey import queue_reminder
 
     queue_reminder(app)
+    if app.neutral_diary:
+        app.deactivate_personal()
     if app.age_review_pending:
         app.clear_active_target()
     current = app.day_at(app.now)
@@ -310,7 +319,9 @@ def queue_due(app):
                 app.record("report_period", key, {"due": due.isoformat()})
                 if report_has_data(data) and not report_for_date(app, data["end"], "automatic"):
                     report = app.record(
-                        "report", f"automatic:{data['end']}", {**data, "source": "automatic", "delivery": "queued"}
+                        "report",
+                        f"automatic:{data['end']}",
+                        {**data, "source": "automatic", "delivery": "queued"},
                     )
                     app.job(
                         "report",
