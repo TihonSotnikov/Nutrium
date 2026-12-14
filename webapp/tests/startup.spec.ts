@@ -1,5 +1,19 @@
-import {test,expect} from '@playwright/test';
+import {test,expect,type Locator} from '@playwright/test';
 import {createHmac} from 'node:crypto';
+
+async function monochromePalette(shell:Locator){
+ const colors=await shell.evaluate(el=>({background:getComputedStyle(el).backgroundColor,heading:getComputedStyle(el.querySelector('h1')!).color}));
+ const luminance=(color:string)=>{
+   const channels=color.match(/^rgb\((\d+), (\d+), (\d+)\)$/)?.slice(1).map(Number);
+   expect(channels).toBeDefined();
+   expect(new Set(channels).size).toBe(1);
+   const value=channels![0]/255;
+   return value<=.04045?value/12.92:((value+.055)/1.055)**2.4;
+ };
+ const bg=luminance(colors.background),fg=luminance(colors.heading);
+ expect((Math.max(bg,fg)+.05)/(Math.min(bg,fg)+.05)).toBeGreaterThanOrEqual(4.5);
+ return colors;
+}
 
 test('the first HTML paint contains the complete monochrome loading screen without JavaScript',async({browser,baseURL})=>{
  const context=await browser.newContext({javaScriptEnabled:false,viewport:{width:393,height:852}});
@@ -9,7 +23,7 @@ test('the first HTML paint contains the complete monochrome loading screen witho
    await page.goto(baseURL!);
    const shell=page.locator('#startup-shell');
    await expect(shell).toBeVisible();
-   await expect(shell).toHaveCSS('background-color','rgb(244, 244, 244)');
+   await monochromePalette(shell);
    await expect(shell.getByRole('heading',{name:'Nutrium'})).toBeVisible();
    await expect.poll(()=>shell.locator('img').evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
    await expect(shell.getByLabel('Загрузка',{exact:true})).toBeVisible();
@@ -55,6 +69,7 @@ test('startup hides all destination screens until initialization succeeds and al
  await page.getByRole('button',{name:'Повторить',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
  await expect(page.getByLabel('Загрузка',{exact:true})).toHaveCount(0);
+ let palette:Awaited<ReturnType<typeof monochromePalette>>|undefined;
  for(const design of ['A','B','C','D']){
    delayed=true;gate=new Promise<void>(resolve=>{release=resolve;});
    const pending=page.waitForRequest(r=>r.url().endsWith('/api')&&r.postDataJSON().action==='drafts');
@@ -62,8 +77,8 @@ test('startup hides all destination screens until initialization succeeds and al
    await expect(page.locator('html')).toHaveAttribute('data-nutrium-renderer',design);
    const shell=page.locator('.nutrium-startup');
    await expect(shell).toHaveCount(1);
-   await expect(shell).toHaveCSS('background-color','rgb(244, 244, 244)');
-   await expect(shell.getByRole('heading',{name:'Nutrium'})).toHaveCSS('color','rgb(23, 23, 23)');
+   const current=await monochromePalette(shell);
+   if(palette)expect(current).toEqual(palette);else palette=current;
    await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toHaveCount(0);
    await expect(page.getByLabel('Загрузка',{exact:true})).toBeVisible();
    if(design==='A')await page.screenshot({path:'test-results/monochrome-startup.png'});
