@@ -207,6 +207,18 @@ health checks and restart counts. Exercise Polza text, photo, label and voice an
 catalogue lookup in a separate allowlisted real-mode test deployment with its own
 bot and database. [Telegram verification](docs/telegram.md#verification)
 
+## Release workflow
+
+Release only at the owner's direction; ordinary development and source publication do not trigger deployment or a version bump. An explicit request to update the running product authorizes the complete release workflow unless the owner specifies an experimental deployment. Keep experiments isolated from the official release history.
+
+1. Select the clean integrated source on `main`, verify its successful GitHub Actions run and complete risk-appropriate additional checks. Review the changes since the previous release and assign the next product version.
+2. Create the local version tag on the selected commit. Build one application image for the target architecture from that exact source, outside the resource-constrained VPS. Verify the candidate before transfer; retain its source commit, version, fingerprint and immutable image ID. Do not mix application images or apply ad hoc frontend overlays in an ordinary release.
+3. Inventory the actual target, effective Compose overrides, storage and available space. Confirm a fresh usable backup and assess rollback compatibility and artifact availability, then perform the [existing-instance deployment](#existing-instance-deployment). Do not cut over if a necessary safeguard or check is missing.
+4. Verify the installed image and application behavior, including the affected user journeys and preservation of existing data. If verification fails, investigate and restore service through a compatible application rollback or forward fix; do not silently restore an older database.
+5. After successful deployment and verification, push only the selected version tag and publish the GitHub Release with a concise English summary of meaningful changes. Never push all local tags. Do not report a failed or unverified deployment as a successful release. Retry unchanged candidates as needed; do not reuse a version already published or exposed to users for different source.
+
+Git tags and GitHub Releases provide release history; do not maintain a separate changelog or release database. Keep deployment-specific evidence private. Retain the previous compatible application image when space permits; verify any space or rollback limitations before cutover.
+
 ### Release versioning
 
 The product version is the immutable `vMAJOR.MINOR.PATCH` Git tag of the release source, starting with `v0.1.0`. Major milestones require owner approval; use minor versions for new or substantially revised functionality and patch versions for corrections or polish. Package metadata is not the product version. Publish a concise English summary with each GitHub Release; never reuse a published version for different source.
@@ -215,15 +227,15 @@ For a tagged release, derive `NUTRIUM_VERSION` in the clean tagged source checko
 
 ### Candidate preparation (non-destructive)
 
-Run the Python tests against a disposable PostgreSQL cluster, not the existing
-deployment. Build and exercise the frontend using the locked package versions:
+Require successful GitHub Actions checks for the selected source. Run any additional
+checks against disposable environments, never the existing deployment. Build and
+exercise the frontend using the locked package versions:
 
 ```sh
 uv sync --locked
 uv run --locked ruff check .
 uv run --locked pytest -q
 (cd webapp && npm ci && npm run check && npm run build && npm run test:browser)
-python3 ops/release-id.py
 ```
 
 Record the source fingerprint; it includes runtime sources, dependency locks and
@@ -318,4 +330,4 @@ For small hosts, build and test on a separate machine for the target architectur
 
 ## Existing-instance deployment
 
-The current pilot uses a persistent private Compose override and a pinned application image. The exact target and override must be checked before every operation. Use the same explicit project/configuration selection throughout. Prepare and verify the release before cutover, confirm a usable backup, preserve the database and deletion safeguards, run required migrations, and replace only intended application services. Verify service health, schema, public HTTPS assets and the intended release; confirm that existing state remains intact. Do not treat the old Stage 2 reset procedure as an update procedure. Historical deployment records and previously authorized destructive scopes are retained privately.
+The current pilot uses a persistent private Compose override and a pinned application image. Check the actual target and effective configuration before every operation; use the same explicit project/configuration selection throughout. Transfer the verified image without rebuilding on the VPS. Preserve the private override and change only authorized settings, including the image pins for bot, worker, Mini App and migration service. Confirm the effective configuration selects the candidate image for all four services before cutover. Preserve the database, deletion safeguards and unrelated infrastructure. Quiesce application services as required by the migration, apply migrations, then start the intended services using the prepared image without an implicit rebuild. Verify actual container image IDs, schema, health, restart counts, public HTTPS assets, server release identity and affected user journeys. Confirm existing state remains intact. Historical reset approvals do not authorize an update to delete data.
