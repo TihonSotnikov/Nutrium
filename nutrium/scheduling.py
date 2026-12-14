@@ -280,9 +280,10 @@ def queue_due(app):
         return
     from nutrium.weekly_survey import queue_reminder
 
-    queue_reminder(app)
-    if app.neutral_diary:
+    if app.profile_review_required:
         app.deactivate_personal()
+        return
+    queue_reminder(app)
     if app.age_review_pending:
         app.clear_active_target()
     current = app.day_at(app.now)

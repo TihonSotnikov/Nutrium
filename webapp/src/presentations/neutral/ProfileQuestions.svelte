@@ -14,7 +14,6 @@
     export let step: number;
     export let editing = false;
     export let focused = false;
-    export let circumstances: (answer: string) => void;
     const zones = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
 </script>
 {#snippet options(field:string,values:readonly (readonly [string,string,string?])[])}
@@ -70,12 +69,6 @@
     {#if focused}<p class="settings-note">Сколько времени в неделю занимают ваши тренировки?</p>{:else}<h2>Сколько времени в неделю занимают ваши тренировки?</h2>{/if}{@render options('training_duration',durations)}
 {:else if step === 6}
     {#if focused}<p class="settings-note">Как обычно проходит ваш день, не считая тренировок?</p>{:else}<h2>Как обычно проходит ваш день, не считая тренировок?</h2>{/if}{@render options('everyday_routine',routines)}
-{:else if step === 7}
-    {#if !focused}<h2>Есть ли обстоятельства, которые важно учесть?</h2>{/if}
-    <p>Например, беременность, кормление грудью, расстройство пищевого поведения или заболевание, требующее особого питания.</p>
-    {#if focused}{@render options('circumstance_answer',[['yes','Есть'],['no','Нет'],['skip','Пропустить']])}<button class="primary" disabled={!profile.circumstance_answer} on:click={()=>circumstances(profile.circumstance_answer)}>Готово</button>{:else}{#each [['yes', 'Есть'], ['no', 'Нет'], ['skip', 'Пропустить']] as [key, label]}
-        <button on:click={() => circumstances(key)}>{label}</button>
-    {/each}{/if}
 {:else if step === 12}
     <h2>Укажите часовой пояс</h2>
     <p>Не удалось определить действительный часовой пояс автоматически.</p>

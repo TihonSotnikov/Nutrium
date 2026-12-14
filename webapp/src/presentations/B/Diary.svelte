@@ -1,7 +1,7 @@
 <script lang="ts">
     import SurveyBanner from "../../runtime/SurveyBanner.svelte";
  import DiaryCompleteness from '../../runtime/DiaryCompleteness.svelte';
- import RestrictedNotice from '../../runtime/RestrictedNotice.svelte';
+
  import {disclosureMotion} from '../../motion/disclosure';
     import {round,nutritionDisplay,type Entry} from '../../runtime/state';
     import {metrics,units} from '../../runtime/copy';
@@ -10,7 +10,7 @@
     import Icon from './Icon.svelte';
     import type {RendererRuntime} from '../../runtime/contract';
     export let runtime:RendererRuntime;
-    const {collapsedMeals, dateValue, mealPlan, recoveryGroups, recoveryLocal, restrictedNotice, surveyOffer, boot, busy, currentDay}=runtime.state;
+    const {collapsedMeals, dateValue, mealPlan, recoveryGroups, recoveryLocal, surveyOffer, boot, busy, currentDay}=runtime.state;
     const {ageReview, answerHeightReview, askDiscardRecovery, chooseDay, deferSurvey, editField, groupName, navigate, openCapture, openEntry, openProfile, openWeight, perform, resumeFoodRecovery, toggleMeal}=runtime.actions;
     const ratio=(actual:number,goal:number)=>Math.max(0,Math.min(100,goal>0?actual/goal*100:0))/100;
     const relativeDates=['Позавчера','Вчера','Сегодня','Завтра','Послезавтра'];
@@ -37,7 +37,7 @@
 
   {#if $recoveryLocal||$recoveryGroups.length}<div class="panel stack"><div class="row spread"><h2>Незавершённая запись</h2><button class="quiet" aria-label="Удалить черновик" on:click={askDiscardRecovery}>×</button></div><small>{$recoveryGroups.map(groupName).join(', ')||$recoveryLocal?.text||'Незаписанная еда'}</small><button class="primary" on:click={()=>perform(resumeFoodRecovery)}>Продолжить запись</button></div>{/if}
   {#if $boot.has_food===false&&!$currentDay.entries.some(e=>e.kind==='food')&&!$recoveryLocal&&!$recoveryGroups.length}<p class="muted first-food-hint">Нажмите «Записать», чтобы добавить первое блюдо.</p>{/if}
-  {#if $restrictedNotice}<RestrictedNotice dismiss={()=>($restrictedNotice=false)}/>{/if}
+
   {#if $boot.age_review||$boot.height_check||$surveyOffer}<div class="stack diary-actions">
   {#if $boot.age_review}<div class="panel stack"><p>Нужно пересмотреть настройки расчёта с учётом возраста.</p><button on:click={()=>perform(ageReview)}>Пересмотреть</button></div>{/if}
   {#if $boot.height_check}<div class="panel stack"><p>Ваш рост изменился? Последнее значение: {round($boot.height_check.height)} см.</p><button on:click={()=>{openProfile();editField(10);}}>Изменить</button><button on:click={()=>answerHeightReview('unchanged')}>Не изменился</button><button on:click={()=>answerHeightReview('skip')}>Пропустить</button></div>{/if}
@@ -91,14 +91,14 @@
   {#snippet foodEntry(e:Entry,gap=false)}
     <button class="entry" class:meal-gap={gap} disabled={$busy} on:click={()=>perform(()=>openEntry(e))}>
       <strong class="entry-title">{e.data.name}</strong>
-      {#if !$boot.neutral_diary}
+
         <span class="entry-energy">{round(e.data.actual?.kcal)} <small>ккал</small></span>
-      {/if}
+
       <span class="entry-detail">
         <small>{round(e.data.amount)} {units[e.data.unit]}{$mealPlan?.enabled&&e.meal_period?.id==='snack'&&e.meal_period.time?' · '+e.meal_period.time:''}</small>
-        {#if !$boot.neutral_diary}
+
           <small class="entry-macros">Б {round(e.data.actual?.protein)} · Ж {round(e.data.actual?.fat)} · У {round(e.data.actual?.carbs)} г</small>
-        {/if}
+
       </span>
       <span class="entry-arrow"><Icon name="right" size={16}/></span>
     </button>
@@ -115,7 +115,7 @@
       {#snippet mealHeader()}
         <span class="meal-diary-name">{period.name}</span>
         {#if goal&&goal>0}<span class="progress" aria-hidden="true"><span style:width={Math.min(100,consumed/goal*100)+'%'}></span></span>{/if}
-        {#if !$boot.neutral_diary}<small>{nutritionDisplay(consumed)}{goal!==null?' / '+nutritionDisplay(goal):''} ккал</small>{/if}
+        <small>{nutritionDisplay(consumed)}{goal!==null?' / '+nutritionDisplay(goal):''} ккал</small>
       {/snippet}
       <section class="meal-diary-section">
         <div class="meal-diary-title-row">

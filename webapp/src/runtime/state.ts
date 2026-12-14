@@ -11,7 +11,7 @@ export type Draft = {id:string;version:number;kind:string;state:string;template?
 export type Day = {id:string;date:string;start:string;closed:boolean;status:string|null};
 export type Entry = {id:string;version:number;kind:string;confirmed:string;local_time:string;within_day:boolean;meal_period?:MealAssignment;data:Food & {value:number}};
 export type Diary = Day & {today:string;boundary_minute:number;previous:Day;next:Day|null;entries:Entry[];total:Nutrition|null;target:Nutrition|null};
-export type Bootstrap = {design:import("./appearance").DesignId;access:string;profile:Record<string,any>|null;mode:string;personal_available:boolean;can_weigh:boolean;weight_recording:boolean;neutral_diary:boolean;settings:Record<string,any>;meal_plan:MealPlan;meal_plan_defaults?:MealPlan;show_meal_update?:boolean;show_update?:boolean;pilot:boolean;questionnaire:{profile:Record<string,any>;step:number;review?:boolean;base?:number;preferences?:SetupPreferences}|null;legal_links:Record<string,string>;legal_version:string;recognition:boolean;voice:boolean;has_food?:boolean;survey:import('./weekly-survey').SurveyState|null;survey_due?:string|null;admin:boolean;diary?:Diary;drafts?:Draft[];completeness?:Day;profile_version:number;age_review:string|null;height_check:{height:number}|null;quota:{limit:number;remaining:number;hours:number;next:string|null};next_report?:string|null;clock?:{zone:string;minute:number;next_boundary:string}};
+export type Bootstrap = {design:import("./appearance").DesignId;access:string;profile:Record<string,any>|null;profile_review_required:boolean;scope_version:number;personal_available:boolean;can_weigh:boolean;weight_recording:boolean;settings:Record<string,any>;meal_plan:MealPlan;meal_plan_defaults?:MealPlan;show_meal_update?:boolean;show_update?:boolean;pilot:boolean;questionnaire:{profile:Record<string,any>;step:number;review?:boolean;base?:number;scope_version?:number;preferences?:SetupPreferences}|null;legal_links:Record<string,string>;legal_version:string;recognition:boolean;voice:boolean;has_food?:boolean;survey:import('./weekly-survey').SurveyState|null;survey_due?:string|null;admin:boolean;diary?:Diary;drafts?:Draft[];completeness?:Day;profile_version:number;age_review:string|null;height_check:{height:number}|null;quota:{limit:number;remaining:number;hours:number;next:string|null};next_report?:string|null;clock?:{zone:string;minute:number;next_boundary:string}};
 export type HistoryActual = {[K in keyof Nutrition]:number|null} & {weight:number|null};
 export type HistoryPoint = {day:string;date:string;start:string;actual:HistoryActual;target:Nutrition|null;estimate:number|null;completeness:string;comparable:boolean;closed:boolean;intraday?:{start_minute:number;hours:Record<string,HistoryActual>;untimed:HistoryActual}};
 export type RecentFood = {id:string;version:number;food:Food};
@@ -178,7 +178,7 @@ export function navigate(next:Screen,root=false){
 }
 export function back(){
  technicalEvent('back',get(screen));
- const s=get(stack); if(s.length){screen.set(s[s.length-1]);stack.set(s.slice(0,-1));const top=positions.pop()||0;requestAnimationFrame(()=>window.scrollTo(0,top));}else if(get(boot)?.profile){screen.set('diary');}
+ const s=get(stack); if(s.length){screen.set(s[s.length-1]);stack.set(s.slice(0,-1));const top=positions.pop()||0;requestAnimationFrame(()=>window.scrollTo(0,top));}else if(get(boot)?.diary){screen.set('diary');}else if(get(boot)?.access!=='expired'){screen.set('welcome');}
  failure.set('');
 }
 export async function refresh(day?:string,ordinary=false){
@@ -229,5 +229,5 @@ export function round(v:number|null|undefined){return v==null||!Number.isFinite(
 const integerFormatter=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:0});
 export function nutritionDisplay(v:number|null|undefined){return v==null||!Number.isFinite(v)?'—':integerFormatter.format(v);}
 export function fullDate(date:string|null|undefined){return date&&/^\d{4}-\d{2}-\d{2}/.test(date)?date.slice(0,10).split('-').reverse().join('.'):'—';}
-export function blankFood(neutral=false):Food{const n=neutral?0:NaN;return {name:'',amount:NaN,unit:'g',basis_amount:100,basis_unit:'g',basis:{kcal:n,protein:n,fat:n,carbs:n}};}
+export function blankFood():Food{const n=NaN;return {name:'',amount:NaN,unit:'g',basis_amount:100,basis_unit:'g',basis:{kcal:n,protein:n,fat:n,carbs:n}};}
 export function fileBase64(file:Blob):Promise<string>{return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=reject;reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(file);});}

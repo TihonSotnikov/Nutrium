@@ -91,7 +91,7 @@ test('layout, data, chart inspection and appearance isolation', async ({page,bro
     const api=await account(page,70124);
     await api('bootstrap');
     const estimate=await api('profile_preview',{profile});
-    await api('profile_confirm',{id:estimate.id,version:estimate.version,use_target:true});
+    await api('profile_confirm',{scope_version:1,id:estimate.id,version:estimate.version,use_target:true});
     await api('test_seed_history');
     const today=await api('diary');
     await api('confirm_food',{day:today.id,items:[food,{...food,name:'Тост с авокадо',amount:150}]});
@@ -179,7 +179,7 @@ test('capture stack, keyboard focus, touch dismissal and reduced motion', async 
     const api=await account(page,70142,true,'android');
     await api('bootstrap');
     const estimate=await api('profile_preview',{profile});
-    await api('profile_confirm',{id:estimate.id,version:estimate.version,use_target:true});
+    await api('profile_confirm',{scope_version:1,id:estimate.id,version:estimate.version,use_target:true});
     await api('meal_save',{food});
     await page.goto('/?renderer=C');
     const launch=button(page,'Записать еду');
@@ -312,7 +312,7 @@ test('capture keeps text and the selected list usable in a compressed visual vie
     const api=await account(page,70143,true);
     await api('bootstrap');
     const estimate=await api('profile_preview',{profile});
-    await api('profile_confirm',{id:estimate.id,version:estimate.version,use_target:true});
+    await api('profile_confirm',{scope_version:1,id:estimate.id,version:estimate.version,use_target:true});
     for(let i=1;i<=9;i++)await api('meal_save',{food:{...food,name:food.name+' '+i}});
     await page.goto('/?renderer=C');
     const launch=button(page,'Записать еду');
@@ -353,7 +353,7 @@ test('pending recognition keeps its capture surface and records only after revie
     const api=await account(page,70135,true);
     await api('bootstrap');
     const estimate=await api('profile_preview',{profile});
-    await api('profile_confirm',{id:estimate.id,version:estimate.version,use_target:true});
+    await api('profile_confirm',{scope_version:1,id:estimate.id,version:estimate.version,use_target:true});
     await api('meal_save',{food});
     const release=Promise.withResolvers<void>();
     let submissions=0;
@@ -391,15 +391,12 @@ test('pending recognition keeps its capture surface and records only after revie
     expect((await api('diary')).entries.filter((entry:{kind:string})=>entry.kind==='food')).toHaveLength(1);
 });
 
-test('restricted diary, expired export and destructive cancellation', async ({page},info) => {
+test('legacy profile review, expired export and destructive cancellation', async ({page},info) => {
     await account(page,70128);
     await page.goto('/?renderer=C');
-    await expect(heading(page,'Дневник')).toBeVisible();
-    await expect(page.getByText('Без расчёта КБЖУ')).toBeVisible();
-    await expect(page.getByRole('region',{name:'Итоги питания'})).toHaveCount(0);
-    await evidence(page,info,'restricted');
-    await button(page,'Настройки').click();
-    await expect(button(page,'Цели питания')).toHaveCount(0);
+    await expect(page.getByText('Чтобы продолжить пользоваться Nutrium, проверьте профиль. Ваши записи сохранены.')).toBeVisible();
+    await expect(button(page,'Записать еду')).toHaveCount(0);
+    await evidence(page,info,'legacy-review');
     await page.unroute('https://telegram.org/js/telegram-web-app.js');
     const api=await account(page,70125);
     await page.goto('/?renderer=C');

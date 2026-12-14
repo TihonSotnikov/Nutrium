@@ -1,8 +1,10 @@
 <script lang="ts">
+    import ApplicabilityNotice from "./ApplicabilityNotice.svelte";
     export let personal = false;
     export let weight = true;
 </script>
 
+<ApplicabilityNotice/>
 <p>
     Nutrium помогает вам лучше понимать своё питание и двигаться к выбранной цели. В основе подбора дневных целей — научные исследования, а данные о питании и весе помогают уточнять расчёты.
 </p>

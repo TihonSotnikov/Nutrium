@@ -26,7 +26,9 @@ PROPOSAL_STEP = 350
 PROPOSAL_DEADBAND = 100
 MACRO_ROUNDING_KCAL = 4
 ENERGY_INCREMENT = 25
-TRACKER_COPY = "Подбор целей пока недоступен. Дневником можно пользоваться без персонализации."
+AGE_COPY = "Nutrium доступен с 14 лет. Если вы ошиблись, проверьте дату рождения."
+TRACKER_COPY = "Чтобы пользоваться Nutrium, проверьте и подтвердите профиль."
+SCOPE_VERSION = 1
 
 
 def profile_mode(profile: ProfileData | None, today: date, *, synthetic: bool) -> str:

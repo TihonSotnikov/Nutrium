@@ -91,21 +91,17 @@
         </SettingsGroup>
         <div id="weight-recording-settings">
             <SettingsGroup title="Вес и уведомления">
-                {#if bootstrap.neutral_diary}<SettingsRow
-                        label="Запись веса"
-                        icon="weight"
-                        value="Недоступна"
-                    />{:else}<SettingsSwitch
+                <SettingsSwitch
                         label="Запись веса"
                         icon="weight"
                         checked={bootstrap.weight_recording}
                         disabled={$busy}
                         change={changeWeightRecording}
-                    />{/if}
+                    />
                 <SettingsRow
                     label="Уведомления"
                     icon="bell"
-                    detail={bootstrap.neutral_diary ? 'Недоступны' : !bootstrap.weight_recording
+                    detail={!bootstrap.weight_recording
                         ? 'Приостановлены'
                         : $weightEnabled && bootstrap.can_weigh
                           ? 'Взвешивание в ' + $weightTime
@@ -243,16 +239,14 @@
             {/if}
         </SettingsGroup>
     {/if}
-    {#if !bootstrap.neutral_diary && !bootstrap.weight_recording}<div class="panel stack">
+    {#if !bootstrap.weight_recording}<div class="panel stack">
             <h2>Запись веса отключена</h2>
             <p class="settings-note">Напоминания о взвешивании и отправка отчётов приостановлены.</p>
-            <button disabled={$busy || bootstrap.neutral_diary} on:click={() => changeWeightRecording(true)}
+            <button disabled={$busy} on:click={() => changeWeightRecording(true)}
                 >Включить запись веса</button
             >
         </div>
-    {:else if !bootstrap.can_weigh && !bootstrap.personal_available}<p class="muted">
-            Уведомления недоступны с вашими настройками.
-        </p>{/if}
+    {/if}
 {:else if $settingsPage === 'clock'}
     {#key $boundaryRevision}<DayBoundary
             minute={bootstrap.profile?.boundary_minute ?? 240}

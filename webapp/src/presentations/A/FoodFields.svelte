@@ -10,7 +10,6 @@
     } from '../../runtime/state';
     export let food: Food;
     export let changed: (food: Food) => void;
-    export let nutritionVisible = true;
     export let compact = false;
     export let highlightMissing = true;
     export let estimatedFields: string[] = [];
@@ -188,7 +187,7 @@
                 class="quiet"
                 on:click={() => (requestDensity = true)}>Пересчитать по плотности</button
             >{/if}{/if}
-    {#if nutritionVisible}{#if factor === null}<small
+    {#if factor === null}<small
                 >Пищевая ценность на {display(food.basis_amount)} {units[food.basis_unit]}</small
             >{/if}{#each metrics as [key, label, unit]}<label class="basis-row"
                 ><span>{label}, {unit}</span><input
@@ -202,6 +201,6 @@
             >{/each}
         <small class="field-hint"
             >Вы можете изменить любое значение вручную. Связанные показатели пересчитаются автоматически</small
-        >{/if}
+        >
     {#if error}<div class="error" role="alert">{error}</div>{/if}
 </div>

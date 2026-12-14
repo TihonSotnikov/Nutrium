@@ -31,7 +31,7 @@ def snapshot(index, scale=1):
 
 def load(app):
     app.require_diary()
-    if not app.settings.synthetic or app.neutral_diary or app.mode == "tracker":
+    if not app.settings.synthetic or app.mode == "tracker":
         raise RuleError("Тестовая история недоступна для этого аккаунта.")
     if marker := app.record("test_fixture", FIXTURE):
         return {**marker.data, "already_loaded": True}

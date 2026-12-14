@@ -16,7 +16,7 @@
  import type {RecentFood} from './state';
  import {readFoodDraft,writeFoodDraft,clearFoodDraft,pruneFoodDrafts,type LocalFoodDraft} from './food-draft-storage';
  import {calorieBudgets,clockText,defaultPreferences,localMeal,orderedPeriods,type MealPlan,type SetupPreferences} from './meal-plan';
- import {age,deviceZone,validZone,questionnaireSteps,resumeQuestionnaireStep,validateStep,withCircumstances,profileRows,profileRestricted} from './profile-flow';
+ import {age,deviceZone,validZone,questionnaireSteps,resumeQuestionnaireStep,validateStep,cleanProfile,profileRows} from './profile-flow';
  const displayScreen=writable<Screen>('welcome');
  const hasDialog=writable<boolean>(false);
  const invalidAmounts=writable<boolean>(false);
@@ -64,8 +64,8 @@
    return {update:reveal};
  }
 
- let profile=writable<Record<string, any>>({zone:deviceZone(),boundary_minute:240,personalization:true});
- let step=writable<number>(0);let preview=writable<Draft | null>(null);let setupLegal=writable<boolean>(false);let pilotIntro=writable<boolean>(false);let editProfile=writable<boolean>(false);let ageSetup=writable<boolean>(false);let reviewRisk=false;let profileBase=0;let reviewEdit=writable<boolean>(false);let reviewOriginal:Record<string,any>|null=null;let reviewRiskBefore=false;let weightCurrent=writable<boolean>(false);let replaceWeight=writable<boolean>(false);let zoneReturn=0;let viewedEntry=writable<Entry | null>(null);let originalFood=writable<Food | null>(null);let templateMode=writable<boolean>(false);let valueEditor=writable<boolean>(false);let valueIndex=writable<number>(0);let valueBefore:Food|null=null;let reports=writable<any[]>([]);let reportStatus=writable<string>('disabled');let reportPreview=writable<{ start: string; end: string; } | null>(null);let reportListTop=0;
+ let profile=writable<Record<string, any>>({zone:deviceZone(),boundary_minute:240});
+ let step=writable<number>(0);let preview=writable<Draft | null>(null);let setupLegal=writable<boolean>(false);let pilotIntro=writable<boolean>(false);let editProfile=writable<boolean>(false);let ageSetup=writable<boolean>(false);let profileBase=0;let reviewEdit=writable<boolean>(false);let reviewOriginal:Record<string,any>|null=null;let weightCurrent=writable<boolean>(false);let replaceWeight=writable<boolean>(false);let zoneReturn=0;let viewedEntry=writable<Entry | null>(null);let originalFood=writable<Food | null>(null);let templateMode=writable<boolean>(false);let valueEditor=writable<boolean>(false);let valueIndex=writable<number>(0);let valueBefore:Food|null=null;let reports=writable<any[]>([]);let reportStatus=writable<string>('disabled');let reportPreview=writable<{ start: string; end: string; } | null>(null);let reportListTop=0;
  let weightDialog=writable<boolean>(false);let dateValue=writable<string>('');let entry=writable<Entry | null>(null);let entryDay='';let entryWeight=writable<string>('');let confirmation=writable<Draft | null>(null);
  let inputText=writable<string>('');let photos=writable<{ file: File; url: string; }[]>([]);let cameraInput=writable<HTMLInputElement | undefined>(undefined);let galleryInput=writable<HTMLInputElement | undefined>(undefined);let photoMenu=writable<boolean>(false);let cameraOpen=writable<boolean>(false);let audio:Blob|null=null;let voiceControl=writable<VoiceControlPort | undefined>(undefined);let recording=writable<boolean>(false);let transcribing=writable<boolean>(false);
  let suspendedCapture:{text:string;photos:typeof $photos;audio:Blob|null;meal:string;started:Date;depth:number}|null=null;
@@ -154,7 +154,6 @@
  }
  $: syncSurvey($boot);
  $: $completeness=$boot?.completeness;
- let restrictedNotice=writable<boolean>(false);
  let confirmAction=writable<{ title: string; description: string; destructive?: boolean | undefined; label?: string | undefined; run: () => Promise<void>; } | null>(null);let adminRows=writable<any[]>([]);let destinationLoading=writable<string>('');let retryProposal=writable<string | null>(null);let toast=writable<string>('');let toastError=writable<boolean>(false);let accountDeleted=writable<boolean>(false);let toastTimer:number|undefined;
  let backdropPressed=writable<boolean>(false);let expenditureHelp=writable<boolean>(false);let capturePanel=writable<HTMLDivElement | undefined>(undefined);let dayGesture:{id:number;x:number;y:number;horizontal:boolean;back:boolean;diary:boolean;node?:HTMLElement;preview?:HTMLElement;previewKey?:string;offset?:number;distance?:number;frame?:number;lastX:number;lastTime:number;velocity:number;width:number}|null=null;let suppressGestureClick=false;let dayAnimation:Animation|undefined;let visibleBottom=writable<number>(window.innerHeight);let keyboardInset=writable<number>(0);let lastDayCheck=0;
  let pollTimer:number|undefined;
@@ -176,15 +175,15 @@
  function resetSession(){
    ++reviewRequest;clearTimeout(pollTimer);clearTimeout(toastTimer);recoveryLoaded=false;void forgetLocalFoodDraft();resetCapture();
    suspendedCapture?.photos.forEach(photo=>URL.revokeObjectURL(photo.url));suspendedCapture=null;
-   $profile={zone:deviceZone(),boundary_minute:240,personalization:true};
-   $preferences=defaultPreferences();$preferenceReview=null;profileBase=0;$step=0;$preview=null;$setupLegal=false;$pilotIntro=false;$editProfile=false;$ageSetup=false;reviewRisk=false;$reviewEdit=false;reviewOriginal=null;$weightCurrent=false;$replaceWeight=false;
+   $profile={zone:deviceZone(),boundary_minute:240};
+   $preferences=defaultPreferences();$preferenceReview=null;profileBase=0;$step=0;$preview=null;$setupLegal=false;$pilotIntro=false;$editProfile=false;$ageSetup=false;$reviewEdit=false;reviewOriginal=null;$weightCurrent=false;$replaceWeight=false;
    $items=[];$reviewGroups=[];reviewDate='';$reviewLoading=false;$viewedEntry=null;$originalFood=null;$templateMode=false;$valueEditor=false;
    $weightDialog=false;$entry=null;$entryWeight='';entryDay='';$confirmation=null;$confirmAction=null;
    $meals=[];$recentFoods=[];$captureFoodTab='saved';$mealEditor=null;$editingMeal=null;$duplicateMeal=null;offers=[];dismissedOffers=new Set();$search='';
    $portionDraft=null;$portionAmount='';
    $recentHistory=[];$energy=null;$pins={};$targetEditor=null;profileFromTarget=false;profileEditSteps=[];$reports=[];$report=null;$reportStatus='disabled';$adminRows=[];$destinationLoading='';$retryProposal=null;$toast='';$completeness=undefined;
    $feedback=false;$feedbackText='';clearFeedbackImages();$feedbackError='';$feedbackDiagnostics=null;$includeFeedbackDiagnostics=true;
-   $surveyAnswers={_version:2,_section:0,_android:false,details:{}};$surveyOffer=false;$restrictedNotice=false;clearTimeout(surveySaveTimer);surveySaved='';surveyRetry=null;surveyDirty=false;$surveySaveError='';$surveySaveTask=null;
+   $surveyAnswers={_version:2,_section:0,_android:false,details:{}};$surveyOffer=false;clearTimeout(surveySaveTimer);surveySaved='';surveyRetry=null;surveyDirty=false;$surveySaveError='';$surveySaveTask=null;
    $captureDay=undefined;reviewOrigin=undefined;$mealDay=undefined;$settingsPage='';
  }
  function editableItems(d:Draft):Food[]{
@@ -253,10 +252,17 @@
  if(b.profile)b=await syncClock(b);
  profileBase=b.profile_version;
  const saved=b.drafts?.find(d=>d.kind==='mini_profile');
- if(b.profile){
+ if(b.profile_review_required){
+   $profile=cleanProfile(b.questionnaire?.scope_version===b.scope_version&&b.questionnaire.review?b.questionnaire.profile:b.profile!);
+   $ageSetup=true;$editProfile=true;$setupLegal=false;
+   if(b.questionnaire?.scope_version===b.scope_version&&b.questionnaire.review){
+     $step=resumeQuestionnaireStep(b.questionnaire.step,$profile);navigate('onboarding',true);
+     if($step===8){$preview=saved||await api('profile_preview',{profile:$profile,base:profileBase});}
+   }else{navigate('welcome',true);$pilotIntro=false;}
+ }else if(b.profile){
    await loadFoodRecovery(b,recovered);
    navigate('diary',true);$dateValue=b.diary?.date||'';offers=b.diary?await api('offers'):[];
-   if(b.questionnaire?.review&&b.age_review){$profile={...b.questionnaire.profile};$ageSetup=true;$editProfile=true;$step=resumeQuestionnaireStep(b.questionnaire.step);$setupLegal=true;reviewRisk=$profile.circumstance_answer!=null;navigate('profile');if($step===8){$preview=saved||await api('profile_preview',{profile:$profile,base:profileBase,review_risk:reviewRisk});}return;}
+   if(b.questionnaire?.review&&b.age_review){$profile=cleanProfile(b.questionnaire.profile);$ageSetup=true;$editProfile=true;$step=resumeQuestionnaireStep(b.questionnaire.step,$profile,!b.profile);$setupLegal=true;navigate('profile');if($step===8){$preview=saved||await api('profile_preview',{profile:$profile,base:profileBase});}return;}
    const start=telegram?.initDataUnsafe?.start_param||new URLSearchParams(location.search).get('destination');
    // The account and diary are ready. A deep-link failure belongs to the
    // destination screen, not to the fatal startup/retry screen.
@@ -273,16 +279,16 @@
    if(start==='food')setTimeout(()=>void openCapture(),0);
  }else{
    if(b.questionnaire?.profile){
-     $profile={...$profile,...b.questionnaire.profile};
+     $profile={...$profile,...cleanProfile(b.questionnaire.profile)};
      const defaults=defaultPreferences(),savedPreferences=b.questionnaire.preferences;
      $preferences={...defaults,...savedPreferences,weight:{...defaults.weight,...savedPreferences?.weight}};
-     $step=resumeQuestionnaireStep(b.questionnaire.step);if($step===15&&profileRestricted($profile))$step=8;navigate('onboarding',true);
+     $step=resumeQuestionnaireStep(b.questionnaire.step,$profile,!b.profile);navigate('onboarding',true);
      if($step===8){if(saved)$preview=saved;else await makePreview();}
    }
    else navigate('welcome',true);$pilotIntro=b.pilot;
  }
  });if($initializing){$initializationError=get(failure);if($initializationError){$toast='';clearTimeout(toastTimer);}}}finally{$initializing=false;}}
- function editField(field:number){profileTop=window.scrollY;profileEditSteps=[];$profile={...$boot!.profile};profileBase=$boot!.profile_version;reviewRisk=false;$ageSetup=false;$editProfile=true;$setupLegal=true;$preview=null;$step=field;if(field>=0)window.scrollTo(0,0);}
+ function editField(field:number){profileTop=window.scrollY;profileEditSteps=[];$profile=cleanProfile($boot!.profile!);profileBase=$boot!.profile_version;$ageSetup=false;$editProfile=true;$setupLegal=true;$preview=null;$step=field;if(field>=0)window.scrollTo(0,0);}
  function openProfile(){profileFromTarget=false;editField(-1);navigate('profile');}
  function openGoalField(field:number){
    const open=()=>{profileFromTarget=true;navigate('profile');editField(field);};
@@ -291,11 +297,11 @@
  }
  function askSettingsConfirm(title:string,description:string,label:string,run:()=>void|Promise<void>){$confirmAction={title,description,label,destructive:label==='Удалить'||label==='Выйти',run:async()=>{await run();}};}
  function closeProfileEditor(){
-   $preview=null;$profile={...$boot!.profile};$step=-1;
+   $preview=null;$profile=cleanProfile($boot!.profile!);$step=-1;
    if(profileFromTarget){profileFromTarget=false;back();}
    else requestAnimationFrame(()=>window.scrollTo(0,profileTop));
  }
- async function ageReview(){$profile={...$boot!.profile};profileBase=$boot!.profile_version;$editProfile=true;$ageSetup=true;$setupLegal=true;reviewRisk=false;navigate('profile');if(!$profile.sex||!$profile.height||!$profile.weight||!$profile.everyday_routine){$step=0;}else await makePreview();}
+ async function ageReview(){$profile=cleanProfile($boot!.profile!);profileBase=$boot!.profile_version;$editProfile=true;$ageSetup=true;$setupLegal=true;navigate('profile');if(!$profile.sex||!$profile.height||!$profile.weight||!$profile.everyday_routine){$step=0;}else await makePreview();}
  function onBack(){publicTransition?.skipTransition();if(!gestureCommitting){if(dayGesture)cancelGesture();if(gestureSettling)dayAnimation?.cancel();}if($feedback){if(!$feedbackBusy)$feedback=false;return;}if($recognitionWaiting){stopRecognitionWaiting();return;}if($recognitionInterrupted||$busy||$feedbackBusy)return;if($showUpdate){void perform(dismissUpdate);return;}if($cameraOpen){$cameraOpen=false;return;}if($photoMenu){$photoMenu=false;return;}$retryProposal=null;if($recording){$voiceControl?.cancel();return;}if($transcribing){$voiceControl?.cancel();return;}if($targetEditor){$targetEditor=null;return;}if($confirmation){const draft=$confirmation;if(draft.kind==='target'&&!draft.proposal)void perform(async()=>{await api('draft_cancel',{id:draft.id,version:draft.version});$confirmation=null;});else $confirmation=null;return;}if($confirmAction){$confirmAction=null;return;}if($duplicateMeal){$duplicateMeal=null;return;}if($weightDialog){if(!requestSheetDismiss('weight'))$weightDialog=false;return;}if($entry){if(!requestSheetDismiss('weight'))$entry=null;return;}if($screen==='portion'){void returnFromPortion();return;}if($screen==='survey'){void perform(async()=>{await flushSurvey();back();});return;}if($screen==='settings'){if($settingsPage)leaveSettingsPage();else{back();if(get(screen)==='stats')void perform(openStats);}return;}if($screen==='target'){leaveTarget();return;}if($screen==='report'&&$report){$report=null;requestAnimationFrame(()=>window.scrollTo(0,reportListTop));return;}if($screen==='review'&&($activeDraft||$manual||$viewedEntry||$templateMode)){
    if(document.activeElement instanceof HTMLElement&&document.activeElement.matches('input,textarea'))document.activeElement.blur();
    if(emptyManual($items,$manual,$templateMode,$viewedEntry,$activeDraft,$reviewGroups,$reviewAmounts,$correction,reviewDate)){void perform(leaveReview);return;}
@@ -332,14 +338,21 @@
  document.addEventListener('visibilitychange',visibility);window.addEventListener('pageshow',activated);window.addEventListener('online',activated);telegram?.onEvent?.('activated',activated);
  return()=>{telegram?.BackButton.offClick(onBack);telegram?.offEvent?.('fullscreenFailed',fullscreenFailed);telegram?.offEvent?.('themeChanged',syncChrome);telegram?.offEvent?.('fullscreenChanged',syncChrome);telegram?.offEvent?.('activated',activated);clearInterval(ticker);releaseUpdater.destroy();clearTimeout(pollTimer);if($recording)stopRecording();document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pageshow',activated);window.removeEventListener('online',activated);disposeViewport();};});
  async function makePreview(removePins=false){
-   $preview=await api<Draft>('profile_preview',{profile:$profile,base:profileBase,review_risk:reviewRisk,remove_pins:removePins});
+   $preview=await api<Draft>('profile_preview',{profile:$profile,base:profileBase,remove_pins:removePins});
    $step=8;$reviewEdit=false;reviewOriginal=null;$weightCurrent=false;$replaceWeight=false;
  }
  function editReviewAnswer(field:number){
    if($busy||!$preview)return;
-   reviewOriginal={...$profile};reviewRiskBefore=reviewRisk;$reviewEdit=true;$step=field;$expenditureHelp=false;
+   reviewOriginal={...$profile};$reviewEdit=true;$step=field;$expenditureHelp=false;
  }
  async function saveStep(){
+   const years=age($profile.birth,$profile.zone);
+   if($step===1&&$boot?.profile&&!$boot.profile_review_required&&years!==null&&years>=0&&years<14){
+     askSettingsConfirm('Сохранить дату рождения?','Nutrium доступен с 14 лет. Дневник будет недоступен до достижения этого возраста. Ваши записи сохранятся; данные можно скачать или удалить.','Сохранить',async()=>{
+       await api('profile_birth_correct',{birth:$profile.birth,base:profileBase,confirm:true});
+       const b=await refresh();profileBase=b.profile_version;$profile=cleanProfile(b.profile!);$ageSetup=true;$editProfile=true;$setupLegal=false;$preview=null;$reviewEdit=false;reviewOriginal=null;$pilotIntro=false;navigate('welcome',true);
+     });return;
+   }
    $profile=validateStep($profile,$step,!$boot?.profile);
    if($preferenceReview){
      await api('questionnaire',{profile:$profile,step:8,base:profileBase,preferences:$preferences});
@@ -349,7 +362,7 @@
    if($reviewEdit){
      if($step===3&&$profile.training!=='none'&&!$profile.training_duration){$step=4;return;}
      const years=age($profile.birth,$profile.zone);
-     if(years!==null&&years>=14&&!profileRestricted($profile)){
+     if(years!==null&&years>=14){
        if(!$profile.sex||!$profile.height||!$profile.weight){$step=2;return;}
        if(!$profile.training){$step=3;return;}
        if($profile.training!=='none'&&!$profile.training_duration){$step=4;return;}
@@ -359,7 +372,7 @@
      await makePreview();return;
    }
    if($editProfile&&!$ageSetup){
-     if($boot?.neutral_diary&&!profileRestricted($profile)){
+     if($boot?.profile_review_required){
        if(!$profile.sex||!$profile.height||!$profile.weight){advanceProfileEdit(2);return;}
        if(!$profile.training){advanceProfileEdit(3);return;}
        if($profile.training!=='none'&&!$profile.training_duration){advanceProfileEdit(4);return;}
@@ -387,10 +400,10 @@
  function advanceProfileEdit(next:number){profileEditSteps=[...profileEditSteps,$step];$step=next;window.scrollTo(0,0);}
  function previousStep(){
    if($preferenceReview){$preferences=$preferenceReview;$preferenceReview=null;$step=8;return;}
-   if($reviewEdit){$profile=reviewOriginal||$profile;reviewRisk=reviewRiskBefore;$reviewEdit=false;reviewOriginal=null;$step=8;return;}
+   if($reviewEdit){$profile=reviewOriginal||$profile;$reviewEdit=false;reviewOriginal=null;$step=8;return;}
    if($editProfile&&!$ageSetup){
      if(profileEditSteps.length){$preview=null;$step=profileEditSteps.at(-1)!;profileEditSteps=profileEditSteps.slice(0,-1);window.scrollTo(0,0);return;}
-     if(JSON.stringify($profile)!==JSON.stringify($boot!.profile)||reviewRisk)askSettingsConfirm('Выйти без сохранения?','Изменения не будут сохранены.','Выйти',closeProfileEditor);
+     if(JSON.stringify($profile)!==JSON.stringify(cleanProfile($boot!.profile!)))askSettingsConfirm('Выйти без сохранения?','Изменения не будут сохранены.','Выйти',closeProfileEditor);
      else closeProfileEditor();
      return;
    }
@@ -398,9 +411,9 @@
    const i=steps.indexOf($step);if(i<=0){back();return;}$step=steps[i-1];$preview=null;
  }
  async function finishProfile(useTarget:boolean){
-   if(!$preview)return;const restrictedBefore=$boot?.mode==='restricted';const existing=!!$boot?.profile;
-   await api('profile_confirm',{id:$preview.id,version:$preview.version,use_target:useTarget,...(!existing?{preferences:$preferences}:{}),legal_version:$setupLegal?$boot?.legal_version:'',weight_current:$weightCurrent,replace_weight:$replaceWeight,confirm_remove_pins:!!Object.keys($preview.preview?.removed_pins||{}).length});
-   const b=await refresh();if(!existing)await loadFoodRecovery(b,null);profileBase=b.profile_version;$profile={...b.profile};$dateValue=b.diary?.date||'';$restrictedNotice=!restrictedBefore&&b.mode==='restricted';
+   if(!$preview)return;const existing=!!$boot?.profile;const reviewRequired=!!$boot?.profile_review_required;
+   await api('profile_confirm',{id:$preview.id,version:$preview.version,use_target:useTarget,...(!existing||reviewRequired?{scope_version:$boot?.scope_version}:{}),...(!existing?{preferences:$preferences}:{}),legal_version:$setupLegal?$boot?.legal_version:'',weight_current:$weightCurrent,replace_weight:$replaceWeight,confirm_remove_pins:!!Object.keys($preview.preview?.removed_pins||{}).length});
+   const b=await refresh();if(!existing||reviewRequired)await loadFoodRecovery(b,null);profileBase=b.profile_version;$profile={...b.profile};$dateValue=b.diary?.date||'';
    $preview=null;$ageSetup=false;$editProfile=false;
    if(existing&&$screen==='profile'){
      $step=-1;
@@ -494,7 +507,7 @@
  function startManual(){
    const chosenMeal=$mealOverride;
    resetCapture();$mealOverride=chosenMeal;manualStarted=new Date();activeDraft.set(null);$reviewGroups=[];
-   reviewOrigin=$captureDay||$currentDay?.id;$items=[blankFood($boot?.neutral_diary)];$manual=true;reviewDate='';$valueIndex=0;valueBefore=null;$valueEditor=true;navigate('review');
+   reviewOrigin=$captureDay||$currentDay?.id;$items=[blankFood()];$manual=true;reviewDate='';$valueIndex=0;valueBefore=null;$valueEditor=true;navigate('review');
  }
  function addPhotos(files:ArrayLike<File>|null){if(!files)return;for(const file of Array.from(files)){if(file.size>12*1024*1024||$photos.length>=8||!file.type.startsWith('image/')){failure.set('До 8 фотографий по 12 МБ.');continue;}$photos=[...$photos,{file,url:URL.createObjectURL(file)}];}}
  function openPhotoMenu(){
@@ -578,7 +591,7 @@
    recoveryLoaded=true;
  }
  function emptyManual(values:Food[],isManual:boolean,template:boolean,existing:Entry|null,draft:Draft|null,groups:Draft[],amounts:Record<string,string>,extra:string,date:string){
-   return isManual&&!template&&!existing&&!draft&&!groups.length&&!Object.keys(amounts).length&&!extra.trim()&&!date&&values.length===1&&!entryChanged(values,blankFood($boot?.neutral_diary));
+   return isManual&&!template&&!existing&&!draft&&!groups.length&&!Object.keys(amounts).length&&!extra.trim()&&!date&&values.length===1&&!entryChanged(values,blankFood());
  }
  function askCancel(){if(emptyManual($items,$manual,$templateMode,$viewedEntry,$activeDraft,$reviewGroups,$reviewAmounts,$correction,reviewDate)){void perform(leaveReview);return;}$confirmAction={title:'Отменить запись?',destructive:true,description:'Несохранённые изменения будут потеряны.',run:leaveReview};}
  async function excludeGroup(group:Draft){
@@ -644,7 +657,7 @@
  }
  function pendingFood(group:Draft):Food{
    const p=group.pending||{};
-   return {...blankFood($boot?.neutral_diary),name:String(p.name||group.candidate_hint||''),amount:p.amount==null?NaN:Number(p.amount),basis_amount:Number(p.basis_amount||100),basis:Object.fromEntries(metrics.map(([key])=>[key,(p.nutrition as Record<string,number|null>|undefined)?.[key]??NaN])) as Food['basis'],unit:(p.unit||p.basis_unit||'g') as Food['unit'],basis_unit:(p.basis_unit||'g') as Food['unit'],serving_mass:p.serving_mass==null?null:Number(p.serving_mass),density:p.density==null?null:Number(p.density),item_count:p.count==null?null:Number(p.count)};
+   return {...blankFood(),name:String(p.name||group.candidate_hint||''),amount:p.amount==null?NaN:Number(p.amount),basis_amount:Number(p.basis_amount||100),basis:Object.fromEntries(metrics.map(([key])=>[key,(p.nutrition as Record<string,number|null>|undefined)?.[key]??NaN])) as Food['basis'],unit:(p.unit||p.basis_unit||'g') as Food['unit'],basis_unit:(p.basis_unit||'g') as Food['unit'],serving_mass:p.serving_mass==null?null:Number(p.serving_mass),density:p.density==null?null:Number(p.density),item_count:p.count==null?null:Number(p.count)};
  }
  async function editMissing(group:Draft){
    await switchGroup(group);$items=[pendingFood(group)];$valueIndex=0;valueBefore=null;$valueEditor=true;
@@ -825,7 +838,7 @@
    if($templateMode)await leaveReview();
    notify(result.existing?'Такое блюдо уже сохранено':'Блюдо сохранено');
  }
- async function openStats(){if(get(screen)!=='stats')navigate('stats',true);if(!$boot?.neutral_diary){$historyLoading=true;try{$recentHistory=await api<HistoryPoint[]>('history',{period:0,minimum:366,intraday:true});}finally{$historyLoading=false;}}else $recentHistory=[];}
+ async function openStats(){if(get(screen)!=='stats')navigate('stats',true);$historyLoading=true;try{$recentHistory=await api<HistoryPoint[]>('history',{period:0,minimum:366,intraday:true});}finally{$historyLoading=false;}}
  function loadPins(){$pins=Object.fromEntries(metrics.map(([key])=>[key,$energy?.pins[key]?.toString()||'']));$targetEditor=null;}
  async function openTarget(){$expenditureHelp=false;$energy=await api('energy');loadPins();if(get(screen)!=='target')navigate('target');}
  function openTargetEditor(key:string){
@@ -1016,7 +1029,6 @@
    navigate('diary',true);
  }
  function chooseDay(day:string){if(gestureSettling&&!gestureCommitting)dayAnimation?.cancel();return perform(async()=>{if(get(screen)==='review'){if(ambiguousGroup){await changeReviewDay(ambiguousGroup,day);}else{reviewDate=day;await persistReview(true);}return;}if($entry){entryDay=day;return;}await selectDay(day);$dateValue=$currentDay?.date||'';});}
- function setRisk(value:string){$profile=withCircumstances($profile,value,$editProfile);reviewRisk=true;void perform(saveStep);}
  function edgeBack(x:number){
    const ios=telegram?.platform?telegram.platform==='ios':/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
    return ios&&x<=gestureThresholds.edge&&!!($stack.length||$screen==='review'||$screen==='capture'||$settingsSubpage||$hasDialog||(!$rootNav&&$screen!=='welcome'&&$boot?.access!=='expired'&&$boot));
@@ -1619,7 +1631,6 @@
     reportTime: readonly(reportTime),
     reportWeekday: readonly(reportWeekday),
     reports: readonly(reports),
-    restrictedNotice: restrictedNotice,
     retryProposal: readonly(retryProposal),
     retrySourceId: readonly(retrySourceId),
     reviewAmounts: reviewAmounts,
@@ -1672,7 +1683,7 @@
     stack: readonly(stack)
   },
   actions:{
-    acceptValue, addFeedbackImages, addPhotos, ageReview, answerCompleteness, answerHeightReview, answerOffer, applyTargetEditor, askCancel, askClearDiary, askCombineReview, askDeleteAccount, askDeleteEntry, askDeleteSavedMeal, askDiscardRecovery, askSettingsConfirm, cancelConfirmation, cancelGesture, cancelPendingAction, changeBoundary, changeDayStatus, changeNotification, changeNotificationTime, changeReviewDay, changeWeightDay, changeWeightGap, changeWeightRecording, chooseDay, choosePhoto, chooseSystemPhoto, clockParts, closeApp, confirmDraft, confirmFood, confirmPendingAction, createReport, createSavedMeal, dayEnd, dayMove, dayStart, deferSurvey, discardPausedRecognition, dismissCaptureGesture, dismissOffer, dismissUpdate, displayReviewFood, doEntry, editField, editMissing, editReviewAnswer, editSavedMeal, editValue, editableItems, entryChanged, excludeGroup, excludeValue, exportData, finishProfile, finishSurvey, flushSurvey, foodTotal, groupName, init, loadSettings, lockCaptureScroll, logMeal, makePreview, navigate, onBack, openAccess, openAdmin, openCapture, openDiary, openEntry, openGoalField, openManualEntry, openMealPortion, openMeals, openPhotoMenu, openProfile, openProposal, openRecentFood, openReport, openSettings, openSettingsPage, openStats, openTarget, openTargetEditor, openWeight, perform, readyGroup, recognize, removeFeedbackImage, removePhoto, replaceItem, reportError, reportRange, restoreFailedCapture, resumeFoodRecovery, retryRecognition, revealSelectedMeal, reviewAmountKey, saveEditedMeal, saveMeal, saveMealLayout, saveMealSettings, saveStep, screenMotion, movableFeedback, sendFeedback, setRisk, setSurvey, showFeedback, showReport, startOnboarding, stopRecognitionWaiting, submitWeight, submitWeightEdit, targetPreview, toggleDifficulty, toggleMeal, validItems
+    acceptValue, addFeedbackImages, addPhotos, ageReview, answerCompleteness, answerHeightReview, answerOffer, applyTargetEditor, askCancel, askClearDiary, askCombineReview, askDeleteAccount, askDeleteEntry, askDeleteSavedMeal, askDiscardRecovery, askSettingsConfirm, cancelConfirmation, cancelGesture, cancelPendingAction, changeBoundary, changeDayStatus, changeNotification, changeNotificationTime, changeReviewDay, changeWeightDay, changeWeightGap, changeWeightRecording, chooseDay, choosePhoto, chooseSystemPhoto, clockParts, closeApp, confirmDraft, confirmFood, confirmPendingAction, createReport, createSavedMeal, dayEnd, dayMove, dayStart, deferSurvey, discardPausedRecognition, dismissCaptureGesture, dismissOffer, dismissUpdate, displayReviewFood, doEntry, editField, editMissing, editReviewAnswer, editSavedMeal, editValue, editableItems, entryChanged, excludeGroup, excludeValue, exportData, finishProfile, finishSurvey, flushSurvey, foodTotal, groupName, init, loadSettings, lockCaptureScroll, logMeal, makePreview, navigate, onBack, openAccess, openAdmin, openCapture, openDiary, openEntry, openGoalField, openManualEntry, openMealPortion, openMeals, openPhotoMenu, openProfile, openProposal, openRecentFood, openReport, openSettings, openSettingsPage, openStats, openTarget, openTargetEditor, openWeight, perform, readyGroup, recognize, removeFeedbackImage, removePhoto, replaceItem, reportError, reportRange, restoreFailedCapture, resumeFoodRecovery, retryRecognition, revealSelectedMeal, reviewAmountKey, saveEditedMeal, saveMeal, saveMealLayout, saveMealSettings, saveStep, screenMotion, movableFeedback, sendFeedback, setSurvey, showFeedback, showReport, startOnboarding, stopRecognitionWaiting, submitWeight, submitWeightEdit, targetPreview, toggleDifficulty, toggleMeal, validItems
   }
  };
 </script>

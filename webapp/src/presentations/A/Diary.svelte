@@ -1,7 +1,7 @@
 <script lang="ts">
     import SurveyBanner from "../../runtime/SurveyBanner.svelte";
  import DiaryCompleteness from '../../runtime/DiaryCompleteness.svelte';
- import RestrictedNotice from '../../runtime/RestrictedNotice.svelte';
+
  import {disclosureMotion} from '../../motion/disclosure';
     import type { RendererRuntime } from '../../runtime/contract';
     import { fullDate, nutritionDisplay, round, type Bootstrap, type Diary, type Entry } from '../../runtime/state';
@@ -22,7 +22,6 @@
         mealPlan,
         recoveryGroups,
         recoveryLocal,
-        restrictedNotice,
         surveyOffer,
         busy,
     } = runtime.state;
@@ -93,7 +92,7 @@
             >{$recoveryGroups.map(groupName).join(', ') || $recoveryLocal?.text || 'Незаписанная еда'}</small
         ><button class="primary" on:click={() => perform(resumeFoodRecovery)}>Продолжить запись</button>
     </div>{/if}
-{#if $restrictedNotice}<RestrictedNotice dismiss={()=>($restrictedNotice=false)}/>{/if}
+
 <DiaryReadout {day} canWeigh={bootstrap.can_weigh} {openWeight} />
 <DiaryCompleteness {runtime} {day} {bootstrap} />
 {#if bootstrap.age_review || bootstrap.height_check || $surveyOffer}<div
@@ -124,7 +123,7 @@
 {#snippet foodEntry(e: Entry, gap = false)}
     <button
         class="food-line"
-        class:has-nutrition={!bootstrap?.neutral_diary}
+        class:has-nutrition={true}
         class:meal-gap={gap}
         disabled={$busy}
         on:click={() => perform(() => openEntry(e))}
@@ -137,14 +136,14 @@
                     : ''}</small
             ></span
         >
-        {#if !bootstrap.neutral_diary}
+
             <strong class="entry-energy">{round(e.data.actual?.kcal)}&nbsp;<small>ккал</small></strong><small
                 class="entry-macros"
                 >Б {round(e.data.actual?.protein)} · Ж {round(e.data.actual?.fat)} · У {round(
                     e.data.actual?.carbs,
                 )} г</small
             >
-        {/if}
+
     </button>
 {/snippet}
 <section class="day-entries" aria-label="Записи питания">
@@ -161,9 +160,9 @@
                 {#if goal && goal > 0}<span class="progress" aria-hidden="true"
                         ><span style:width={Math.min(100, (consumed / goal) * 100) + '%'}></span></span
                     >{/if}
-                {#if !bootstrap.neutral_diary}<small
+                <small
                         >{nutritionDisplay(consumed)}{goal !== null ? ' / ' + nutritionDisplay(goal) : ''} ккал</small
-                    >{/if}
+                    >
             {/snippet}
             <section class="meal-diary-section">
                 <div class="meal-diary-title-row">

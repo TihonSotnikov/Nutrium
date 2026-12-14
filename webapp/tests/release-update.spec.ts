@@ -23,7 +23,7 @@ test('release update preserves unfinished work, handles stale HTML and loads the
  };
  await api('bootstrap');
  const profile=await api('profile_preview',{profile:{birth:'2000-01-01',sex:'male',height:180,weight:75,goal:'maintain',training:'none',training_duration:'none',everyday_routine:'seated_mobile',zone:'Europe/Moscow'}});
- await api('profile_confirm',{id:profile.id,version:profile.version,use_target:true});
+ await api('profile_confirm',{scope_version:1,id:profile.id,version:profile.version,use_target:true});
  let release=current;
  await page.route('**/release',route=>route.fulfill({json:{release},headers:{'Cache-Control':'no-store'}}));
  await page.route('**/api',async route=>{

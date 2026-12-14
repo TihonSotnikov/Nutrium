@@ -17,7 +17,7 @@ test('future diary uses normal navigation and food entry',async({page})=>{
    return (await response.json()).result;
  },{raw,action,data});
  const profile=await request('profile_preview',{profile:{birth:'2000-01-01',sex:'male',height:180,weight:75,goal:'maintain',training:'none',training_duration:'none',everyday_routine:'seated_mobile',zone:'Europe/Moscow'}});
- await request('profile_confirm',{id:profile.id,version:profile.version,use_target:true});
+ await request('profile_confirm',{scope_version:1,id:profile.id,version:profile.version,use_target:true});
  await page.reload();
  const label=page.locator('.date-picker span');
  await expect(label).toHaveText('Сегодня');

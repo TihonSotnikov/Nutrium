@@ -17,7 +17,7 @@ test('capture tabs repeat recent entries and retain saved templates',async({page
    return (await response.json()).result;
  },{raw,action,data});
  const profile=await api('profile_preview',{profile:{birth:'2000-01-01',sex:'male',height:180,weight:75,goal:'maintain',training:'none',training_duration:'none',everyday_routine:'seated_mobile',zone:'Europe/Moscow'}});
- await api('profile_confirm',{id:profile.id,version:profile.version,use_target:true});
+ await api('profile_confirm',{scope_version:1,id:profile.id,version:profile.version,use_target:true});
  const food={name:'Недавний обед',amount:200,unit:'g',basis_amount:100,basis_unit:'g',basis:{kcal:100,protein:4,fat:4,carbs:12}};
  const draft=await api('new_food',{items:[food]});
  const original=(await api('confirm',{id:draft.id,version:draft.version})).ids[0];

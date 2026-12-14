@@ -8,11 +8,10 @@
     export let initial = false;
     export let settings = false;
     export let includeGoal = true;
-    export let restricted = false;
-    $: rows=profileRows(profile,initial).filter(row => !restricted || [1, 7].includes(row.step));
+    $: rows=profileRows(profile,initial);
 </script>
 {#if settings}
-    {#each [{title:'Личные данные',steps:[1,9,10]},{title:'Активность',steps:[3,4,6]},{title:'Цель по весу',steps:includeGoal?[0,13]:[]},{title:'',steps:[7]}] as group}
+    {#each [{title:'Личные данные',steps:[1,9,10]},{title:'Активность',steps:[3,4,6]},{title:'Цель по весу',steps:includeGoal?[0,13]:[]}] as group}
         {@const members=rows.filter(row=>group.steps.includes(row.step))}
         {#if members.length}
             <SettingsGroup title={group.title}>

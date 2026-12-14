@@ -136,7 +136,7 @@ test('ledger, capture, portion, review and camera stay usable across viewport wi
             zone: 'Europe/Moscow',
         },
     });
-    await api('profile_confirm', { id: profile.id, version: profile.version, use_target: true });
+    await api('profile_confirm', {scope_version:1, id: profile.id, version: profile.version, use_target: true });
     await api('test_seed_history');
     const food = {
         name: 'Овсяная каша с черникой и греческим йогуртом',
@@ -405,7 +405,7 @@ test('scoped appearance restores neutral and reduced motion removes panel moveme
     await expect(button(page, 'Изменить вес')).toContainText('74,5');
 });
 
-test('welcome, expired, restricted and update retain their complete surface', async ({ page }, testInfo) => {
+test('welcome, expired, legacy review and update retain their complete surface', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 320, height: 720 });
     await fixture(page, 70139);
     await start(page);
@@ -431,7 +431,7 @@ test('welcome, expired, restricted and update retain their complete surface', as
     await page.unrouteAll({ behavior: 'wait' });
     await fixture(page, 70128);
     await start(page);
-    await expect(page.getByText('Без расчёта КБЖУ', { exact: true })).toBeVisible();
+    await expect(page.getByText('Чтобы продолжить пользоваться Nutrium, проверьте профиль. Ваши записи сохранены.', { exact: true })).toBeVisible();
     await fit(page);
     await picture(page, testInfo, 'restricted');
 

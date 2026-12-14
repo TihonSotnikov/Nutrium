@@ -39,7 +39,7 @@ async function fixture(page:Page,id:number,setup:false|'entries'|'history'=false
             birth:'2000-01-01',sex:'male',height:180,weight:75,goal:'maintain',
             training:'none',training_duration:'none',everyday_routine:'seated_mobile',zone:'Europe/Moscow',
         }});
-        await api('profile_confirm',{id:preview.id,version:preview.version,use_target:true});
+        await api('profile_confirm',{scope_version:1,id:preview.id,version:preview.version,use_target:true});
         if(setup==='history'){
             expect((await api('test_seed_history')).days).toBe(120);
             return {api};
@@ -369,20 +369,15 @@ test('sheet motion, safe areas and simulated keyboard height',async({page},info)
     await expect(button(page,'Записать еду')).toBeFocused();
 });
 
-test('restricted diary preserves manual capture without nutrition or weight',async({page},info)=>{
+test('legacy profile requires review before diary access',async({page},info)=>{
     const {api}=await fixture(page,70128);
     await page.setViewportSize({width:320,height:740});
     await page.goto('/?renderer=B');
     await expect(app(page)).toHaveAttribute('data-nutrium-renderer','B');
-    await expect(heading(page,'Дневник')).toBeVisible();
-    expect((await api('bootstrap')).personal_available).toBe(false);
-    await expect(page.getByText('Без расчёта КБЖУ', {exact:true})).toBeVisible();
-    await expect(button(page,'Записать вес')).toHaveCount(0);
-    await shot(page,info,'restricted');
-    await button(page,'Записать еду').click();
-    await button(page,'Ввести вручную').click();
-    await expect(page.getByRole('textbox',{name:'Название'})).toBeVisible();
-    await expect(page.getByLabel('Калории, ккал')).toHaveCount(0);
+    expect((await api('bootstrap')).profile_review_required).toBe(true);
+    await expect(page.getByText('Чтобы продолжить пользоваться Nutrium, проверьте профиль. Ваши записи сохранены.')).toBeVisible();
+    await expect(button(page,'Записать еду')).toHaveCount(0);
+    await shot(page,info,'legacy-review');
     await fits(page);
 });
 

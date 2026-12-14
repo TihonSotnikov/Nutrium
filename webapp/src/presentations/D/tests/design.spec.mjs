@@ -59,7 +59,7 @@ async function fixture(page, id, start = undefined) {
             birth: '2000-01-01', sex: 'male', height: 180, weight: 75, goal: 'maintain',
             training: 'none', training_duration: 'none', everyday_routine: 'seated_mobile', zone: 'Europe/Moscow',
         }});
-        await api('profile_confirm', {id: preview.id, version: preview.version, use_target: true});
+        await api('profile_confirm', {scope_version:1,id: preview.id, version: preview.version, use_target: true});
     }
     return {api, open, profile};
 }
@@ -204,11 +204,11 @@ test('welcome, onboarding and motion preference', async ({page}) => {
     await fits(page);
 });
 
-test('restricted diary, expired privacy and weight sheet', async ({page}) => {
+test('legacy profile review, expired privacy and weight sheet', async ({page}) => {
     await page.setViewportSize({width: 320, height: 740});
     const restricted = await fixture(page, 70128);
     await restricted.open();
-    await expect(page.getByText('Без расчёта КБЖУ', {exact: true})).toBeVisible();
+    await expect(page.getByText('Чтобы продолжить пользоваться Nutrium, проверьте профиль. Ваши записи сохранены.', {exact: true})).toBeVisible();
     await fits(page);
     await capture(page, '12-restricted');
     await page.unrouteAll();

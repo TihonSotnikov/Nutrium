@@ -21,18 +21,29 @@ export function age(birth: string, zone: string): number | null {
         - (today.slice(5) < birth.slice(5) ? 1 : 0);
 }
 export function questionnaireSteps(profile: Profile, preferences=false) {
-    const ending=preferences?(profileRestricted(profile)?[7,14,8]:[7,14,15,8]):[7,8];
-    const years = age(profile.birth, profile.zone);
-    if (years !== null && years < 14) return [0, 1, ...ending];
+    const ending=preferences?[14,15,8]:[8];
     return profile.training === 'none' ? [0, 1, 2, 3, 6, ...ending] : [0, 1, 2, 3, 4, 6, ...ending];
 }
-export function profileRestricted(profile: Profile) {
-    const years = age(profile.birth, profile.zone) ?? profile.age_years;
-    return !!profile.risk || profile.circumstance_answer === 'yes' ||
-        profile.personalization === false || (years != null && years < 14);
+export function cleanProfile(raw: Profile): Profile {
+    const {risk, circumstance_answer, personalization, ...profile}=raw;
+    return profile;
 }
-// Questionnaires saved before the goal fields were merged can still contain step 16.
-export const resumeQuestionnaireStep = (step:number) => step===16 ? 0 : step;
+// Older saved questionnaires may still reference removed steps 7 and 16.
+export function resumeQuestionnaireStep(step:number, profile:Profile, preferences=false) {
+    if(!validZone(profile.zone))return 12;
+    const years=age(profile.birth,profile.zone);
+    if(years!==null&&years<14)return 1;
+    const sequence=questionnaireSteps(profile,preferences);
+    const resumed=step===16 ? 0 : step===7 ? (preferences?14:8) : step;
+    const index=sequence.indexOf(resumed);
+    if(index<0)return 0;
+    // An older questionnaire may have skipped body/activity fields entirely.
+    // Resume at the first missing answer instead of opening an invalid preview.
+    for(const field of sequence.slice(0,index)){
+        try{validateStep(profile,field,preferences);}catch{return field;}
+    }
+    return resumed;
+}
 export function validateStep(raw: Profile, step: number, initial=false): Profile {
     const profile = {...raw};
     if (step === 0) {
@@ -51,6 +62,7 @@ export function validateStep(raw: Profile, step: number, initial=false): Profile
         const years = age(profile.birth, profile.zone);
         if (!profile.birth || years === null || years < 0 || years > 120 || profile.birth > localDate(profile.zone))
             throw new Error('Проверьте дату рождения.');
+        if(years<14)throw new Error('Nutrium доступен с 14 лет. Если вы ошиблись, проверьте дату рождения.');
         profile.age_years = null;
         profile.age_as_of = null;
     }
@@ -87,12 +99,6 @@ export function validateStep(raw: Profile, step: number, initial=false): Profile
     }
     return profile;
 }
-export function withCircumstances(profile: Profile, answer: string, editing: boolean): Profile {
-    if (answer === 'skip' && editing) return {...profile, circumstance_answer: answer,
-        risk: profile.risk || (profile.circumstance_answer === 'yes' ? 'other' : null)};
-    return {...profile, circumstance_answer: answer, personalization: true,
-        risk: answer === 'yes' ? profile.risk || 'other' : null};
-}
 export function profileRows(profile: Profile, initial=false) {
     const training = profile.training === 'none' ? 'Не тренируюсь'
         : profile.training === 'non_resistance' ? 'Без силовой составляющей'
@@ -110,6 +116,5 @@ export function profileRows(profile: Profile, initial=false) {
         ...(profile.training && profile.training !== 'none' ? [{step: 4, label: 'Длительность тренировок', value: duration ? duration + ' в неделю' : 'Не указана'}] : []),
         {step: 6, label: 'Повседневная активность', value: routine || 'Не указана'},
         ...(profile.goal !== 'maintain' && !profile.goal_months ? [{step: 13, label: 'Темп изменения веса', value: profile.pace ? round(Math.abs(profile.pace)) + ' кг/нед.' : 'Авто'}] : []),
-        {step: 7, label: 'Особые обстоятельства', value: profile.risk || profile.circumstance_answer === 'yes' ? 'Есть' : profile.circumstance_answer === 'no' ? 'Нет' : 'Не указаны'},
     ];
 }

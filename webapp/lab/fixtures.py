@@ -99,8 +99,6 @@ def seed(factory, settings, chat, scenario, zone, now):
     start = now - timedelta(days=120)
     with factory.begin() as db:
         app = TelegramDiary.for_chat(db, settings, chat, start, create=True)
-        if scenario == "restricted":
-            profile = {**profile, "circumstance_answer": "yes", "risk": "eating_disorder"}
         preview = dispatch(app, "profile_preview", {"profile": profile})
         dispatch(
             app,
@@ -108,7 +106,8 @@ def seed(factory, settings, chat, scenario, zone, now):
             {
                 "id": preview["id"],
                 "version": preview["version"],
-                "use_target": bool(preview["preview"]["target"]),
+                "use_target": True,
+                "scope_version": 1,
                 "preferences": {"meal_enabled": True},
             },
         )
@@ -116,6 +115,7 @@ def seed(factory, settings, chat, scenario, zone, now):
         if enrollment:
             enrollment.created = now - timedelta(days=8 if scenario == "survey" else 1)
         if scenario == "restricted":
+            app.account.profile = {**app.account.profile, "risk": "eating_disorder"}
             return
         reference = preview["preview"].get("initial_reference")
         target = app.target()

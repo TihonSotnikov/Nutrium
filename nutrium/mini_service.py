@@ -20,13 +20,13 @@ from nutrium.domain import Food, ProfileData, RuleError, Target, boundary, diary
 from nutrium.integrations import image_data
 from nutrium.meal_plan import meal_assignment, meal_plan, period_at, validate_meal_plan
 from nutrium.mini_diagnostics import DESIGNS, sanitize_diagnostics
-from nutrium.policy import TRACKER_COPY, plan_target, validate_profile
+from nutrium.policy import AGE_COPY, SCOPE_VERSION, TRACKER_COPY, plan_target, validate_profile
 from nutrium.scheduling import next_report, report_source, report_status, request_report
 from nutrium.storage import Day, Draft, Entry, Job, Record, SavedMeal, TimeSetting, effective_limit
 
 METRICS = ("kcal", "protein", "fat", "carbs")
 UPDATE_NOTICE = "feedback-2026-12-09"
-PROFILE_PREVIEW_POLICY = 2
+PROFILE_PREVIEW_POLICY = 3
 SCREENS = frozenset(
     (
         "welcome",
@@ -154,13 +154,9 @@ def diary(app, key=None):
         "boundary_minute": clock.minute,
         "previous": day_info(app.adjacent(day, -1)),
         "next": day_info(app.adjacent(day, 1)),
-        "entries": [
-            entry_view(row)
-            for row in rows
-            if row.kind != "height" and (not app.neutral_diary or row.kind == "food")
-        ],
-        "total": None if app.neutral_diary else app.food_total(rows).model_dump(),
-        "target": target if app.mode != "tracker" else None,
+        "entries": [entry_view(row) for row in rows if row.kind != "height"],
+        "total": app.food_total(rows).model_dump(),
+        "target": target,
     }
 
 
@@ -214,7 +210,7 @@ def goal_estimate(app, profile, today):
     return {"date": end.isoformat(), "pace": pace, "weight": effective.weight}
 
 
-def profile_preview(app, raw, *, remove_pins=False, review_risk=False):
+def profile_preview(app, raw, *, remove_pins=False):
     previous = app.profile
     if not previous and not raw.get("goal"):
         raise RuleError("Выберите цель.")
@@ -225,31 +221,15 @@ def profile_preview(app, raw, *, remove_pins=False, review_risk=False):
         today = app.today if previous else app.now.astimezone(ZoneInfo(profile.zone)).date()
     except (ValueError, KeyError) as error:
         raise RuleError("Укажите часовой пояс.") from error
-    # A skip or an unrelated edit is not evidence that a known restriction ended.
-    if previous:
-        if not review_risk or profile.circumstance_answer in (None, "skip"):
-            profile = profile.model_copy(
-                update={
-                    "risk": previous.risk,
-                    "circumstance_answer": previous.circumstance_answer,
-                    "personalization": previous.personalization,
-                }
-            )
-        elif profile.circumstance_answer == "no":
-            profile = profile.model_copy(update={"risk": None, "personalization": True})
-        else:
-            profile = profile.model_copy(
-                update={"risk": previous.risk or "other", "personalization": True}
-            )
-    else:
-        # The questionnaire has one general Yes/No/Skip answer. Do not collect
-        # a condition category or introduce a separate personalization opt-out.
-        profile = profile.model_copy(
-            update={
-                "risk": "other" if profile.circumstance_answer == "yes" else None,
-                "personalization": True,
-            }
-        )
+    if profile.age(today) is None or profile.age(today) < 14:
+        raise RuleError(AGE_COPY)
+    # Old clients must not silently turn an affirmative disclosure into a full
+    # profile. Only the new questionnaire sends an ordinary, unflagged profile.
+    if profile.risk or profile.circumstance_answer == "yes" or not profile.personalization:
+        raise RuleError("Обновите приложение и проверьте профиль снова.")
+    profile = profile.model_copy(
+        update={"risk": None, "circumstance_answer": None, "personalization": True}
+    )
     if profile.goal == "maintain":
         profile = profile.model_copy(
             update={"goal_months": None, "goal_weight": None, "pace": None}
@@ -289,18 +269,22 @@ def profile_preview(app, raw, *, remove_pins=False, review_risk=False):
                 "activity_version": ACTIVITY_VERSION,
             }
         )
+    if app.profile_review_required:
+        # A direct API preview must not reuse a suspended target or observation
+        # merely because the client has not called bootstrap yet.
+        app.deactivate_personal()
     old_pins = app.target_preferences() if previous else {}
     pins = {} if remove_pins else old_pins
     result = {
-        "profile": profile.model_dump(mode="json"),
+        "profile": profile.model_dump(
+            mode="json", exclude={"risk", "circumstance_answer", "personalization"}
+        ),
         "age": profile.age(today),
         "pins": pins,
         "removed_pins": old_pins if remove_pins else {},
         "target": None,
         "goal_estimate": estimate,
     }
-    if profile.mode(today) == "tracker":
-        return {**result, "reason": TRACKER_COPY, "reason_code": "tracker"}
     effective = app.effective_profile(profile)
     reference = eer(effective, today)
     result["initial_reference"] = reference[0] if reference else None
@@ -383,7 +367,7 @@ def height_check(app):
     profile = app.profile
     if (
         not profile
-        or app.neutral_diary
+        or app.profile_review_required
         or profile.age(app.today) not in range(14, 19)
         or not profile.height
     ):
@@ -427,15 +411,16 @@ def bootstrap(app, *, offer_prompt=True):
         design = choice(DESIGNS)
         app.account.settings = {**app.account.settings, "appearance": design}
     profile = app.profile
-    mode = "restricted" if app.neutral_diary else "full"
-    if mode == "restricted":
+    review_required = app.profile_review_required
+    if review_required:
         # Also reconcile old profiles whose restriction predates this build.
         app.deactivate_personal()
     result = {
         "access": app.access(),
         "pilot": app.settings.pilot,
         "profile": app.account.profile or None,
-        "mode": mode,
+        "profile_review_required": review_required,
+        "scope_version": SCOPE_VERSION,
         "personal_available": app.mode != "tracker",
         "can_weigh": app.can_weigh,
         "weight_recording": app.weight_recording,
@@ -446,7 +431,11 @@ def bootstrap(app, *, offer_prompt=True):
         "show_update": bool(
             profile
             and app.access() in ("paid", "trial")
-            and app.account.settings.get("update_notice_seen") != UPDATE_NOTICE
+            and not review_required
+            and (
+                app.account.settings.get("update_notice_seen") != UPDATE_NOTICE
+                or app.account.settings.get("scope_version") != SCOPE_VERSION
+            )
         ),
         "questionnaire": app.account.questionnaire,
         "legal_version": app.settings.published_legal_version,
@@ -457,7 +446,6 @@ def bootstrap(app, *, offer_prompt=True):
         "survey_due": due.isoformat() if (due := weekly_survey.due_at(app)) else None,
         "admin": available(app),
         "design": design,
-        "neutral_diary": app.neutral_diary,
         "age_review": app.age_band
         if profile and profile.mode(app.today) != "tracker" and app.age_review_pending
         else None,
@@ -475,7 +463,7 @@ def bootstrap(app, *, offer_prompt=True):
             and row.data.get("mini")
             and row.data.get("policy") == PROFILE_PREVIEW_POLICY
         ]
-    if profile and app.access() in ("paid", "trial"):
+    if profile and not review_required and app.access() in ("paid", "trial"):
         result["diary"] = diary(app)
         result["has_food"] = (
             app.db.scalar(
@@ -499,7 +487,7 @@ def open_draft(app, data):
     row = app.owned(Draft, data["id"])
     if row.state != "open" or row.version != data["version"] or row.updated + DRAFT_TTL <= app.now:
         raise RuleError("Черновик устарел. Откройте его снова.")
-    if app.neutral_diary and (row.kind == "target" or app.measurement_draft(row)):
+    if app.profile_review_required and (row.kind == "target" or app.measurement_draft(row)):
         raise RuleError(TRACKER_COPY)
     if row.kind == "mini_profile" and row.data.get("policy") != PROFILE_PREVIEW_POLICY:
         raise RuleError("Расчёт устарел. Проверьте данные профиля снова.")
@@ -556,11 +544,6 @@ def editable_food(raw):
 
 def stage_manual(app, raw, day, *, workflow, origin, template=False):
     candidate = editable_food(raw)
-    if app.neutral_diary:
-        candidate["basis"] = {
-            key: 0 if candidate["basis"][key] is None else candidate["basis"][key]
-            for key in METRICS
-        }
     try:
         item = flat(candidate)
     except (ValueError, TypeError):
@@ -661,8 +644,6 @@ def combine_food_groups(app, data):
 
 def dispatch(app, action, data):
     if action == "goal_estimate":
-        if app.neutral_diary:
-            return None
         profile = ProfileData.model_validate(data["profile"])
         try:
             today = app.now.astimezone(ZoneInfo(profile.zone)).date()
@@ -795,16 +776,53 @@ def dispatch(app, action, data):
             **app.account.settings,
             "update_notice_seen": UPDATE_NOTICE,
             "meal_update_seen": True,
+            "scope_version": SCOPE_VERSION,
         }
+        return {"ok": True}
+    if action == "profile_birth_correct":
+        if (
+            not app.profile
+            or data.get("base") != app.account.profile_version
+            or data.get("confirm") is not True
+        ):
+            raise RuleError("Подтвердите изменение даты рождения.")
+        profile = ProfileData.model_validate(
+            {**app.account.profile, "birth": data["birth"], "age_years": None, "age_as_of": None}
+        )
+        age = profile.age(app.today)
+        if age is None or not 0 <= age < 14:
+            raise RuleError("Проверьте дату рождения.")
+        app.account.profile = {
+            **app.account.profile,
+            "birth": profile.birth.isoformat(),
+            "age_years": None,
+            "age_as_of": None,
+        }
+        app.account.settings = {**app.account.settings, "mini_age_band": "under14"}
+        app.account.profile_version += 1
+        app.account.questionnaire = None
+        app.deactivate_personal()
         return {"ok": True}
     if action == "questionnaire":
         if app.profile and (
-            not app.age_review_pending or data.get("base") != app.account.profile_version
+            (not app.age_review_pending and not app.profile_review_required)
+            or data.get("base") != app.account.profile_version
         ):
             raise RuleError("Используйте редактирование профиля.")
         raw = data.get("profile", {})
         # Validate field types without requiring a complete questionnaire.
-        ProfileData.model_validate(raw)
+        candidate = ProfileData.model_validate(raw)
+        if (
+            candidate.risk
+            or candidate.circumstance_answer == "yes"
+            or not candidate.personalization
+        ):
+            raise RuleError("Обновите приложение и проверьте профиль снова.")
+        raw = {
+            key: value
+            for key, value in raw.items()
+            if key not in ("risk", "circumstance_answer", "personalization")
+        }
         previous = app.account.questionnaire or {}
         weight_entered_at = previous.get("weight_entered_at")
         if raw.get("weight") is not None and (
@@ -817,6 +835,7 @@ def dispatch(app, action, data):
             "preferences": data.get("preferences", previous.get("preferences", {})),
             "weight_entered_at": weight_entered_at,
             "review": bool(app.profile),
+            "scope_version": SCOPE_VERSION,
             "base": app.account.profile_version,
         }
         return {"ok": True}
@@ -827,7 +846,6 @@ def dispatch(app, action, data):
             app,
             data["profile"],
             remove_pins=data.get("remove_pins") is True,
-            review_risk=data.get("review_risk") is True,
         )
         for old in app.open_drafts():
             if old.kind == "mini_profile":
@@ -851,6 +869,12 @@ def dispatch(app, action, data):
             or row.data.get("base_pins", {}) != app.target_preferences()
         ):
             raise RuleError("Профиль изменился. Повторите расчёт.")
+        scope_acknowledged = (
+            type(data.get("scope_version")) is int and data["scope_version"] == SCOPE_VERSION
+        )
+        review_required = app.profile_review_required
+        if (not app.profile or review_required) and not scope_acknowledged:
+            raise RuleError("Ознакомьтесь с ограничениями применения Nutrium.")
         version = app.settings.published_legal_version
         if version and data.get("legal_version") != version:
             raise RuleError("Ознакомьтесь с актуальными документами.")
@@ -875,7 +899,11 @@ def dispatch(app, action, data):
             else None
         )
         initial = not app.profile
-        if initial and preview["target"] and data.get("use_target") is not True:
+        if (
+            (initial or review_required)
+            and preview["target"]
+            and data.get("use_target") is not True
+        ):
             raise RuleError("Подтвердите дневную цель.")
         if preview.get("removed_pins") and (
             target is None or data.get("confirm_remove_pins") is not True
@@ -931,7 +959,11 @@ def dispatch(app, action, data):
                 app.apply_settings(
                     {"schedule": ("weight", weight), "weight_gap": weight["enabled"]}
                 )
-        app.account.settings = {**app.account.settings, "mini_age_band": app.age_band}
+        app.account.settings = {
+            **app.account.settings,
+            "mini_age_band": app.age_band,
+            **({"scope_version": SCOPE_VERSION} if scope_acknowledged else {}),
+        }
         if profile.height and (initial or profile.height != previous_height):
             mark_height_review(app)
         if initial and app.settings.pilot and app.settings.beta_tools:
@@ -1040,8 +1072,6 @@ def dispatch(app, action, data):
     if action == "diary":
         return diary(app, data.get("day"))
     if action == "drafts":
-        if app.neutral_diary:
-            app.deactivate_personal()
         return [
             draft_view(row, app)
             for row in app.open_drafts()

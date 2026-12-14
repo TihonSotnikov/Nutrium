@@ -31,7 +31,6 @@ test('synthetic Telegram launch, onboarding, reviewed food, repeat, settings and
  await page.getByRole('button',{name:'Далее',exact:true}).click();
  await page.getByRole('radio',{name:/Большую часть дня сижу/}).click();
  await page.getByRole('button',{name:'Далее',exact:true}).click();
- await page.getByRole('button',{name:'Нет',exact:true}).click();
  await expect(page.getByRole('radio',{name:'Одним списком'})).toBeChecked();
  await page.getByRole('button',{name:'Далее',exact:true}).click();
  await expect(page.getByRole('switch',{name:'Напоминать о взвешивании'})).toBeChecked();
@@ -702,7 +701,7 @@ test('Round 03 opt-in history: empty onboarding, historical targets and complete
    return (await response.json()).result;
  },{raw,action,data});
  const draft=await request('profile_preview',{profile:{birth:'2000-01-01',sex:'male',height:180,weight:75,goal:'maintain',training:'none',training_duration:'none',everyday_routine:'seated_mobile',zone:'Europe/Moscow'}});
- await request('profile_confirm',{id:draft.id,version:draft.version,use_target:true});
+ await request('profile_confirm',{scope_version:1,id:draft.id,version:draft.version,use_target:true});
  await page.reload();
  await expect(page.getByText('Записей пока нет',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Статистика',exact:true}).click();
@@ -777,11 +776,9 @@ test('Round 03 opt-in history: empty onboarding, historical targets and complete
      const start=box.x+box.width*(paged ? .06 : .15);
      const travel=box.width*(paged ? .88 : .70);
      await scroller.evaluate(el=>el.addEventListener('touchend',()=>{el.dataset.releaseOffset=String(el.scrollLeft);},{once:true,passive:true}));
-     await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:start,y}]});
-     for(let i=1;i<=9;i++){
-       await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:start+travel*i/9,y}]});
-     }
-     await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+     // Use Chromium's paced native touch gesture rather than the timing of
+     // sequential CDP round trips, which can accidentally release at rest.
+     await touch.send('Input.synthesizeScrollGesture',{x:start,y,xDistance:travel,speed:1200,preventFling:false,gestureSourceType:'touch'});
      const release=await scroller.getAttribute('data-release-offset');
      expect(release).not.toBeNull();
      const released=Number(release);
@@ -916,16 +913,7 @@ test('Round 03 opt-in history: empty onboarding, historical targets and complete
  await expect(page.getByText('Записей пока нет',{exact:true})).toBeVisible();
  expect(await request('reports')).toEqual([]);
  expect((await request('meals')).length).toBe(6);
- const current=await request('bootstrap');
- const risk=await request('profile_preview',{profile:{...current.profile,circumstance_answer:'yes'},base:current.profile_version,review_risk:true});
- await request('profile_confirm',{id:risk.id,version:risk.version,use_target:false});
- await page.goto('/');
- await expect(page.getByText('Без расчёта КБЖУ',{exact:true})).toBeVisible();
- await page.getByRole('button',{name:'Статистика',exact:true}).click();
- await expect(page.getByText('Статистика недоступна с вашими настройками.',{exact:true})).toBeVisible();
- await expect(page.getByRole('button',{name:'Отчёты',exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:'Настройки',exact:true}).click();
- await expect(page.getByRole('button',{name:'Цели питания',exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:'Данные и конфиденциальность',exact:true}).click();
  await page.getByRole('button',{name:'Удалить аккаунт',exact:true}).click();
  await page.getByRole('dialog',{name:'Подтверждение'}).getByRole('button',{name:'Отмена',exact:true}).click();

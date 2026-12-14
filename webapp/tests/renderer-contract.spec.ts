@@ -41,7 +41,7 @@ async function fixtureSession(page:Page,id:number){
 async function fixture(page:Page,id:number,renderer='neutral'){
  const api=await fixtureSession(page,id);
  const profile=await api('profile_preview',{profile:{birth:'2000-01-01',sex:'male',height:180,weight:75,goal:'maintain',training:'none',training_duration:'none',everyday_routine:'seated_mobile',zone:'Europe/Moscow'}});
- await api('profile_confirm',{id:profile.id,version:profile.version,use_target:true});
+ await api('profile_confirm',{scope_version:1,id:profile.id,version:profile.version,use_target:true});
  if(renderer==='assigned')await api('appearance',{design:'A'});
  await api('meal_save',{food});
  const recent=await api('new_food',{items:[{...food,name:'Контрактный обед'}]});
@@ -672,82 +672,65 @@ test('native time controls and switch thumb geometry stay compact and aligned in
  }
 });
 
-test('About uses identical copy and restricted onboarding shows only the entry notice',async({page},testInfo)=>{
+test('single experience: age gate and identical applicability notice in every presentation',async({page},testInfo)=>{
  await page.emulateMedia({reducedMotion:'reduce'});
  const profile={birth:'2000-01-01',sex:'male',height:180,weight:75,goal:'maintain',training:'none',training_duration:'none',everyday_routine:'seated_mobile',zone:'Europe/Moscow'};
- const notice='Некоторые функции Nutrium могут быть вам недоступны. Вы можете продолжать пользоваться дневником.';
- const introduction='Nutrium помогает вам лучше понимать своё питание и двигаться к выбранной цели. В основе подбора дневных целей — научные исследования, а данные о питании и весе помогают уточнять расчёты.';
- const designs=['A','B','C','D','neutral'];
- async function inspectAbout(){
-   await button(page,'Настройки').click();
-   await button(page,'Подробнее о Nutrium').click();
-   await expect(page.getByText(introduction,{exact:true})).toBeVisible();
-   const copy=(await page.locator('main :is(p,summary)').allTextContents()).map(t=>t.replace(/\s+/g,' ').trim());
-   expect(copy.join(' ')).not.toMatch(/когда персональные расчёты доступны|Доступность персональных расчётов зависит|С 14 лет доступны все функции|До 14 лет можно вести дневник|когда расчёт применим|ограниченный режим/iu);
-   expect(copy.join(' ')).toContain('Nutrium не заменяет индивидуальную медицинскую консультацию.');
-   return copy;
- }
- let restrictedCopy:string[]|undefined;
- for(const cause of ['circumstances','age'])for(const [i,design] of designs.entries()){
-   await test.step('restricted '+cause+' '+design,async()=>{
-     const api=await fixtureSession(page,(cause==='age'?70167:70153)+i);
-     const raw=cause==='age'?{birth:`${new Date().getUTCFullYear()-12}-01-01`,goal:'maintain',zone:'Europe/Moscow',circumstance_answer:'no'}:{...profile,circumstance_answer:'yes'};
-     await api('questionnaire',{profile:raw,step:8});
-     const draft=await api('profile_preview',{profile:raw});
-     expect(draft.preview.target).toBeNull();
-     expect(draft.preview.reason_code).toBe('tracker');
-     await page.goto('/?renderer='+design);
-     await active(page,design);
-     await expect(page.getByRole('heading',{name:'Проверьте данные',exact:true})).toBeVisible();
-     await expect(page.getByText(draft.preview.reason,{exact:true})).toHaveCount(0);
-     await expect(page.getByText(notice,{exact:false})).toHaveCount(0);
-     await expect(page.getByRole('button',{name:'Изменить: Исходный вес'})).toHaveCount(0);
+ const notice='Nutrium предназначен для пользователей от 14 лет';
+ let aboutCopy:string[]|undefined;
+ for(const [i,design] of ['A','B','C','D','neutral'].entries()){
+   await test.step(design,async()=>{
+     const api=await fixtureSession(page,70167+i);
+     await api('questionnaire',{profile:{...profile,birth:String(new Date().getUTCFullYear()-12)+'-01-01'},step:1});
+     await page.goto('/?renderer='+design);await active(page,design);
+     await button(page,'Далее').click();
+     await expect(page.getByText('Nutrium доступен с 14 лет. Если вы ошиблись, проверьте дату рождения.',{exact:true})).toBeVisible();
+     expect((await api('bootstrap')).profile).toBeNull();
+     await api('questionnaire',{profile,step:8});
+     await api('profile_preview',{profile});
+     await page.reload();
+     await expect(page.getByText(notice,{exact:false})).toBeVisible();
      await button(page,'Начать вести дневник').click();
      await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
-     const warning=page.locator('.notice').filter({hasText:notice});
-     await expect(warning).toHaveCount(1);await expect(warning).toBeVisible();
      const b=await api('bootstrap');
-     expect(b.mode).toBe('restricted');expect(b.personal_available).toBe(false);expect(b.diary.target).toBeNull();
-     expect(b.neutral_diary).toBe(true);expect(b.can_weigh).toBe(false);expect(b.diary.total).toBeNull();
-     await warning.getByRole('button',{name:'Понятно'}).click();await expect(warning).toHaveCount(0);
-     await page.reload();await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
-     await expect(warning).toHaveCount(0);
-     await button(page,'Настройки').click();
-     await button(page,'Уведомления').click();
-     await expect(page.getByText('Уведомления недоступны с вашими настройками.',{exact:true})).toBeVisible();
-     await button(page,'Назад').click();
-     await button(page,'Профиль').click();
-     await expect(page.getByRole('button',{name:'Изменить: Дата рождения'})).toBeVisible();
-     await expect(page.getByRole('button',{name:'Изменить: Особые обстоятельства'})).toBeVisible();
-     await expect(page.getByRole('button',{name:'Изменить: Рост'})).toHaveCount(0);
-     await button(page,'Назад').click();
-     await button(page,'Назад').click();
-     await button(page,'Статистика').click();
-     await expect(page.getByText('Статистика недоступна с вашими настройками.',{exact:true})).toBeVisible();
-     await expect(button(page,'Отчёты')).toHaveCount(0);
-     const copy=await inspectAbout();
-     if(restrictedCopy)expect(copy).toEqual(restrictedCopy);else restrictedCopy=copy;
-     await page.screenshot({path:testInfo.outputPath('about-'+cause+'-'+design+'.png'),animations:'disabled'});
+     expect(b.profile_review_required).toBe(false);expect(b.personal_available).toBe(true);
+     expect(b.diary.total).not.toBeNull();expect(b.profile).not.toHaveProperty('risk');
+     await button(page,'Настройки').click();await button(page,'Профиль').click();
+     await expect(button(page,'Изменить: Особые обстоятельства')).toHaveCount(0);
+     await button(page,'Назад').click();await button(page,'Подробнее о Nutrium').click();
+     await expect(page.getByText(notice,{exact:false})).toBeVisible();
+     const copy=(await page.locator('main :is(p,summary)').allTextContents()).map(t=>t.replace(/\s+/g,' ').trim());
+     if(aboutCopy)expect(copy).toEqual(aboutCopy);else aboutCopy=copy;
+     await page.screenshot({path:testInfo.outputPath('about-'+design+'.png'),animations:'disabled'});
    });
  }
- const api=await fixtureSession(page,70158);
- const draft=await api('profile_preview',{profile});
- expect(draft.preview.target).toBeTruthy();
- await api('profile_confirm',{id:draft.id,version:draft.version,use_target:true});
- let fullCopy:string[]|undefined;
- for(const design of designs){
-   await page.goto('/?renderer='+design);await active(page,design);
-   await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
-   await expect(page.getByText(notice,{exact:false})).toHaveCount(0);
-   const copy=await inspectAbout();
-   if(fullCopy)expect(copy).toEqual(fullCopy);else fullCopy=copy;
- }
+});
+
+test('legacy account reviews the profile before resuming the diary',async({page})=>{
+ const api=await fixtureSession(page,70128);
+ const previous=await api('bootstrap');
+ expect(previous.profile_review_required).toBe(true);
+ const exported=await api('export');
+ await page.goto('/?renderer=A');await active(page,'A');
+ await expect(page.getByText('Чтобы продолжить пользоваться Nutrium, проверьте профиль. Ваши записи сохранены.',{exact:true})).toBeVisible();
+ await expect(button(page,'Записать еду')).toHaveCount(0);
+ await button(page,'Начать').click();
+ for(let i=0;i<5;i++)await button(page,'Далее').click();
+ await expect(page.getByText('Nutrium предназначен для пользователей от 14 лет',{exact:false})).toBeVisible();
+ await page.reload();
+ await button(page,'Начать вести дневник').click();
+ await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
+ const b=await api('bootstrap');
+ expect(b.profile_review_required).toBe(false);expect(b.diary.target).toBeTruthy();
+ expect(b.profile).not.toHaveProperty('risk');
+ const facts=(data:any)=>data.diary.flatMap((day:any)=>day.entries);
+ expect(facts(exported).length).toBeGreaterThan(0);
+ expect(facts(await api('export'))).toEqual(facts(exported));
 });
 
 test('reports wait for statistics loading in every presentation',async({page})=>{
  const api=await fixtureSession(page,70172);
  const draft=await api('profile_preview',{profile:{birth:'2000-01-01',sex:'male',height:180,weight:75,goal:'maintain',training:'none',training_duration:'none',everyday_routine:'seated_mobile',zone:'Europe/Moscow'}});
- await api('profile_confirm',{id:draft.id,version:draft.version,use_target:true});
+ await api('profile_confirm',{scope_version:1,id:draft.id,version:draft.version,use_target:true});
  const b=await api('bootstrap');
  await api('weight',{day:b.diary.previous.id,value:75});
  await page.emulateMedia({reducedMotion:'reduce'});
@@ -998,7 +981,7 @@ test('admin panel filters and inspection work in A through D',async({page})=>{
  await expect(page.getByText('Доступ уже предоставлен: 70199',{exact:true})).toBeVisible();
  const member=await fixtureSession(page,70199);expect((await member('bootstrap')).admin).toBe(false);
  const draft=await member('profile_preview',{profile:{birth:'2000-01-01',sex:'male',height:180,weight:75,goal:'maintain',training:'none',training_duration:'none',everyday_routine:'seated_mobile',zone:'Europe/Moscow'}});
- await member('profile_confirm',{id:draft.id,version:draft.version,use_target:true});
+ await member('profile_confirm',{scope_version:1,id:draft.id,version:draft.version,use_target:true});
  await page.goto('/?renderer=A');await active(page,'A');
  await button(page,'Настройки').click();
  await expect(button(page,'Админ-панель')).toHaveCount(0);

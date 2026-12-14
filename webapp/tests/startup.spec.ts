@@ -54,7 +54,7 @@ test('startup hides all destination screens until initialization succeeds and al
    return (await response.json()).result;
  },{raw,action,data});
  const profile=await request('profile_preview',{profile:{birth:'2000-01-01',sex:'male',height:180,weight:75,goal:'maintain',training:'none',training_duration:'none',everyday_routine:'seated_mobile',zone:'Europe/Moscow'}});
- await request('profile_confirm',{id:profile.id,version:profile.version,use_target:true});
+ await request('profile_confirm',{scope_version:1,id:profile.id,version:profile.version,use_target:true});
  delayed=true;fail=true;gate=new Promise<void>(resolve=>{release=resolve;});
  const pending=page.waitForRequest(r=>r.url().endsWith('/api')&&r.postDataJSON().action==='drafts');
  await page.reload();await pending;

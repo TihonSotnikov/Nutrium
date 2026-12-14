@@ -540,6 +540,7 @@ def enrollment(app):
         not app.settings.beta_tools
         or not app.settings.pilot
         or not app.profile
+        or app.profile_review_required
         or app.access() not in ("paid", "trial")
     ):
         return None

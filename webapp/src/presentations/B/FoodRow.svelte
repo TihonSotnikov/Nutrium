@@ -14,7 +14,7 @@
    <div class="saved-meal row">
      <button type="button" class="saved-meal-card grow" disabled={$busy||!!$retrySourceId} on:click={edit}>
        <span class="saved-meal-name"><strong>{food.name}</strong><small>{round(food.amount)} {units[food.unit]}</small></span>
-       {#if !$boot?.neutral_diary}<strong class="saved-meal-calories">{foodTotal(food,'kcal')} <small>ккал</small></strong>{/if}
+       <strong class="saved-meal-calories">{foodTotal(food,'kcal')} <small>ккал</small></strong>
      </button>
      <button type="button" class="primary saved-meal-add" aria-label={'Записать '+food.name} disabled={$busy||!!$retrySourceId} on:click={add}><Icon name="plus" size={18}/></button>
    </div>

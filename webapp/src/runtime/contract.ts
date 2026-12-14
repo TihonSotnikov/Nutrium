@@ -91,7 +91,6 @@ export interface RendererState {
   reportTime: Readable<string>;
   reportWeekday: Readable<number>;
   reports: Readable<any[]>;
-  restrictedNotice: Writable<boolean>;
   retryProposal: Readable<string | null>;
   retrySourceId: Readable<string | undefined>;
   reviewAmounts: Writable<Record<string, string>>;
@@ -253,7 +252,6 @@ export interface RendererActions {
   saveStep: () => Promise<void>;
   screenMotion: (node: HTMLElement, key: string) => { update(key:string): void; destroy(): void; };
   sendFeedback: () => Promise<void>;
-  setRisk: (value: string) => void;
   setSurvey: (key: string, value: unknown) => void;
   showFeedback: () => void;
   movableFeedback: (node: HTMLElement, enabled?: boolean) => {update(value:boolean):void;destroy():void};

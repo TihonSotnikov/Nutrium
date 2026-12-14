@@ -1,4 +1,5 @@
 <script lang="ts">
+ import ApplicabilityNotice from '../../runtime/ApplicabilityNotice.svelte';
     import WeeklySurvey from "../../runtime/WeeklySurvey.svelte";
     import SurveyBanner from "../../runtime/SurveyBanner.svelte";
     import {autosize} from "../../platform/autosize";
@@ -238,7 +239,6 @@
         saveStep,
         screenMotion,
         sendFeedback,
-        setRisk,
         setSurvey,
         showFeedback, movableFeedback,
         showReport,
@@ -333,9 +333,9 @@
         >
             <span class="saved-meal-name">{food.name}</span>
             <small class="saved-meal-amount">{round(food.amount)}&nbsp;{units[food.unit]}</small>
-            {#if !$boot?.neutral_diary}<strong class="saved-meal-calories"
+            <strong class="saved-meal-calories"
                     >{foodTotal(food, 'kcal')} <small>ккал</small></strong
-                >{/if}
+                >
         </button>
         <button
             type="button"
@@ -616,7 +616,7 @@
         {:else if $screen === 'welcome'}
             {#if $pilotIntro}<PilotWelcome proceed={()=>($pilotIntro=false)}/>{:else}<div class="welcome-content stack">
                     <p class="welcome-subtitle">Дневник питания, который подстраивается под вас</p>
-                    <div class="stack welcome-start">
+                    {#if $boot.profile_review_required}<p class="notice">Чтобы продолжить пользоваться Nutrium, проверьте профиль. Ваши записи сохранены.</p>{/if}<ApplicabilityNotice/><div class="stack welcome-start">
                         <button class="primary" on:click={startOnboarding}>Начать</button><small
                             >Настройка займёт около 5 минут</small
                         >
@@ -715,7 +715,7 @@
                         profile={$profile}
                         edit={editField}
                         settings={true}
-                        includeGoal={false} restricted={$boot.neutral_diary}
+                        includeGoal={false}
                     />
                 {:else if $step === 14}
                     <h2>Приёмы пищи</h2>
@@ -855,7 +855,7 @@
                                     >{$preferences.meal_enabled ? 'По приёмам пищи' : 'Одним списком'} ›</button
                                 >
                             </div>
-                            {#if $preview?.preview?.reason_code !== 'tracker'}<div class="row spread">
+                            <div class="row spread">
                                 <span>Напоминание о взвешивании</span><button
                                     class="quiet"
                                     aria-label="Изменить напоминание о взвешивании"
@@ -869,13 +869,12 @@
                                           )
                                         : 'Выключено'} ›</button
                                 >
-                            </div>{/if}
+                            </div>
                         </div>{/if}
                     {#if !$editProfile || $ageSetup}<details class="panel">
                             <summary>Параметры расчёта</summary><ProfileSummary
                                 profile={$preview?.preview?.profile || $profile}
                                 initial={!$boot.profile}
-                                restricted={$preview?.preview?.reason_code === 'tracker'}
                                 readonly={!!$boot.profile}
                                 edit={editReviewAnswer}
                             />
@@ -891,7 +890,7 @@
                                     $preview.preview.initial_weight.existing.value,
                                 )} кг)<input type="checkbox" bind:checked={$replaceWeight} /></label
                             >{/if}{/if}
-                    {#if Object.keys($boot.legal_links).length}<div class="panel stack">
+                    {#if !$boot.profile || $boot.profile_review_required}<ApplicabilityNotice/><p>Продолжая, вы подтверждаете, что ознакомились с ограничениями применения Nutrium.</p>{/if}{#if Object.keys($boot.legal_links).length}<div class="panel stack">
                             {#each Object.entries($boot.legal_links) as [label, url]}<a
                                     href={url}
                                     target="_blank"
@@ -927,13 +926,12 @@
                         step={$step}
                         editing={$editProfile}
                         focused={$editProfile && !$ageSetup && !$reviewEdit && $screen === 'profile'}
-                        circumstances={setRisk}
-                    />{#if $step !== 7}<button
+                    /><button
                             class="primary"
                             disabled={$busy || ($step === 0 && !$profile.goal)}
                             on:click={() => perform(saveStep)}
                             >{$reviewEdit || ($editProfile && !$ageSetup) ? 'Готово' : 'Далее'}</button
-                        >{/if}{/if}
+                        >{/if}
             </div>
         {:else if $displayScreen === 'diary' && $currentDay}
             <Diary {runtime} bootstrap={$boot} day={$currentDay} {launchCapture} {openingCapture} />
@@ -961,14 +959,14 @@
                             <span>{units[$portionDraft.meal.food.unit]}</span>
                         </label>
                     </div>
-                    {#if !$boot.neutral_diary}<div class="nutrition-grid">
+                    <div class="nutrition-grid">
                             {#each metrics as [key, label, unit]}<div data-metric={key}>
                                     <small>{key === 'kcal' ? 'Калории' : label}</small><strong
                                         >{$portionFood ? foodTotal($portionFood, key) : '—'}
                                         <small>{unit}</small></strong
                                     >
                                 </div>{/each}
-                        </div>{/if}
+                        </div>
                 </div>
                 <button
                     class="primary"
@@ -985,10 +983,9 @@
                             {$activeDraft.question}
                         </p>{/if}{#each $activeDraft?.uncertainty || [] as note}<p class="food-warning">
                             ⚠ {note}
-                        </p>{/each}{#if $manual&&!$activeDraft&&!$viewedEntry&&!$editingMeal&&!$boot.neutral_diary}<ManualFoodFields food={$items[$valueIndex]} changed={f=>replaceItem($valueIndex,f)}/>{:else}<FoodFields
+                        </p>{/each}{#if $manual&&!$activeDraft&&!$viewedEntry&&!$editingMeal}<ManualFoodFields food={$items[$valueIndex]} changed={f=>replaceItem($valueIndex,f)}/>{:else}<FoodFields
                         food={$items[$valueIndex]}
                         changed={(f) => replaceItem($valueIndex, f)}
-                        nutritionVisible={!$boot.neutral_diary}
                         highlightMissing={!$manual || !!$activeDraft || !!$viewedEntry || !!$editingMeal}
                         estimatedFields={($activeDraft?.pending?.estimated_fields ||
                             $activeDraft?.label_source?.estimated_fields ||
@@ -1044,13 +1041,13 @@
                                             >×</button
                                         >{/if}
                                 </div>
-                                {#if !$boot.neutral_diary}<div class="nutrition-grid">
+                                <div class="nutrition-grid">
                                         {#each metrics as [key, label, unit]}<div data-metric={key}>
                                                 <small>{key === 'kcal' ? 'Калории' : label}</small><strong
                                                     >{foodTotal(shown, key)} <small>{unit}</small></strong
                                                 >
                                             </div>{/each}
-                                    </div>{/if}
+                                    </div>
                                 {#each group?.uncertainty || [] as note}<p class="food-warning">
                                         <span aria-hidden="true">⚠</span>
                                         {note}
@@ -1143,7 +1140,7 @@
                             >Дата записи: {fullDate($currentDay?.date)}</small
                         >{/if}
                     {#if !$templateMode}{@render chooseMeal()}{/if}
-                    {#if !$templateMode && !$viewedEntry && !$boot.neutral_diary && $reviewFoods.length > 1 && validItems($reviewFoods)}<div
+                    {#if !$templateMode && !$viewedEntry && $reviewFoods.length > 1 && validItems($reviewFoods)}<div
                             class="panel"
                         >
                             <h3>
@@ -1214,7 +1211,7 @@
                     </p>{/each}
             </div>
         {:else if $displayScreen === 'stats'}
-            {#if !$boot.neutral_diary}{#if $historyLoading}<div
+            {#if $historyLoading}<div
                         class="spinner"
                         aria-label="Загрузка статистики"
                     ></div>{:else}{#if $boot.weight_recording}<HistoryChart
@@ -1234,11 +1231,7 @@
                                     );
                                 }}>Включить запись веса</button
                             >
-                        </div>{/if}<HistoryChart points={$recentHistory} metric="kcal" />{/if}{:else}<p
-                    class="muted"
-                >
-                    Статистика недоступна с вашими настройками.
-                </p>{/if}{#if $boot.personal_available}<button
+                        </div>{/if}<HistoryChart points={$recentHistory} metric="kcal" />{/if}{#if $boot.personal_available}<button
                     class="full"
                     disabled={$busy}
                     on:click={() => perform(() => openReport())}>Отчёты</button
@@ -1382,7 +1375,7 @@
                 моделей. У Telegram и поставщиков могут действовать собственные сроки хранения.
             </p>
             <SettingsGroup title="Управление аккаунтом">
-                {#if $boot.profile && $boot.access !== 'expired'}<SettingsRow
+                {#if $boot.profile && !$boot.profile_review_required && $boot.access !== 'expired'}<SettingsRow
                         label="Очистить дневник"
                         indicator="none"
                         danger={true}
@@ -1584,6 +1577,7 @@
                     </li>
                     <li>Добавили выбор камеры или галереи, экран загрузки и понятные уведомления.</li>
                 </ul>
+                <ApplicabilityNotice/>
                 <button class="primary" disabled={$busy} on:click={() => perform(dismissUpdate)}
                     >Понятно</button
                 >

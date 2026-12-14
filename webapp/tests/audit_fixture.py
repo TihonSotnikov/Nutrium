@@ -48,21 +48,23 @@ def seed_audit(factory, settings):
         )
         with factory.begin() as db:
             app = TelegramDiary.for_chat(db, active_settings, chat, now, create=True)
-            data = (
-                {**profile, "circumstance_answer": "yes", "risk": "eating_disorder"}
-                if chat == RESTRICTED
-                else profile
-            )
-            preview = dispatch(app, "profile_preview", {"profile": data})
+            preview = dispatch(app, "profile_preview", {"profile": profile})
             dispatch(
                 app,
                 "profile_confirm",
                 {
                     "id": preview["id"],
                     "version": preview["version"],
-                    "use_target": bool(preview["preview"]["target"]),
+                    "use_target": True,
+                    "scope_version": 1,
                 },
             )
+            if chat == RESTRICTED:
+                app.account.profile = {
+                    **app.account.profile,
+                    "circumstance_answer": "yes",
+                    "risk": "eating_disorder",
+                }
             if chat == ADMIN:
                 from nutrium.application import uid
                 from nutrium.storage import ModelCost
@@ -146,5 +148,10 @@ def seed_audit(factory, settings):
             dispatch(
                 app,
                 "profile_confirm",
-                {"id": preview["id"], "version": preview["version"], "use_target": True},
+                {
+                    "id": preview["id"],
+                    "version": preview["version"],
+                    "use_target": True,
+                    "scope_version": 1,
+                },
             )

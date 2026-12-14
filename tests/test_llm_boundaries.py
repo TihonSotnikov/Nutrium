@@ -131,7 +131,12 @@ def test_miniapp_records_only_current_published_legal_acceptance(factory, tmp_pa
         app = Diary.for_chat(db, config, OWNER, NOW, create=True)
         assert dispatch(app, "bootstrap", {})["legal_version"] == "v1"
         draft = dispatch(app, "profile_preview", {"profile": MINI_PROFILE})
-        data = {"id": draft["id"], "version": draft["version"], "use_target": True}
+        data = {
+            "id": draft["id"],
+            "version": draft["version"],
+            "use_target": True,
+            "scope_version": 1,
+        }
         with pytest.raises(RuleError, match="актуальными документами"):
             dispatch(app, "profile_confirm", {**data, "legal_version": "v0"})
         assert app.record("legal_acceptance", "v1") is None

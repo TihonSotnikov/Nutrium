@@ -35,6 +35,7 @@ from nutrium.domain import (
     estimate_expenditure,
 )
 from nutrium.policy import (
+    AGE_COPY,
     PROPOSAL_DEADBAND,
     TARGET_POLICY_VERSION,
     TRACKER_COPY,
@@ -123,6 +124,8 @@ class Diary:
     def require_diary(self):
         if self.access() not in ("paid", "trial") or not self.account.profile:
             raise RuleError("Дневник недоступен. Откройте раздел «Доступ».")
+        if self.profile_review_required:
+            raise RuleError(TRACKER_COPY)
 
     @property
     def profile(self) -> ProfileData | None:
@@ -140,6 +143,8 @@ class Diary:
     @property
     def mode(self) -> str:
         profile = self.profile
+        if profile and self.account.settings.get("mini_age_band") == "under14":
+            return "tracker"
         mode = profile_mode(profile, self.today, synthetic=self.settings.synthetic)
         if mode != "tracker":
             try:
@@ -156,14 +161,14 @@ class Diary:
         return mode
 
     @property
-    def neutral_diary(self) -> bool:
-        # A completed profile has one restricted capability set, irrespective of
-        # the cause. An incomplete legacy profile must not unlock personalization.
+    def profile_review_required(self) -> bool:
+        # Legacy restrictions and incomplete profiles require an explicit review.
+        # They are not a second diary experience.
         return self.profile is not None and self.mode == "tracker"
 
     @property
     def can_weigh(self) -> bool:
-        return not self.neutral_diary and self.weight_recording
+        return not self.profile_review_required and self.weight_recording
 
     @property
     def weight_recording(self) -> bool:
@@ -644,11 +649,18 @@ class Diary:
         if self.access() not in ("paid", "trial", "onboarding"):
             raise RuleError("Доступ истёк.")
         previous = self.profile
+        review_required = self.profile_review_required
         try:
             today = self.today if previous else self.now.astimezone(ZoneInfo(profile.zone)).date()
         except (ValueError, KeyError) as error:
             raise RuleError("Укажите город или часовой пояс.") from error
         validate_profile(profile, today)
+        if profile.age(today) is None or profile.age(today) < 14:
+            raise RuleError(AGE_COPY)
+        if profile.mode(today) != "standard" or not all(
+            (profile.sex, profile.height, profile.weight, profile.classified_activity(today))
+        ):
+            raise RuleError(TRACKER_COPY)
         if profile.everyday_routine and (activity := profile.classified_activity(today)):
             profile = profile.model_copy(
                 update={
@@ -657,6 +669,8 @@ class Diary:
                     "activity_version": ACTIVITY_VERSION,
                 }
             )
+        if review_required:
+            self.deactivate_personal()
         effective = self.effective_profile(profile)
         same_estimation_inputs = self.same_estimation_inputs(previous, profile)
         learned = self.learned_maintenance(profile)
@@ -687,7 +701,11 @@ class Diary:
             previous.boundary_minute,
         ):
             self.set_clock(profile.zone, profile.boundary_minute, initial=previous is None)
-        self.account.profile = profile.model_dump(mode="json")
+        self.account.profile = profile.model_dump(
+            mode="json", exclude={"risk", "circumstance_answer", "personalization"}
+        )
+        if self.account.settings.get("mini_age_band") == "under14":
+            self.account.settings = {**self.account.settings, "mini_age_band": self.age_band}
         self.account.profile_version += 1
         self.account.questionnaire = None
         if self.access() == "onboarding":
@@ -713,7 +731,11 @@ class Diary:
                 self.restart_observation()
             if target is not None:
                 self.set_target(target, pins, "calculated", maintenance=learned)
-                if self.weight_recording and "report" not in self.account.settings:
+                if (
+                    not review_required
+                    and self.weight_recording
+                    and "report" not in self.account.settings
+                ):
                     self.apply_settings(
                         {
                             "schedule": (
@@ -729,7 +751,7 @@ class Diary:
                 self.clear_active_target()
         if (
             profile.height
-            and not self.neutral_diary
+            and not self.profile_review_required
             and profile.age(today) in range(14, 19)
             and (not previous or previous.height != profile.height)
         ):
@@ -747,7 +769,11 @@ class Diary:
             self.activate_target(None)
 
     def deactivate_personal(self):
-        restricted = self.neutral_diary
+        restricted = self.profile_review_required
+        if restricted and self.age_band == "under14":
+            # Keep even an older, unmarked child profile blocked across its
+            # fourteenth birthday until a new eligible review is confirmed.
+            self.account.settings = {**self.account.settings, "mini_age_band": "under14"}
         self.clear_active_target()
         if self.account.observation:
             self.account.observation = {}
@@ -757,6 +783,23 @@ class Diary:
             )
         ):
             if job.kind == "mini_survey_notice":
+                continue
+            if restricted and job.kind == "mini_food":
+                from nutrium.mini_recognition import fail
+
+                row = self.db.get(Draft, job.data.get("draft"))
+                if not (
+                    row
+                    and row.owner == self.owner
+                    and row.state == "open"
+                    and row.version == job.data.get("version")
+                    and row.data.get("processing")
+                ):
+                    row = None
+                fail(self, job, row, "Проверьте профиль и повторите распознавание.")
+                continue
+            if restricted and job.kind == "mini_voice":
+                job.status, job.data = "failed", {"error": "Проверьте профиль и повторите запись."}
                 continue
             if (
                 job.kind in ("proposal", "completeness")
@@ -776,18 +819,6 @@ class Diary:
             row = self.db.get(Entry, draft.data["entry"])
             return bool(row and row.owner == self.owner and row.kind != "food")
         return False
-
-    def confirm_risk(self, risk):
-        self.require_diary()
-        self.account.profile = ProfileData.model_validate(
-            {
-                **self.profile.model_dump(),
-                "risk": risk,
-                "circumstance_answer": "yes" if risk else "no",
-            }
-        ).model_dump(mode="json")
-        self.account.profile_version += 1
-        self.deactivate_personal()
 
     def entries_for_days(self, days):
         items = {day.id: [] for day in days}
@@ -842,7 +873,7 @@ class Diary:
         validate_measurement(kind, value)
         if kind == "weight" and not self.can_weigh:
             raise RuleError("Запись веса сейчас недоступна.")
-        if kind == "height" and self.neutral_diary:
+        if kind == "height" and self.profile_review_required:
             raise RuleError("Запись роста сейчас недоступна.")
 
     def observe_correction(self, day):
@@ -1344,7 +1375,7 @@ class Diary:
         if "weight_gap" in data:
             if not isinstance(data["weight_gap"], bool):
                 raise RuleError("Выберите настройку напоминания.")
-            if self.neutral_diary:
+            if self.profile_review_required:
                 raise RuleError("Напоминания о взвешивании недоступны.")
             self.account.settings = {**self.account.settings, "weight_gap": data["weight_gap"]}
         if "clock" in data:
@@ -1396,7 +1427,7 @@ class Diary:
             enabled = data["weight_recording"]
             if not isinstance(enabled, bool):
                 raise RuleError("Выберите, записывать ли вес.")
-            if self.neutral_diary:
+            if self.profile_review_required:
                 raise RuleError("Запись веса сейчас недоступна.")
             if enabled != self.weight_recording:
                 self.account.settings = {**self.account.settings, "weight_recording": enabled}
@@ -1421,7 +1452,7 @@ class Diary:
                         if draft.kind == "measure" or draft.data.get("proposal"):
                             self.cancel(draft)
         if "risk" in data:
-            self.confirm_risk(data["risk"])
+            raise RuleError("Обновите приложение и откройте профиль снова.")
 
     def set_intake_status(self, key, status):
         self.require_personal()

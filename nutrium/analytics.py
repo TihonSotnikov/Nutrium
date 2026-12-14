@@ -65,8 +65,6 @@ def history_series(
 ) -> list[Point]:
     """Read observed and historical target values on the same stable day timeline."""
     app.require_diary()
-    if app.neutral_diary:
-        raise RuleError("Статистика недоступна с вашими настройками.")
     if not 0 <= period <= 366 or not 0 <= lookback <= 30 or not 0 <= minimum <= 366:
         raise RuleError("Выберите период до года или всю историю.")
     current = app.day_at(app.now)

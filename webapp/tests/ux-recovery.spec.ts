@@ -24,7 +24,7 @@ test('unsent text and photo, reviewed portions, and lost response survive safely
  };
  await api('bootstrap');
  const profile=await api('profile_preview',{profile:{birth:'2000-01-01',sex:'male',height:180,weight:75,goal:'maintain',training:'none',training_duration:'none',everyday_routine:'seated_mobile',zone:'Europe/Moscow'}});
- await api('profile_confirm',{id:profile.id,version:profile.version,use_target:true});
+ await api('profile_confirm',{scope_version:1,id:profile.id,version:profile.version,use_target:true});
  await page.goto('/');
  const button=(name:string)=>page.getByRole('button',{name,exact:true});
  await button('Записать еду').click();

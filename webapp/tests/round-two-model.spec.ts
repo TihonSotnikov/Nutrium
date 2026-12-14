@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {resumeQuestionnaireStep} from '../src/runtime/profile-flow';
 import {dateLabel,mealGroup} from '../src/runtime/diary-model';
 import {chartData,axisScale,periodCount,hourlyData,average,historyAverage,monthInitial} from '../src/runtime/history-model';
 import type {HistoryPoint} from '../src/runtime/state';
@@ -96,4 +97,15 @@ test('volume basis preserves explicit nutrition without density; conversion uses
   expect(converted.food.basis_unit).toBe('g');
   expect(total(converted.food).kcal).toBeCloseTo(total(food).kcal*1.04,10);
   expect(nutritionDisplay(3.3)).toBe('3');
+});
+
+
+test('legacy questionnaire resumes missing answers before the final preview',()=>{
+ const base={birth:'2000-01-01',goal:'maintain',zone:'Europe/Moscow'};
+ expect(resumeQuestionnaireStep(8,base,true)).toBe(2);
+ const body={...base,sex:'male',height:180,weight:75};
+ expect(resumeQuestionnaireStep(7,body,true)).toBe(3);
+ const full={...body,training:'none',training_duration:'none',everyday_routine:'seated_mobile'};
+ expect(resumeQuestionnaireStep(7,full,true)).toBe(14);
+ expect(resumeQuestionnaireStep(8,full,true)).toBe(8);
 });

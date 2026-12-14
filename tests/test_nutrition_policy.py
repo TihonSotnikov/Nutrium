@@ -130,7 +130,7 @@ def test_rejects_invalid_or_ineligible_personal_targets(changes):
 
 
 @pytest.mark.parametrize("risk", ["other", "pregnancy", "lactation", "eating_disorder"])
-def test_existing_goals_and_jobs_disabled_atomically_on_health_disclosure(factory, risk):
+def test_legacy_health_disclosure_disables_goals_and_jobs(factory, risk):
     settings = Settings(allowlist=str(OWNER))
     with factory.begin() as db:
         app = Diary.open(db, settings, OWNER, NOW, create=True)
@@ -143,10 +143,11 @@ def test_existing_goals_and_jobs_disabled_atomically_on_health_disclosure(factor
         day = app.day_at(NOW)
         report = app.job("report", "future-report", {"personal": True})
         weighing = app.job("reminder", "future-weighing", {"kind": "weight"})
-        app.confirm_risk(risk)
-        assert not app.can_weigh and not app.personal_guidance and app.neutral_diary
+        app.account.profile = {**app.account.profile, "risk": risk}
+        app.deactivate_personal()
+        assert not app.can_weigh and not app.personal_guidance and app.profile_review_required
         assert app.target() is None
-        with pytest.raises(RuleError, match="недоступна"):
+        with pytest.raises(RuleError, match="профиль"):
             app.log_weight(75, day=day)
         assert before.state == "canceled"
         assert report.status == "canceled"
@@ -157,16 +158,18 @@ def test_existing_goals_and_jobs_disabled_atomically_on_health_disclosure(factor
         assert app.target() is None and app.account.active_target is None
 
 
-def test_legacy_personalization_optout_uses_restricted_capabilities(factory):
+def test_legacy_personalization_optout_requires_review(factory):
     settings = Settings(allowlist=str(OWNER))
     with factory.begin() as db:
         app = Diary.open(db, settings, OWNER, NOW, create=True)
         app.confirm_profile(PROFILE, app.target_plan(PROFILE)[0])
         app.log_weight(75)
-        app.confirm_profile(PROFILE.model_copy(update={"personalization": False}), None)
+        with pytest.raises(RuleError):
+            app.confirm_profile(PROFILE.model_copy(update={"personalization": False}), None)
+        app.account.profile = {**app.account.profile, "personalization": False}
         assert app.mode == "tracker" and not app.personal_guidance
-        assert not app.can_weigh and app.neutral_diary
-        with pytest.raises(RuleError, match="недоступна"):
+        assert not app.can_weigh and app.profile_review_required
+        with pytest.raises(RuleError, match="профиль"):
             app.log_weight(76)
         assert app.latest_weight() == 75
 
@@ -198,10 +201,9 @@ def test_profile_goal_change_preserves_learning_and_activity_change_reanchors(fa
         app.confirm_profile(changed, target)
         assert app.account.observation["id"] != period_id
         assert app.account.observation["estimate"] is None
-        app.confirm_profile(changed.model_copy(update={"sex": None}))
-        assert app.mode == "tracker"
-        assert app.account.active_target is None
-        assert app.target() is None
+        with pytest.raises(RuleError):
+            app.confirm_profile(changed.model_copy(update={"sex": None}))
+        assert app.target() is not None
 
 
 def test_goal_reached_gets_explicit_maintenance_confirmation(factory):

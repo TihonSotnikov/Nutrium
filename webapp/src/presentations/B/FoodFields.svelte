@@ -3,7 +3,7 @@
  import {canonicalBasis, changeFoodUnit, number, quantityInBasis, total, type Food} from '../../runtime/state';
  export let food:Food;
  export let changed:(food:Food)=>void;
- export let nutritionVisible=true;
+
  export let compact=false;
  export let estimatedFields:string[]=[];
  let error='';let rebased=false;let conversionSource:Food|null=null;let requestDensity=false;
@@ -47,7 +47,7 @@
  {#if food.unit==='serving'||food.basis_unit==='serving'}<label class="basis-row"><span>Вес порции, г</span><input inputmode="decimal" value={display(food.serving_mass)} on:change={e=>changeNumber('serving_mass',e.currentTarget.value)}/></label>{/if}
  {#if requestDensity||food.unit!==food.basis_unit&&(food.unit==='ml'||food.basis_unit==='ml')}<label class="basis-row"><span>Плотность, г/мл (необязательно)</span><input inputmode="decimal" value={display(food.density)} on:change={e=>changeNumber('density',e.currentTarget.value)}/></label>{/if}
  {#if rebased}<small class="field-hint">Перевод между единицами неизвестен. Сохранены введённые КБЖУ для указанного количества в новой единице. Проверьте их перед сохранением.</small>{#if conversionSource&&!requestDensity}<button type="button" class="quiet" on:click={()=>requestDensity=true}>Пересчитать по плотности</button>{/if}{/if}
- {#if nutritionVisible}{#if factor===null}<small>Пищевая ценность на {display(food.basis_amount)} {units[food.basis_unit]}</small>{/if}{#each metrics as [key,label,unit]}<label class="basis-row"><span>{label}, {unit}</span><input class:needs-review={!Number.isFinite(food.basis[key])||estimatedFields.includes(key)} aria-label={label+', '+unit} inputmode="decimal" value={actual(food,key)} on:change={e=>correction(key,e.currentTarget.value)}/></label>{/each}
- <small class="field-hint">Вы можете изменить любое значение вручную. Связанные показатели пересчитаются автоматически</small>{/if}
+ {#if factor===null}<small>Пищевая ценность на {display(food.basis_amount)} {units[food.basis_unit]}</small>{/if}{#each metrics as [key,label,unit]}<label class="basis-row"><span>{label}, {unit}</span><input class:needs-review={!Number.isFinite(food.basis[key])||estimatedFields.includes(key)} aria-label={label+', '+unit} inputmode="decimal" value={actual(food,key)} on:change={e=>correction(key,e.currentTarget.value)}/></label>{/each}
+ <small class="field-hint">Вы можете изменить любое значение вручную. Связанные показатели пересчитаются автоматически</small>
  {#if error}<div class="error" role="alert">{error}</div>{/if}
 </div>

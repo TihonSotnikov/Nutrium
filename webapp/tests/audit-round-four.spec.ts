@@ -275,7 +275,7 @@ test('weekly survey save and exit never suppresses the banner',async({page})=>{
  await page.reload();await expect(button(page,'Продолжить опрос')).toBeVisible();
 });
 
-test('signed proposal link: stale, valid, Back, confirmation and restricted access',async({page})=>{
+test('signed proposal link: stale, valid, Back, confirmation and legacy profile review',async({page})=>{
  let client=await launch(page,70127,'proposal_'+stale);
  await page.goto('/');
  await expect(page.getByRole('alert')).toHaveText('Предложение устарело.');
@@ -324,11 +324,10 @@ test('signed proposal link: stale, valid, Back, confirmation and restricted acce
  await page.unroute('https://telegram.org/js/telegram-web-app.js');
  const other=await launch(page,70128,'proposal_'+proposal);
  await page.goto('/');
- await expect(page.getByRole('alert')).toBeVisible();
+ await expect(page.getByText('Чтобы продолжить пользоваться Nutrium, проверьте профиль. Ваши записи сохранены.',{exact:true})).toBeVisible();
  await expect(dialog(page)).toHaveCount(0);
- await expect(heading(page,'Дневник')).toBeVisible();
- expect((await other.api('bootstrap')).personal_available).toBe(false);
- await screenshot(page,'proposal-restricted');
+ expect((await other.api('bootstrap')).profile_review_required).toBe(true);
+ await screenshot(page,'proposal-legacy-review');
 });
 
 test('explicit proposal cancellation leaves the old target active',async({page})=>{

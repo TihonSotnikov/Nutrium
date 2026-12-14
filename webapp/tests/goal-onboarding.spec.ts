@@ -80,7 +80,6 @@ test('combined goal question works in every presentation and resumes legacy ques
  await next.click();
  await page.getByRole('radio',{name:/Большую часть дня сижу/}).check();
  await next.click();
- await page.getByRole('button',{name:'Нет',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Приёмы пищи',exact:true})).toBeVisible();
  await next.click();
  await expect(page.getByRole('heading',{name:'Напоминание о взвешивании',exact:true})).toBeVisible();

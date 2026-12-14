@@ -42,13 +42,14 @@ def eligible(app, job):
         or job.generation != app.account.generation
         or not app.identity
         or not supported(job)
+        or app.profile_review_required
     ):
         return False
     if job.kind == "mini_survey_notice":
         from nutrium.weekly_survey import notice_current
 
         return notice_current(app, job)
-    if (app.neutral_diary or not app.weight_recording) and job.kind in (
+    if not app.weight_recording and job.kind in (
         "report",
         "proposal",
         "reminder",
@@ -125,6 +126,9 @@ def claim(factory, settings, key, owner):
             complete(job, "uncertain")
             return None
         if not eligible(app, job):
+            if app.profile_review_required and job.kind in MODEL_KINDS:
+                app.deactivate_personal()
+                return None
             app.finish_reservation(job.data.get("reservation"), "released")
             complete(job, "canceled")
             return None

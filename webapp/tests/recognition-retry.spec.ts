@@ -36,7 +36,7 @@ test('retry recognition uses retained server input after a timeout',async({page}
    if(!response.ok)throw new Error('Fixture API '+response.status);return (await response.json()).result;
  },{raw,action,data});
  const profile=await request('profile_preview',{profile:{birth:'2000-01-01',sex:'male',height:180,weight:75,goal:'maintain',training:'none',training_duration:'none',everyday_routine:'seated_mobile',zone:'Europe/Moscow'}});
- await request('profile_confirm',{id:profile.id,version:profile.version,use_target:true});
+ await request('profile_confirm',{scope_version:1,id:profile.id,version:profile.version,use_target:true});
  await page.reload();
  await page.getByRole('button',{name:'Записать еду',exact:true}).click();
  await page.getByLabel('Опишите еду',{exact:true}).fill('Сыр 250 г');
@@ -94,7 +94,7 @@ test('recognition reconnects after repeated failures, pauses and safely resumes 
    return {ok:response.ok(),result:(await response.json()).result};
  };
  const {result:profile}=await request('profile_preview',{profile:{birth:'2000-01-01',sex:'male',height:180,weight:75,goal:'maintain',training:'none',training_duration:'none',everyday_routine:'seated_mobile',zone:'Europe/Moscow'}});
- expect((await request('profile_confirm',{id:profile.id,version:profile.version,use_target:true})).ok).toBe(true);
+ expect((await request('profile_confirm',{scope_version:1,id:profile.id,version:profile.version,use_target:true})).ok).toBe(true);
  await page.reload();
  const capture=page.getByRole('dialog',{name:'Запись еды'});
  const begin=async()=>{
