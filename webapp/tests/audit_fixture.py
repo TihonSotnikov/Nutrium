@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 from nutrium.mini_service import dispatch
-from nutrium.presentation import TelegramDiary
+from nutrium.telegram_identity import TelegramDiary
 
 EXPIRED = 70125
 SURVEY = 70126

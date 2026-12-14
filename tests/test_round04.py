@@ -9,8 +9,8 @@ from test_miniapp_stage2 import FOOD, OWNER, SETTINGS, Client
 
 from nutrium.application import uid
 from nutrium.domain import Food
-from nutrium.presentation import TelegramDiary
 from nutrium.storage import Entry
+from nutrium.telegram_identity import TelegramDiary
 
 
 def test_report_immutable_paired_history_complete_zero_and_weight_comparison(factory):

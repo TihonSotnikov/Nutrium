@@ -18,8 +18,8 @@ from nutrium.admin_panel import password_verifier
 from nutrium.config import Settings
 from nutrium.domain import DailyFact
 from nutrium.miniapp import authenticate, call
-from nutrium.presentation import TelegramDiary
 from nutrium.storage import Entry, Record
+from nutrium.telegram_identity import TelegramDiary
 
 TOKEN = "123456:synthetic-fixture-token"
 OWNER = 70123
@@ -29,7 +29,6 @@ SETTINGS = Settings(
     synthetic=True,
     test_telegram_token=TOKEN,
     allowlist=f"{OWNER},{OTHER}",
-    admin_ids=str(OTHER),
     admin_password_verifier=password_verifier("test-admin-password", b"fixture-salt"),
     polza_key="",
     catalog_enabled=False,
@@ -1596,8 +1595,8 @@ def test_weekly_survey_reminders_local_time_dedup_and_completion(factory):
     import asyncio
     from types import SimpleNamespace
 
-    from nutrium.mini_bot import notify
     from nutrium.storage import Job
+    from nutrium.telegram import notify
     from nutrium.weekly_survey import queue_reminder
     from nutrium.worker import eligible
 

@@ -1,6 +1,6 @@
 # Deterministic activity classification: Stage 1 scientific audit
 
-Status: approved for the neutral pilot; 2026-12-05. Questionnaire UX, adult heuristic, growth-branch mapping and observation-reuse policy were accepted by the owner after the scientific recheck. This is a future implementation specification, not an empirically validated or deployed classifier. Existing bot classifier remains unchanged.
+Status: approved for the neutral pilot; 2026-12-05. Questionnaire UX, adult heuristic, growth-branch mapping and observation-reuse policy were accepted by the owner after the scientific recheck. This is a future implementation specification, not an empirically validated or deployed classifier. The old chat classifier has been removed; see the current methodology for implemented behavior.
 
 ## Source review and provenance
 

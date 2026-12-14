@@ -1,242 +1,67 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from threading import Barrier
-from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
-from aiogram.exceptions import TelegramNetworkError
-from aiogram.methods import SendRichMessage
 from sqlalchemy import func, select
-from test_workflows import FOOD, NOW, OWNER, PILOT, PROFILE, enroll
+from test_workflows import FOOD, NOW, OWNER, PILOT, enroll
 
 from nutrium.beta import prepare_model_call
 from nutrium.config import Settings
-from nutrium.controller import handle_event
-from nutrium.presentation import TelegramDiary
-from nutrium.storage import Account, Draft, Entry, Job, ModelCost, TelegramSession
-from nutrium.worker import claim, send_screen
+from nutrium.storage import Draft, Entry, Job, ModelCost
+from nutrium.telegram_identity import TelegramDiary
 
 
-def test_parallel_first_updates_and_confirmation(factory):
+def test_concurrent_miniapp_bootstrap_and_confirmation(factory):
     if factory.kw["bind"].dialect.name != "postgresql":
         pytest.skip("Requires PostgreSQL transaction advisory locks")
+    from test_miniapp_stage2 import FOOD as MINI_FOOD
+    from test_miniapp_stage2 import OWNER as CHAT
+    from test_miniapp_stage2 import SETTINGS, Client, signed
 
-    def parallel(run):
-        barrier = Barrier(2)
+    from nutrium.miniapp import call
+    from nutrium.storage import Account, TelegramSession
 
-        def one(index):
-            barrier.wait(timeout=5)
-            return run(index)
+    barrier = Barrier(2)
+    raw = signed(CHAT)
 
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            return list(pool.map(one, range(2)))
+    def bootstrap(_):
+        barrier.wait(timeout=10)
+        return call(factory, SETTINGS, {"action": "bootstrap", "data": {}}, raw)
 
-    def start(_):
-        return handle_event(factory, PILOT, OWNER, "same-update", NOW, raw="/start")
-
-    assert parallel(start) == ["ok", "ok"]
-    with factory.begin() as db:
-        app = TelegramDiary.for_chat(db, PILOT, OWNER, NOW)
-        assert app.owner != OWNER
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(bootstrap, range(2)))
+    assert all(code == 200 for code, _ in results)
+    assert results[0][1]["generation"] == results[1][1]["generation"]
+    with factory() as db:
         assert db.scalar(select(func.count()).select_from(Account)) == 1
         assert db.scalar(select(func.count()).select_from(TelegramSession)) == 1
-        revision = app.presentation.revision
-        assert revision == 1
-        app.confirm_profile(PROFILE, app.target_plan(PROFILE)[0])
-        draft = app.new_food([FOOD])
-        app.show("draft", id=draft.id)
-        app.presentation.message_id = 42
-        button = f"{app.presentation.revision}~ok:{draft.version}"
 
-    def confirm(index):
-        return handle_event(
+    client = Client(factory, CHAT)
+    client.enroll()
+    draft = client.send("new_food", {"items": [MINI_FOOD]})
+    data = {k: draft[k] for k in ("id", "version", "items")}
+
+    def confirm(_):
+        barrier.wait(timeout=10)
+        return call(
             factory,
-            PILOT,
-            OWNER,
-            f"tap-{index}",
-            NOW,
-            callback_data=button,
-            message_id=42,
+            SETTINGS,
+            {
+                "action": "confirm_food",
+                "data": data,
+                "generation": client.generation,
+                "operation": uuid4().hex,
+            },
+            raw,
         )
 
-    assert sorted(parallel(confirm)) == ["ok", "stale"]
-    with factory() as db:
-        food_count = select(func.count()).select_from(Entry).where(Entry.kind == "food")
-        assert db.scalar(food_count) == 1
-        receipts = select(func.count()).select_from(Job).where(Job.key.like("receipt:%"))
-        assert db.scalar(receipts) == 1
-
-
-def test_network_wait_does_not_block_navigation(factory, monkeypatch):
-    import asyncio
-
-    asyncio.run(navigate_while_sending(factory, monkeypatch))
-
-
-async def navigate_while_sending(factory, monkeypatch):
-    import asyncio
-
-    enroll(factory)
-    monkeypatch.setattr("nutrium.worker.now", lambda: NOW)
-    sending = asyncio.Event()
-    resume = asyncio.Event()
-    with factory() as db:
-        key = db.scalar(select(Job.id).where(Job.kind == "screen"))
-
-    class Bot:
-        async def edit_message_reply_markup(self, **kwargs):
-            pass
-
-        async def send_rich_message(self, **kwargs):
-            sending.set()
-            await resume.wait()
-            return SimpleNamespace(message_id=101)
-
-    assert claim(factory, PILOT, key, OWNER) == "screen"
-    operation = asyncio.create_task(send_screen(factory, PILOT, Bot(), OWNER, key))
-    await asyncio.wait_for(sending.wait(), timeout=2)
-    try:
-        result = await asyncio.wait_for(
-            asyncio.to_thread(
-                handle_event, factory, PILOT, OWNER, "start-while-sending", NOW, raw="/start"
-            ),
-            timeout=2,
-        )
-        assert result == "ok"
-    finally:
-        resume.set()
-        await operation
-
-    with factory() as db:
-        app = TelegramDiary.open(db, PILOT, OWNER, NOW)
-        assert app.presentation.message_id == 100
-        assert db.scalar(select(Job.id).where(Job.kind == "screen_cleanup", Job.key == "101"))
-        assert app.presentation.revision == 2
-        assert db.get(Job, key).status == "done"
-
-
-@pytest.mark.parametrize("acknowledged", [True, False])
-def test_receipt_cleanup_requires_acknowledgement(factory, monkeypatch, acknowledged):
-    import asyncio
-
-    enroll(factory)
-    monkeypatch.setattr("nutrium.worker.now", lambda: NOW)
-    with factory.begin() as db:
-        app = TelegramDiary.open(db, PILOT, OWNER, NOW)
-        draft = app.new_food([FOOD])
-        app.edit_draft(draft, source_ids=[15, 16])
-        app.show("draft", id=draft.id)
-        click = f"{app.presentation.revision}~ok:{draft.version}"
-    assert (
-        handle_event(factory, PILOT, OWNER, "confirm", NOW, callback_data=click, message_id=100)
-        == "ok"
-    )
-
-    with factory() as db:
-        key = db.scalar(select(Job.id).where(Job.key.like("receipt:%")))
-        assert not db.scalar(select(Job).where(Job.kind == "screen_cleanup"))
-
-    class Bot:
-        async def edit_message_reply_markup(self, **kwargs):
-            pass
-
-        async def send_rich_message(self, **kwargs):
-            assert "Яблоко" in kwargs["rich_message"].html
-            assert kwargs["reply_markup"] is None
-            if not acknowledged:
-                raise TelegramNetworkError(SendRichMessage(**kwargs), "unknown")
-            return SimpleNamespace(message_id=101)
-
-    assert claim(factory, PILOT, key, OWNER) == "screen"
-    asyncio.run(send_screen(factory, PILOT, Bot(), OWNER, key))
-    assert claim(factory, PILOT, key, OWNER) is None
-    with factory() as db:
-        cleanup = db.scalars(select(Job.key).where(Job.kind == "screen_cleanup")).all()
-        assert sorted(cleanup) == (["15", "16"] if acknowledged else [])
-        assert db.scalar(select(func.count()).select_from(Entry).where(Entry.kind == "food")) == 1
-
-
-def test_beta_access_revoked_callbacks_and_multi_photo_feedback(factory):
-    enroll(factory)
-    assert handle_event(factory, PILOT, OWNER + 1, "admin", NOW, raw="/admin") == "unknown"
-    assert handle_event(factory, PILOT, OWNER, "admin", NOW, raw="/admin") == "ok"
-    assert handle_event(factory, PILOT, OWNER, "feedback-start", NOW, raw="/feedback") == "ok"
-    assert (
-        handle_event(
-            factory,
-            PILOT,
-            OWNER,
-            "album",
-            NOW,
-            raw="Кнопка",
-            photo=["photo-one", "photo-two"],
-        )
-        == "ok"
-    )
-    with factory() as db:
-        app = TelegramDiary.open(db, PILOT, OWNER, NOW)
-        button = f"{app.presentation.revision}~feedback_send"
-    disabled = Settings(pilot=True, allowlist=str(OWNER), beta_tools=False)
-    assert (
-        handle_event(
-            factory,
-            disabled,
-            OWNER,
-            "forged",
-            NOW,
-            callback_data=button,
-            message_id=100,
-        )
-    ) == "error"
-    assert handle_event(factory, PILOT, OWNER, "resume", NOW, raw="/feedback") == "ok"
-    with factory() as db:
-        app = TelegramDiary.open(db, PILOT, OWNER, NOW)
-        button = f"{app.presentation.revision}~feedback_send"
-    assert (
-        handle_event(factory, PILOT, OWNER, "submit", NOW, callback_data=button, message_id=100)
-        == "ok"
-    )
-    with factory() as db:
-        app = TelegramDiary.open(db, PILOT, OWNER, NOW)
-        row = db.scalar(app.records("feedback"))
-        assert row.data["photos"] == ["photo-one", "photo-two"]
-        assert row.data["context"]["screen"] == "admin"
-        assert "card" not in row.data
-
-
-def test_pilot_feedback_includes_sanitized_provider_status_without_showing_usage(factory):
-    from nutrium.screens import render
-
-    other = 999_123_456
-    config = Settings(
-        pilot=True, allowlist=f"{OWNER},{other}", admin_ids=str(OWNER), polza_key="fixture"
-    )
-    enroll(factory, config)
-    with factory.begin() as db:
-        participant = TelegramDiary.for_chat(db, config, other, NOW, create=True)
-        app = TelegramDiary.open(db, config, OWNER, NOW)
-        own = app.job("profile", "own-attempt", {})
-        unrelated = participant.job("profile", "other-attempt", {})
-        assert prepare_model_call(app, own, "profile")
-        assert prepare_model_call(participant, unrelated, "profile")
-        for attempt in db.scalars(select(ModelCost)):
-            attempt.data = {**attempt.data, "raw_fixture": "never copied", "cost_rub": 0.2}
-        own_id, unrelated_id = own.id, unrelated.id
-    assert handle_event(factory, config, OWNER, "admin-feedback", NOW, raw="/admin") == "ok"
-    with factory.begin() as db:
-        app = TelegramDiary.open(db, config, OWNER, NOW)
-        screen = render(app, app.presentation.screen)
-        assert ("Отзывы участников", "owner") in screen.buttons[0]
-        assert "Учтённые расходы · 0,4000 ₽" in screen.plain_text()
-    assert handle_event(factory, config, OWNER, "start-feedback", NOW, raw="/feedback") == "ok"
-    with factory() as db:
-        app = TelegramDiary.open(db, config, OWNER, NOW)
-        context = app.presentation.screen["context"]
-        (provider,) = [row for row in context["actions"] if row["type"] == "provider"]
-        assert provider["operation"] == own_id
-        assert provider["result"] == "started" and provider["category"] == "profile"
-        assert unrelated_id not in str(context)
-        assert "cost_rub" not in provider and "raw_fixture" not in provider
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(confirm, range(2)))
+    assert any(code == 200 for code, _ in results)
+    assert all(code in (200, 400) for code, _ in results)
+    assert len([e for e in client.send("diary")["entries"] if e["kind"] == "food"]) == 1
 
 
 def test_provider_budget_persists_across_clock_change(factory):
@@ -250,13 +75,13 @@ def test_provider_budget_persists_across_clock_change(factory):
     enroll(factory, settings)
     with factory.begin() as db:
         app = TelegramDiary.open(db, settings, OWNER, NOW)
-        task = app.job("recognize", "first", {})
+        task = app.job("mini_food", "first", {})
         task.attempts = 1
-        assert prepare_model_call(app, task, "food")
+        assert prepare_model_call(app, task, "mini_food")
     with factory.begin() as db:
         app = TelegramDiary.open(db, settings, OWNER, NOW + timedelta(minutes=2))
         app.set_clock("Pacific/Auckland", 0)
-        task = app.job("recognize", "second", {})
+        task = app.job("mini_food", "second", {})
         task.attempts = 1
         assert not prepare_model_call(app, task, "voice")
         row = db.scalar(select(ModelCost))
@@ -283,10 +108,10 @@ def test_concurrent_provider_calls_share_a_global_slot_until_rolling_expiry(fact
     def reserve(owner):
         with factory.begin() as db:
             app = TelegramDiary.open(db, config, owner, NOW)
-            job = app.job("profile", "simultaneous", {})
+            job = app.job("mini_food", "simultaneous", {})
             job.attempts = 1
             barrier.wait(timeout=5)
-            return prepare_model_call(app, job, "profile")
+            return prepare_model_call(app, job, "mini_food")
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(reserve, owners))
@@ -296,9 +121,9 @@ def test_concurrent_provider_calls_share_a_global_slot_until_rolling_expiry(fact
     for at, allowed in ((cutoff - timedelta(seconds=1), False), (cutoff, True)):
         with factory.begin() as db:
             app = TelegramDiary.open(db, config, winner, at)
-            job = app.job("profile", at.isoformat(), {})
+            job = app.job("mini_food", at.isoformat(), {})
             job.attempts = 1
-            assert prepare_model_call(app, job, "profile") is allowed
+            assert prepare_model_call(app, job, "mini_food") is allowed
 
 
 def test_frequent_meal_identity_and_template_snapshots(factory):
@@ -362,63 +187,8 @@ def test_restored_jobs_are_quarantined_but_history_survives(factory):
     with factory() as db:
         app = TelegramDiary.open(db, PILOT, OWNER, recovered)
         assert app.account.generation != generation
-        assert app.presentation.message_id is None
+        assert app.identity.message_id is None
         assert db.get(Job, job.id).status == "uncertain"
         assert db.get(Record, report.id).data["delivery"] == "uncertain"
         assert db.get(Record, quota.id).data["state"] == "released"
         assert db.scalar(select(func.count()).select_from(Entry).where(Entry.kind == "food")) == 1
-
-
-def test_beta_export_packages_media_without_file_ids(factory, monkeypatch):
-    import asyncio
-    import base64
-    import json
-    from io import BytesIO
-    from zipfile import ZipFile
-
-    from PIL import Image
-
-    from nutrium.worker import send_export
-
-    image = BytesIO()
-    Image.new("RGB", (240, 180), color=(90, 90, 90)).save(image, format="JPEG")
-    enroll(factory)
-    monkeypatch.setattr("nutrium.worker.now", lambda: NOW)
-    with factory.begin() as db:
-        app = TelegramDiary.open(db, PILOT, OWNER, NOW)
-        feedback = app.record(
-            "feedback",
-            "example",
-            {
-                "audience": "beta",
-                "text": "Пример",
-                "context": {"screen": "today"},
-                "photos": ["first-file-id", "second-file-id"],
-                "miniapp_images": [base64.b64encode(image.getvalue()).decode()],
-            },
-        )
-        job = app.job("feedback_export", "share", {"ids": [feedback.id]})
-        db.flush()
-        key = job.id
-    assert claim(factory, PILOT, key, OWNER) == "feedback_export"
-
-    class Bot:
-        async def edit_message_reply_markup(self, **kwargs):
-            pass
-
-        async def download(self, file_id, *, destination, timeout):
-            Image.new("RGB", (240, 180), color=(90, 90, 90)).save(destination, format="JPEG")
-
-        async def send_document(self, chat, attachment, *, caption):
-            assert chat == OWNER and attachment.filename == "nutrium-feedback.zip"
-            with ZipFile(BytesIO(attachment.data)) as zipped:
-                raw = zipped.read("feedback.json")
-                assert b"file-id" not in raw
-                item = json.loads(raw)[0]
-                assert item["context"] == {"screen": "today"}
-                assert len(item["media"]) == 3
-                assert all(zipped.read(path).startswith(b"\xff\xd8") for path in item["media"])
-
-    asyncio.run(send_export(factory, PILOT, Bot(), OWNER, key))
-    with factory() as db:
-        assert db.get(Job, key).status == "done"

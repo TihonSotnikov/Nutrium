@@ -1,6 +1,6 @@
 # Nutrium
 
-Nutrium is a private nutrition diary delivered through Telegram. The user interface and user-facing messages are Russian; code, project documentation, and LLM instructions are English. Communicate with the owner in the language of their request.
+Nutrium is a private nutrition diary delivered as a Telegram Mini App. The bot launches the app and sends notifications; it has no separate diary interface. The user interface and user-facing messages are Russian; code, project documentation, and LLM instructions are English. Communicate with the owner in the language of their request.
 
 Prioritize usability, correctness, simplicity and maintainability. Critically assess existing solutions and proposals; avoid premature abstraction. Keep the core independent of frontend technology.
 

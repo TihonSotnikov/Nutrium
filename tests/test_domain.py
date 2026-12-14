@@ -14,7 +14,6 @@ from nutrium.domain import (
     eer,
     local_instant,
 )
-from nutrium.inputs import recipe_input
 from nutrium.integrations import gtin
 from nutrium.recognition import Label
 from validation.baseline import calorie_goal, evaluate_window, solve_macros, step_estimate
@@ -95,10 +94,6 @@ def test_label_portion_energy_and_recipe():
     assert Label(name="Этикетка", energy=418.4, energy_unit="kJ").pending()["nutrition"][
         "kcal"
     ] == pytest.approx(100)
-    recipe, meta = recipe_input("Плов; 800; 200; 1200; 60; 50; 100; 4")
-    assert recipe.actual().kcal == 300
-    assert meta["cooked_yield"] == 800 and meta["servings"] == 4
-    assert meta["nutrition_total"]["kcal"] == 1200
     assert gtin("4006381333931") == "4006381333931"
     assert gtin("4006381333930") is None
 

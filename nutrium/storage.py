@@ -58,6 +58,7 @@ class TelegramSession(Base):
         autoincrement=False,
     )
     chat: Mapped[int] = mapped_column(BigInteger, unique=True)
+    # Keep retired presentation columns for existing databases and compatible rollback.
     screen: Mapped[dict] = mapped_column(Json, default=dict)
     message_id: Mapped[int | None] = mapped_column(BigInteger)
     revision: Mapped[int] = mapped_column(default=0)

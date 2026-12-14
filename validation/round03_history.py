@@ -10,8 +10,8 @@ from pathlib import Path
 
 from sqlalchemy import event
 
-from nutrium.presentation import TelegramDiary
 from nutrium.storage import Base, sessions
+from nutrium.telegram_identity import TelegramDiary
 from validation.round03_fixture import load
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))

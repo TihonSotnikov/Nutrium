@@ -6,7 +6,7 @@ from test_miniapp_stage2 import FOOD, OWNER, SETTINGS, Client
 def test_runtime_fixture_removed_and_isolated_seed_duplicate_safe(factory):
     from datetime import UTC, datetime
 
-    from nutrium.presentation import TelegramDiary
+    from nutrium.telegram_identity import TelegramDiary
     from validation.round03_fixture import load
 
     client = Client(factory)

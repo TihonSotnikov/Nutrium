@@ -340,19 +340,14 @@ def queue_due(app):
         ):
             app.record("weight_gap_notice", gap, {"due": due.isoformat()})
             app.job(
-                "screen",
+                "reminder",
                 f"weight_gap:{gap}",
                 {
-                    "background": {
-                        "name": "today",
-                        "reminder": {
-                            "kind": "weight_gap",
-                            "gap": gap,
-                            "day": current.id,
-                            "scheduled": due.isoformat(),
-                            "clock": config.id,
-                        },
-                    }
+                    "kind": "weight_gap",
+                    "gap": gap,
+                    "day": current.id,
+                    "scheduled": due.isoformat(),
+                    "clock": config.id,
                 },
             )
     if not info.get("enabled") or not getattr(app, "can_weigh", True):

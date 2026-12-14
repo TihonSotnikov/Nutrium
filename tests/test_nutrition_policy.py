@@ -194,7 +194,6 @@ def test_goal_reached_gets_explicit_maintenance_confirmation(factory):
 
     from nutrium.scheduling import queue_due
     from nutrium.storage import Draft, Job
-    from nutrium.worker import background_screen
 
     settings = Settings(allowlist=str(OWNER))
     profile = PROFILE.model_copy(update={"goal_weight": 74})
@@ -211,7 +210,7 @@ def test_goal_reached_gets_explicit_maintenance_confirmation(factory):
         queue_due(app)
         job = db.scalar(select(Job).where(Job.kind == "proposal"))
         draft = app.owned(Draft, job.data["draft"])
-        assert "достигли" in background_screen(app, job, {})[1].title
+        assert app.proposal_valid(draft.data)
         assert draft and draft.data["goal_profile"]["goal"] == "maintain"
         assert app.profile.goal == "lose" and app.target().id == old.id
         app.confirm(draft.id, draft.version)

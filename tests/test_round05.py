@@ -13,10 +13,10 @@ from nutrium import mini_recognition, worker
 from nutrium.domain import ProfileData, RuleError
 from nutrium.integrations import Outcome
 from nutrium.mini_service import goal_estimate
-from nutrium.presentation import TelegramDiary
 from nutrium.recognition import Label, parse_mini_food, recover_mini_label
 from nutrium.scheduling import next_report, queue_due, request_report
 from nutrium.storage import Job, Record
+from nutrium.telegram_identity import TelegramDiary
 
 
 def test_calendar_goal(factory):

@@ -19,8 +19,8 @@ from nutrium.application import AmbiguousDay
 from nutrium.config import Settings
 from nutrium.domain import RuleError
 from nutrium.mini_service import day_info, execute
-from nutrium.presentation import TelegramDiary
 from nutrium.storage import sessions
+from nutrium.telegram_identity import TelegramDiary
 
 AUTH_TTL = 12 * 3600
 ASSETS = Path(__file__).resolve().parent.parent / "webapp" / "dist"

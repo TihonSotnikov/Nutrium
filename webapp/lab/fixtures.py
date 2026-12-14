@@ -6,8 +6,8 @@ from datetime import timedelta
 from nutrium.application import uid
 from nutrium.domain import Food
 from nutrium.mini_service import dispatch
-from nutrium.presentation import TelegramDiary
 from nutrium.storage import Entry, SavedMeal
+from nutrium.telegram_identity import TelegramDiary
 
 # Typical prepared-food portions in grams; approximate per-100-g macros.
 # Energy follows the same macro convention for every synthetic item.

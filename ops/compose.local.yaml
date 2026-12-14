@@ -6,7 +6,9 @@ x-local-app: &local-app
     - ./migrations:/app/migrations:ro
     - ./alembic.ini:/app/alembic.ini:ro
   environment:
+    DATABASE_URL: postgresql+psycopg://nutrium@database:5432/nutrium
     TEST_TELEGRAM_TOKEN: ${TEST_TELEGRAM_TOKEN:?Set TEST_TELEGRAM_TOKEN in the local .env}
+    MINIAPP_URL: ${NUTRIUM_TEST_MINIAPP_URL:-}
     ALLOWLIST: ${ALLOWLIST:?Set ALLOWLIST in the local .env}
     POLZA_KEY: ""
     NODUL_RECOGNITION_WEIGHT: "0"
@@ -27,4 +29,6 @@ services:
   bot:
     <<: *local-app
   worker:
+    <<: *local-app
+  miniapp:
     <<: *local-app

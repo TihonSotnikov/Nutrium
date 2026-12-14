@@ -4,16 +4,11 @@ import pytest
 from sqlalchemy import func, select
 
 from nutrium.config import Settings
-from nutrium.controller import handle_event
 from nutrium.domain import Food, Nutrition, ProfileData, RuleError, Target
-from nutrium.integrations import Outcome
 from nutrium.ops import replay
-from nutrium.presentation import TelegramDiary as Diary
-from nutrium.recognition import FoodCandidate, FoodRecognition
 from nutrium.scheduling import next_report, queue_due
-from nutrium.screens import render
-from nutrium.storage import Account, Draft, Entry, Job, Record, TelegramSession
-from nutrium.worker import claim, finish_recognition, prepare_recognition
+from nutrium.storage import Account, Draft, Entry, Job, Record
+from nutrium.telegram_identity import TelegramDiary as Diary
 
 OWNER = 818
 NOW = datetime(2026, 11, 25, 12, tzinfo=UTC)
@@ -29,7 +24,7 @@ FOOD = Food(
     basis=Nutrition(kcal=52, protein=0.3, fat=0.2, carbs=13.8),
 )
 TARGET = Target(kcal=2550, protein=110, fat=70, carbs=370)
-PILOT = Settings(pilot=True, allowlist=str(OWNER), admin_ids=str(OWNER), polza_key="")
+PILOT = Settings(pilot=True, allowlist=str(OWNER), polza_key="")
 
 
 def enroll(factory, settings=PILOT, now=NOW, *, profile=PROFILE):
@@ -37,44 +32,6 @@ def enroll(factory, settings=PILOT, now=NOW, *, profile=PROFILE):
         app = Diary.synthetic_account(db, settings, OWNER, now)
         target, _ = app.target_plan(profile)
         app.confirm_profile(profile, target)
-        app.show("today")
-        app.presentation.message_id = 100
-
-
-def test_manual_entry_callback_recovery(factory):
-    enroll(factory)
-    for key, action in (("1", "diary"), ("2", "form:food")):
-        with factory() as db:
-            rev = db.get(TelegramSession, OWNER).revision
-        assert (
-            handle_event(
-                factory, PILOT, OWNER, key, NOW, callback_data=f"{rev}~{action}", message_id=100
-            )
-            == "ok"
-        )
-    assert (
-        handle_event(factory, PILOT, OWNER, "3", NOW, raw="Яблоко; 40; г; 21; 0,2; 0,1; 5,5")
-        == "ok"
-    )
-    with factory() as db:
-        assert db.scalar(select(func.count()).select_from(Entry)) == 0
-        account = db.get(TelegramSession, OWNER)
-        draft = db.get(Draft, account.screen["id"])
-        click = f"{account.revision}~ok:{draft.version}"
-    assert (
-        handle_event(factory, PILOT, OWNER, "4", NOW, callback_data=click, message_id=100) == "ok"
-    )
-    assert (
-        handle_event(factory, PILOT, OWNER, "4", NOW, callback_data=click, message_id=100) == "ok"
-    )
-    assert (
-        handle_event(factory, PILOT, OWNER, "5", NOW, callback_data=click, message_id=100)
-        == "stale"
-    )
-    with factory() as db:
-        assert db.scalar(select(func.count()).select_from(Entry)) == 1
-        app = Diary.open(db, PILOT, OWNER, NOW)
-        assert render(app).plain_text()
 
 
 def test_confirm_after_boundary_edit_and_move(factory):
@@ -87,7 +44,6 @@ def test_confirm_after_boundary_edit_and_move(factory):
         key, version = draft.id, draft.version
         old_day = app.day_at(before).id
         assert draft.data["day"] == old_day
-        assert render(app, {"name": "draft", "id": key}).subtitle is None
     with factory.begin() as db:
         app = Diary.open(db, PILOT, OWNER, after)
         result = app.confirm(key, version)
@@ -125,6 +81,21 @@ def test_trial_restart_and_expiry(factory):
         assert app.access() == "expired"
         with pytest.raises(RuleError):
             app.new_food([FOOD])
+
+
+def test_manual_pins_survive_target_suspension(factory):
+    enroll(factory)
+    with factory.begin() as db:
+        app = Diary.open(db, PILOT, OWNER, NOW)
+        pins = {"kcal": 2200, "protein": 160, "fat": 80}
+        draft = app.manual_target_draft(pins)
+        app.confirm(draft.id, draft.version)
+        assert app.target_values(app.target()) == {**pins, "carbs": 210}
+        app.measure(app.day_at(NOW), "weight", 55)
+        assert app.target() is None and app.target_preferences() == pins
+        app.measure(app.day_at(NOW), "weight", 75)
+        regenerated, _ = app.target_plan()
+        assert regenerated.carbs == 210 and regenerated.fat == 80
 
 
 def test_delayed_schedule_and_reminder(factory):
@@ -246,39 +217,6 @@ def test_low_intake_requires_completion_and_response_is_idempotent(factory):
         assert not app.fact(app.resolve_day(day_id)).eligible
 
 
-def test_confirmation_requires_unique_quota_and_ignores_late_model(factory, monkeypatch):
-    config = Settings(pilot=True, allowlist=str(OWNER), polza_key="test", food_quota=1)
-    enroll(factory, config)
-    monkeypatch.setattr("nutrium.worker.now", lambda: NOW)
-    handle_event(factory, config, OWNER, "model-1", NOW, raw="Съел яблоко")
-    with factory() as db:
-        key = db.scalar(select(Job.id).where(Job.kind == "recognize"))
-    assert claim(factory, config, key, OWNER) == "recognize"
-    assert prepare_recognition(factory, config, OWNER, key, reserve=True)
-    with factory.begin() as db:
-        app = Diary.open(db, config, OWNER, NOW)
-        app.clear()
-    finish_recognition(
-        factory,
-        config,
-        OWNER,
-        key,
-        Outcome(
-            FoodRecognition(candidates=[FoodCandidate(kind="food", foods=[FOOD])]), {"result": "ok"}
-        ),
-        None,
-        1,
-    )
-    with factory.begin() as db:
-        app = Diary.open(db, config, OWNER, NOW)
-        assert not app.open_drafts()
-        assert app.record("quota", key).data["state"] == "released"
-        assert not app.entries(app.day_at(NOW))
-        app.reserve_food("manual-test")
-        with pytest.raises(RuleError):
-            app.reserve_food("over")
-
-
 def test_delete_replay_restored_snapshot(factory, tmp_path):
     enroll(factory)
     journal = tmp_path / "deletions.jsonl"
@@ -302,7 +240,6 @@ def test_delete_replay_restored_snapshot(factory, tmp_path):
 @pytest.mark.parametrize("age", [16, 30])
 def test_observation_proposal_activation_and_correction(factory, age):
     from nutrium.analytics import energy_status
-    from nutrium.worker import background_screen
 
     profile = PROFILE.model_copy(update={"birth": NOW.date().replace(year=NOW.year - age)})
     enroll(factory, profile=profile)
@@ -336,7 +273,7 @@ def test_observation_proposal_activation_and_correction(factory, age):
         assert app.daily_check() is None
         job = db.scalar(select(Job).where(Job.kind == "proposal"))
         draft = app.owned(Draft, job.data["draft"])
-        assert background_screen(app, job, {}) is not None
+        assert app.proposal_valid(draft.data)
         assert draft.data["transition"]
         assert app.target().id == old.id
         app.confirm(draft.id, draft.version)
@@ -362,7 +299,6 @@ def test_observation_proposal_activation_and_correction(factory, age):
 
 
 def test_corrected_observation_can_notify_again_for_the_same_calorie_target(factory):
-    from nutrium.worker import background_screen
 
     enroll(factory)
     first = NOW + timedelta(days=1)
@@ -381,13 +317,12 @@ def test_corrected_observation_can_notify_again_for_the_same_calorie_target(fact
                 old_id = job.data["draft"]
                 old = app.owned(Draft, old_id)
                 kcal = old.data["target"]["kcal"]
-                assert background_screen(app, job, {}) is not None
+                assert app.proposal_valid(old.data)
             elif offset == 29:
                 app.set_intake_status(app.day_at(first + timedelta(days=9)).id, "complete")
                 old = app.owned(Draft, old_id)
                 assert not app.proposal_valid(old.data)
                 job = db.scalar(select(Job).where(Job.kind == "proposal"))
-                assert background_screen(app, job, {}) is None
                 queue_due(app)
                 assert app.proposal().data["target"]["kcal"] == kcal
                 assert len(db.scalars(select(Job).where(Job.kind == "proposal")).all()) == 1
@@ -401,7 +336,6 @@ def test_corrected_observation_can_notify_again_for_the_same_calorie_target(fact
         draft = app.owned(Draft, new.data["draft"])
         assert draft.data["target"]["kcal"] == kcal
         assert app.proposal_valid(draft.data)
-        assert background_screen(app, new, {}) is not None
         assert app.target().id == active
 
 
@@ -463,62 +397,6 @@ def test_adaptive_offer_keeps_active_target_until_approved(factory, observed, ma
         assert not draft.data["transition"]
         app.confirm(draft.id, draft.version)
         assert app.target().kcal == old.kcal + adjustment
-
-
-def test_two_intents_keep_weight_independent(factory):
-    enroll(factory)
-    with factory.begin() as db:
-        app = Diary.open(db, PILOT, OWNER, NOW)
-        draft = app.new_food([FOOD, FOOD], day="yesterday")
-        app.confirm(draft.id, draft.version)
-    assert (
-        handle_event(
-            factory, PILOT, OWNER, "two", NOW, raw="Запиши вес 76,2 кг и перенеси яблоко на вчера"
-        )
-        == "ok"
-    )
-    with factory.begin() as db:
-        app = Diary.open(db, PILOT, OWNER, NOW)
-        by_kind = {draft.kind: draft for draft in app.open_drafts()}
-        assert len(by_kind["reference"].data["candidates"]) == 2
-        assert not any(draft.kind == "measure" for draft in by_kind.values())
-        assert app.latest_weight() == pytest.approx(76.2)
-        assert by_kind["reference"].state == "open"
-
-
-def test_feedback_text_only_preserves_draft(factory):
-    enroll(factory)
-    with factory.begin() as db:
-        app = Diary.open(db, PILOT, OWNER, NOW)
-        draft = app.new_food([FOOD])
-        app.show("draft", id=draft.id, back={"name": "today"})
-    handle_event(factory, PILOT, OWNER, "feedback", NOW, raw="/feedback")
-    handle_event(factory, PILOT, OWNER, "feedback-text", NOW, raw="Проверьте карточку.")
-    with factory.begin() as db:
-        app = Diary.open(db, PILOT, OWNER, NOW)
-        revision = app.presentation.revision
-        assert not app.account.settings.get("diagnostics")
-    assert (
-        handle_event(
-            factory,
-            PILOT,
-            OWNER,
-            "feedback-confirm",
-            NOW,
-            callback_data=f"{revision}~feedback_send",
-            message_id=100,
-        )
-        == "ok"
-    )
-    with factory.begin() as db:
-        app = Diary.open(db, PILOT, OWNER, NOW)
-        feedback = db.scalar(app.records("feedback"))
-        assert feedback.data["text"] == "Проверьте карточку."
-        assert feedback.data["context"]["screen"] == "draft"
-        assert feedback.data["context"]["operation"] == draft.id
-        assert not feedback.data["photos"]
-        assert app.presentation.screen["id"] == draft.id
-        assert app.owned(Draft, draft.id).state == "open"
 
 
 def test_observed_expenditure_across_real_daylight_saving_boundary(factory):

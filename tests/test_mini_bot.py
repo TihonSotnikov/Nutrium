@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from nutrium.mini_bot import launch_markup, launch_url
+from nutrium.telegram import launch_markup, launch_url
 
 
 @pytest.mark.parametrize(

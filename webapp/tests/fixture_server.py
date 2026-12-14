@@ -37,7 +37,6 @@ with TemporaryDirectory(prefix="nutrium-browser-") as path:
         test_telegram_token="123456:browser-fixture",
         telegram_token="",
         allowlist="70123,70124,70125,70126,70127,70128,70129,70130,70131,70132,70133,70134,70135,70136,70137,70138,70139,70140,70141,70142,70143,70144,70145,70146,70147,70148,70149,70150,70151,70152,70153,70154,70155,70156,70157,70158,70159,70160,70161,70162,70163,70164,70165,70166",
-        admin_ids="70123,70129",
         admin_password_verifier=password_verifier("123456789", b"browser-fixture-salt"),
         polza_key="",
         catalog_enabled=False,
@@ -77,7 +76,7 @@ with TemporaryDirectory(prefix="nutrium-browser-") as path:
         except (ValueError, KeyError, TypeError):
             chat = None
         if body.get("action") == "test_seed_history" and chat == 70124:
-            from nutrium.presentation import TelegramDiary
+            from nutrium.telegram_identity import TelegramDiary
             from validation.round03_fixture import load
 
             with factory.begin() as db:

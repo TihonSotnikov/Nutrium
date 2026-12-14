@@ -21,7 +21,6 @@ from nutrium.integrations import (
     transcribe,
 )
 from nutrium.mini_service import flat, media_image, open_draft, select_day
-from nutrium.presentation import TelegramDiary
 from nutrium.providers import RouteCircuit, route_order
 from nutrium.recognition import (
     Label,
@@ -32,6 +31,7 @@ from nutrium.recognition import (
     update_food_drafts,
 )
 from nutrium.storage import Draft, Job
+from nutrium.telegram_identity import TelegramDiary
 
 ROUTE_CIRCUIT = RouteCircuit()
 

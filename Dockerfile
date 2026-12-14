@@ -18,7 +18,7 @@ LABEL org.opencontainers.image.version=$NUTRIUM_VERSION
 ENV NUTRIUM_RELEASE=$NUTRIUM_RELEASE
 ENV NUTRIUM_VERSION=$NUTRIUM_VERSION
 COPY --from=uv /uv /usr/local/bin/uv
-ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 MPLCONFIGDIR=/tmp/matplotlib
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 COPY pyproject.toml uv.lock .python-version ./

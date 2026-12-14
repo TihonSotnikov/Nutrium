@@ -35,7 +35,6 @@ class Settings(BaseSettings):
     additional_recognition_routes: list[ChatRoute] = Field(default_factory=list)
     voice_model: str = "openai/whisper-large-v3-turbo"
     allowlist: str = ""
-    admin_ids: str = ""
     admin_password_verifier: SecretStr = SecretStr("")
     pilot: bool = True
     beta_tools: bool = True
@@ -92,10 +91,6 @@ class Settings(BaseSettings):
     @property
     def allowed_ids(self) -> set[int]:
         return {int(value.strip()) for value in self.allowlist.split(",") if value.strip()}
-
-    @property
-    def administrator_ids(self) -> set[str]:
-        return {value.strip() for value in self.admin_ids.split(",") if value.strip()}
 
     @property
     def legal_links(self) -> dict[str, str]:
@@ -190,6 +185,19 @@ class Settings(BaseSettings):
         return self.test_telegram_token if self.synthetic else self.telegram_token
 
     def check_deployment(self):
+        url = urlsplit(self.miniapp_url)
+        if (
+            url.scheme != "https"
+            or not url.hostname
+            or url.username
+            or url.password
+            or url.query
+            or url.fragment
+            or any(character.isspace() for character in self.miniapp_url)
+        ):
+            raise RuntimeError(
+                "MINIAPP_URL must be an HTTPS application URL without credentials or query."
+            )
         if not self.synthetic and not self.pilot:
             raise RuntimeError("Real traffic requires the closed-beta allowlist.")
         if self.pilot and not self.allowed_ids:

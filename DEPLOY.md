@@ -110,13 +110,12 @@ secrets and deletion journal.
 
 ### Pilot administration and diagnostics
 
-Configure `ADMIN_IDS` as a comma-separated list of trusted Telegram IDs already in
-`ALLOWLIST`. Pilot participants can submit feedback. Administrators can view and export
-shared pilot feedback, view usage and change limits. `/admin` shows participant and food-entry
-totals and seven days of provider attempts and reported costs in rubles. Unpriced attempts are counted
-separately. The administrator can change the three limits immediately or enter `сбросить` to
-restore the environment default. The limits are global settings for the pilot. `BETA_TOOLS=false`
-disables pilot feedback, privileged operations, and database limit overrides.
+Configure the private `ADMIN_PASSWORD_VERIFIER` for the Mini App admin panel.
+Pilot participants can submit feedback. Administrator grants are account- and
+generation-bound, expire after one day and are invalidated when the verifier changes.
+Provider attempt counts include unknown costs separately. The retired chat-admin
+commands are unavailable; existing database quota overrides remain effective when
+pilot beta tools are enabled.
 
 The operator command also reports queue health and provider outcomes.
 
@@ -126,7 +125,7 @@ docker compose exec -T worker python -m nutrium.ops metrics
 
 The current defaults are `FOOD_QUOTA=12` model-assisted tasks per `FOOD_QUOTA_HOURS=6`
 rolling hours, and `PROVIDER_CALLS_PER_ACCOUNT=120` and `PROVIDER_CALLS_GLOBAL=1200`
-per rolling 24 hours. The provider caps count attempts, including onboarding, retries and
+per rolling 24 hours. The provider caps count attempts, including recognition, voice, retries and
 attempts with unknown outcomes or prices. Both windows are independent of the diary clock.
 The provider caps are operational pilot guardrails, not a financial spending ceiling; revisit
 them using measured attempt rates and billed costs before adding more participants.
@@ -139,12 +138,11 @@ allowlisted technical events (15 minutes). Device details are limited to Telegra
 [documented Android user-agent suffix](https://core.telegram.org/bots/webapps#additional-data-in-user-agent)
 when available. No raw user agent, diary content, credentials, or request/provider
 bodies are included. User-selected screenshots are separate. Admin report copying
-includes the text and diagnostic context. Feedback retention is 30 days; legacy bot
-diagnostics remain compatible. Historical integration evidence is retained privately.
+includes the text and diagnostic context. Feedback retention is 30 days; previously stored feedback remains readable. Historical integration evidence is retained privately.
 
 ### Legal links and launch preparation
 
-The welcome presents one legal link opening the in-chat terms and privacy screen. That screen
+The welcome presents one legal link opening the Mini App terms and privacy screen. That screen
 explains the data Nutrium stores and the data it sends to enabled providers. It lists the
 configured legal documents when published. The pilot text explains that proceeding to the
 questionnaire does not record consent while those documents are unpublished.
@@ -183,28 +181,28 @@ image. Do not configure a fixture override.
 
 ## Local Telegram testing
 
-Copy [`.env.example`](.env.example) to `.env`, set a local `POSTGRES_PASSWORD`,
-populate `ALLOWLIST` with tester IDs, and configure a dedicated
-`TEST_TELEGRAM_TOKEN`. Use a separate Compose project and database volume.
+Use the browser and Lab suites for ordinary local verification. For an explicitly
+authorized Telegram test, configure a dedicated `TEST_TELEGRAM_TOKEN`, tester
+`ALLOWLIST`, local PostgreSQL password, and `NUTRIUM_TEST_MINIAPP_URL` pointing
+to an isolated HTTPS test origin. Use a separate Compose project and database
+volume; never reuse the running product's bot, origin or database. Route the
+test origin to the local Mini App port (8080 by default).
 
 ```sh
-docker compose -p nutrium-local -f compose.yaml -f ops/compose.local.yaml up -d --build --wait bot worker
+docker compose -p nutrium-local -f compose.yaml -f ops/compose.local.yaml up -d --build --wait bot worker miniapp
 ```
 
-The override binds PostgreSQL to localhost port 5432 and mounts the local Python
-source, migrations and Alembic config read-only. Compose migrates before starting
-the bot and worker. On macOS, `ops/run-local.command` uses Colima for PostgreSQL and
-runs both Python processes on the host so Telegram traffic follows the host's VPN
-route. It requires dependencies installed with `uv sync --locked` and writes
-`logs/local.log`.
+The override selects synthetic mode, disables provider and catalogue calls, and
+binds PostgreSQL to localhost port 5432. Compose migrates before starting
+application services. No host-only chat launcher is needed.
 
 For release rehearsals, verify the Compose project, database volume, bot identity
 with `getMe`, webhook state and other pollers. Validate the candidate's effective
 `Settings().check_deployment()`, migration and backup restore in isolation.
-A fresh database starts with empty accounts, entries and jobs. Check both service
+A fresh database starts with empty accounts, entries and jobs. Check service
 health checks and restart counts. Exercise Polza text, photo, label and voice and
 catalogue lookup in a separate allowlisted real-mode test deployment with its own
-bot and database. [Telegram verification](docs/telegram.md#verification)
+bot and database. Verify launch, signed Mini App access and notification deep links on the physical client.
 
 ## Release workflow
 
