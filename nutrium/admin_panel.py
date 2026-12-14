@@ -13,7 +13,14 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 
 from nutrium.domain import RuleError
-from nutrium.storage import Account, Entry, ModelCost, Record, TelegramSession
+from nutrium.storage import (
+    Account,
+    Entry,
+    ModelCost,
+    ProviderBalanceRecord,
+    Record,
+    TelegramSession,
+)
 from nutrium.weekly_survey import QUESTIONS, SECTIONS
 
 _balance_cache = {}
@@ -323,17 +330,27 @@ def feedback(app, *, detail=None):
     ]
 
 
+def lock_balances(app):
+    if app.db.bind.dialect.name == "postgresql":
+        app.db.execute(select(func.pg_advisory_xact_lock(3, 1)))
+
+
+def balance_record(app, kind, key, data=None):
+    row = app.db.get(ProviderBalanceRecord, (kind, key))
+    if row is None and data is not None:
+        row = ProviderBalanceRecord(kind=kind, key=key, created=app.now, data=data)
+        app.db.add(row)
+    return row
+
+
 def manual_balances(app):
     rows = app.db.scalars(
-        select(Record).where(Record.kind == "admin_balance").order_by(Record.created.desc())
+        select(ProviderBalanceRecord).where(ProviderBalanceRecord.kind == "admin_balance")
     ).all()
-    result = {}
-    for row in rows:
-        result.setdefault(
-            row.key,
-            {"amount": row.data["amount"], "at": row.created.isoformat(), "source": "manual"},
-        )
-    return result
+    return {
+        row.key: {"amount": row.data["amount"], "at": row.created.isoformat(), "source": "manual"}
+        for row in rows
+    }
 
 
 def nodul_counter(app):
@@ -381,12 +398,7 @@ def nodul_counter(app):
 
 
 def nodul_ledger(app):
-    return app.db.scalar(
-        select(Record)
-        .where(Record.kind == "admin_nodul_balance")
-        .order_by(Record.created.desc())
-        .limit(1)
-    )
+    return balance_record(app, "admin_nodul_balance", "wallet")
 
 
 def nodul_balance(app):
@@ -441,9 +453,8 @@ def change_nodul_balance(app, action, data):
         raise RuleError("Некорректный идентификатор операции.") from error
     if amount is None or amount > 1_000_000 or (action == "admin_nodul_topup" and amount == 0):
         raise RuleError("Проверьте количество PnP.")
-    if app.db.bind.dialect.name == "postgresql":
-        app.db.execute(select(func.pg_advisory_xact_lock(3, 1)))
-    receipt = app.record("admin_nodul_op", operation)
+    lock_balances(app)
+    receipt = balance_record(app, "admin_nodul_op", operation)
     if receipt:
         if receipt.data != {"action": action, "amount": amount}:
             raise RuleError("Идентификатор уже использован.")
@@ -451,14 +462,14 @@ def change_nodul_balance(app, action, data):
     row = nodul_ledger(app)
     if action == "admin_nodul_set":
         if row is None:
-            row = app.record("admin_nodul_balance", "wallet", {})
+            row = balance_record(app, "admin_nodul_balance", "wallet", {})
         row.created = app.now
         row.data = {"confirmed_pnp": amount, "topups_pnp": 0, "counter": nodul_counter(app)}
     else:
         if row is None:
             raise RuleError("Сначала укажите текущий баланс.")
         row.data = {**row.data, "topups_pnp": row.data.get("topups_pnp", 0) + amount}
-    app.record("admin_nodul_op", operation, {"action": action, "amount": amount})
+    balance_record(app, "admin_nodul_op", operation, {"action": action, "amount": amount})
     return {"ok": True}
 
 
@@ -467,9 +478,8 @@ def balances(app):
 
     import httpx
 
+    lock_balances(app)
     manual = manual_balances(app)
-    if app.db.bind.dialect.name == "postgresql":
-        app.db.execute(select(func.pg_advisory_xact_lock(3, 1)))
     manual["nodul"] = nodul_balance(app)
     if app.settings.synthetic:
         return manual
@@ -572,7 +582,8 @@ def dispatch(app, action, data):
         amount = number(data.get("amount"))
         if key not in ("polza", "routerai") or amount is None:
             raise RuleError("Проверьте баланс.")
-        row = app.record("admin_balance", key, {})
+        lock_balances(app)
+        row = balance_record(app, "admin_balance", key, {})
         row.data = {"amount": amount}
         row.created = app.now
         return {"ok": True}

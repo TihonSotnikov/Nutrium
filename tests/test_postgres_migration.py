@@ -1,4 +1,5 @@
 import os
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -8,7 +9,16 @@ from sqlalchemy import inspect, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.schema import CreateSchema, DropSchema
 
-from nutrium.storage import Account, Job, ModelCost, TargetVersion, TelegramSession, sessions
+from nutrium.storage import (
+    Account,
+    Job,
+    ModelCost,
+    ProviderBalanceRecord,
+    Record,
+    TargetVersion,
+    TelegramSession,
+    sessions,
+)
 
 
 def test_upgrade_populated_0002(monkeypatch):
@@ -53,6 +63,49 @@ def test_upgrade_populated_0002(monkeypatch):
                 VALUES ('legacy-job', 1, now(), '{"result": "ok", "category": "food"}')
                 """
             )
+        command.upgrade(Config("alembic.ini"), "0004")
+        instant = datetime(2026, 1, 1, tzinfo=UTC)
+        wallet = {
+            "confirmed_pnp": 12,
+            "topups_pnp": 3,
+            "counter": {"usage": 2, "reset": None, "period": "lifetime", "key": "fixture"},
+            "last_usage": 2.5,
+        }
+        receipt = {"action": "admin_nodul_topup", "amount": 3}
+        operation = uuid4().hex
+        with factory.begin() as db:
+            db.add(Account(id=13, generation="other", created=instant))
+            db.flush()
+            for owner, kind, key, created, data in (
+                (12, "admin_balance", "polza", instant, {"amount": 100}),
+                (13, "admin_balance", "polza", instant + timedelta(seconds=1), {"amount": 200}),
+                (12, "admin_nodul_balance", "wallet", instant, {"confirmed_pnp": 10}),
+                (13, "admin_nodul_balance", "wallet", instant + timedelta(seconds=1), wallet),
+                (13, "admin_nodul_op", operation, instant, receipt),
+            ):
+                db.add(
+                    Record(
+                        owner=owner, id=uuid4().hex, kind=kind, key=key, created=created, data=data
+                    )
+                )
+        collision = uuid4().hex
+        with factory.begin() as db:
+            db.add(
+                Record(
+                    owner=12,
+                    id=collision,
+                    kind="admin_nodul_op",
+                    key=operation,
+                    created=instant,
+                    data={**receipt, "amount": 4},
+                )
+            )
+        with pytest.raises(RuntimeError, match="Conflicting historical provider operation"):
+            command.upgrade(Config("alembic.ini"), "head")
+        with factory.begin() as db:
+            assert "provider_balance_records" not in inspect(db.connection()).get_table_names()
+            assert len(db.scalars(select(Record)).all()) == 6
+            db.delete(db.get(Record, collision))
         command.upgrade(Config("alembic.ini"), "head")
         with factory.begin() as db:
             assert db.get(Account, 12).profile == {"height": 177}
@@ -61,6 +114,13 @@ def test_upgrade_populated_0002(monkeypatch):
             assert state.screen == {"name": "today"}
             assert db.get(Job, "legacy-job").created == db.get(Job, "legacy-job").due
             assert db.get(ModelCost, ("legacy-job", 1)).owner is None
+            balance = db.get(ProviderBalanceRecord, ("admin_balance", "polza"))
+            assert balance.data == {"amount": 200}
+            assert balance.created == instant + timedelta(seconds=1)
+            assert db.get(ProviderBalanceRecord, ("admin_nodul_balance", "wallet")).data == wallet
+            assert db.get(ProviderBalanceRecord, ("admin_nodul_op", operation)).data == receipt
+            assert len(db.scalars(select(Record)).all()) == 5
+            db.delete(db.get(Account, 13))
             legacy = db.get(TargetVersion, "legacy-target")
             assert legacy.kcal == 2000
             db.add(
@@ -77,6 +137,9 @@ def test_upgrade_populated_0002(monkeypatch):
             )
         with factory() as db:
             assert db.get(TargetVersion, "rounded").kcal == 2000
+            assert db.get(ProviderBalanceRecord, ("admin_balance", "polza")).data == {"amount": 200}
+            assert db.get(ProviderBalanceRecord, ("admin_nodul_balance", "wallet")).data == wallet
+            assert db.get(ProviderBalanceRecord, ("admin_nodul_op", operation)).data == receipt
             columns = {
                 column["name"] for column in inspect(db.connection()).get_columns("accounts")
             }
@@ -102,8 +165,6 @@ def test_fresh_install_reaches_head(monkeypatch):
     try:
         command.upgrade(Config("alembic.ini"), "head")
         with factory.begin() as db:
-            from datetime import UTC, datetime
-
             from nutrium.application import Diary
             from nutrium.config import Settings
 
@@ -115,6 +176,7 @@ def test_fresh_install_reaches_head(monkeypatch):
                 "telegram_sessions",
                 "jobs",
                 "model_costs",
+                "provider_balance_records",
                 "drafts",
             }
     finally:

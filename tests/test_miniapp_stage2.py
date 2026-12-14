@@ -1892,3 +1892,25 @@ def test_account_deletion_retains_unattributed_provider_expenses(factory):
     assert sum(b["reported"] for b in other.send("admin_expenses")["buckets"]) == 2.5
     rows = other.send("admin_testers")
     assert all(t["chat"] != str(OWNER) and not t["costs"] for t in rows)
+
+
+def test_shared_wallet_and_receipts_survive_administrator_deletion(factory):
+    c, other = Client(factory), Client(factory, OTHER)
+    c.enroll()
+    other.enroll()
+    for client in (c, other):
+        assert client.send("admin_login", {"password": "test-admin-password"})["ok"]
+    other.send("admin_balance_set", {"provider": "polza", "amount": 100})
+    c.send("admin_balance_set", {"provider": "polza", "amount": 200})
+    c.send("admin_nodul_set", {"amount_pnp": 10, "operation": uuid4().hex})
+    topup = {"amount_pnp": 2, "operation": uuid4().hex}
+    c.send("admin_nodul_topup", topup)
+    c.send("delete_account", {"confirm": True})
+    balances = other.send("admin_balances")
+    assert balances["polza"]["amount"] == 200
+    assert balances["nodul"]["amount_pnp"] == 12
+    other.send("admin_nodul_topup", topup)
+    other.send("admin_nodul_topup", {**topup, "amount_pnp": 3}, status=400)
+    assert other.send("admin_balances")["nodul"]["amount_pnp"] == 12
+    other.send("admin_nodul_topup", {"amount_pnp": 1, "operation": uuid4().hex})
+    assert other.send("admin_balances")["nodul"]["amount_pnp"] == 13

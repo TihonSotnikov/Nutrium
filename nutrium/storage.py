@@ -222,6 +222,16 @@ class PilotLimit(Base):
     __table_args__ = (CheckConstraint("value >= 0", name="nonnegative_pilot_limit"),)
 
 
+class ProviderBalanceRecord(Base):
+    """Shared wallet state and operation receipts, independent of administrator accounts."""
+
+    __tablename__ = "provider_balance_records"
+    kind: Mapped[str] = mapped_column(String(24), primary_key=True)
+    key: Mapped[str] = mapped_column(String(180), primary_key=True)
+    created: Mapped[datetime] = mapped_column(Instant)
+    data: Mapped[dict] = mapped_column(Json)
+
+
 def effective_limit(db, settings, name):
     if settings.pilot and settings.beta_tools:
         override = db.get(PilotLimit, name)

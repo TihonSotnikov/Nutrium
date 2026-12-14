@@ -260,6 +260,8 @@ cache for HTML/API; generated Vite asset names include content hashes.
 
 Verify a fresh launch through Telegram, including a previously issued launch link, and resuming an existing client. Compare the loaded version and, when investigating discrepancies, its diagnostic release fingerprint with `/release`. Verify the served HTML and assets, including a lazy-loaded appearance. A launch URL or healthy server alone does not identify a bundle already loaded on a phone. Preserve unfinished work and check compatibility with the preceding client during the transition; if older assets are needed, retain only the necessary preceding assets within the disk budget. Exercise a real two-build transition and rollback when changing update mechanics. Do not claim physical-device validation without observing it.
 
+Migration `0005` copies the latest effective shared wallet values and operation receipts into `provider_balance_records`, without removing legacy records. Conflicting historical operation IDs stop the migration for review. After new balance writes, an older application would read stale account-scoped balances; use a compatible forward fix rather than downgrading or restoring an older database to roll back the application.
+
 ## Single-server backup and restoration
 
 The closed pilot accepts the risk of losing test data if the entire VPS is lost. Preserve data during ordinary operations, but keep the existing lightweight local backup system; no external user-data archive or additional server is required at this stage. Reassess recovery targets, independent backups and retention before public operation or when the value of the data or commitments to users change.
