@@ -1664,7 +1664,16 @@ class Diary:
             "settings": {
                 key: value
                 for key, value in self.account.settings.items()
-                if key in ("report", "weight", "weight_recording", "weight_gap", "diagnostics", "appearance")
+                if key
+                in (
+                    "report",
+                    "weight",
+                    "weight_recording",
+                    "weight_gap",
+                    "diagnostics",
+                    "appearance",
+                    "meal_plan",
+                )
             },
             "diary": [
                 {

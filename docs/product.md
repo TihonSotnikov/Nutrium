@@ -85,4 +85,3 @@ The shared About content is available from welcome and Settings in every mode. E
 These are not new requirements or permission to change behavior. Resolve consequential product ambiguity with the owner before changing the affected contract; correct verified implementation gaps without inventing requirements.
 
 - Earlier approved common restricted-mode intent did not include condition-specific suppression, but stored eating-disorder profiles still suppress numerical food displays and weighing. New general affirmative circumstances answers use a common risk flag, and existing specific restrictions survive unrelated edits or skipped answers. Retain safeguards; reconcile intended behavior and evidence before changing them.
-- The structured account export omits meal-plan preferences; reconcile export coverage during the data lifecycle review. Verify that global cost accounting survives account deletion without tester attribution.

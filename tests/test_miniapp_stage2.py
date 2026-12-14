@@ -1858,3 +1858,32 @@ def test_nodul_balance_counter_topup_reconciliation(factory, monkeypatch):
     b = c.send("admin_balances")["nodul"]
     assert b["source"] == "calculated" and b["topups_pnp"] == 0
     assert b["amount_pnp"] == pytest.approx(11.5)
+
+
+def test_account_deletion_retains_unattributed_provider_expenses(factory):
+    from nutrium.storage import ModelCost
+
+    c, other = Client(factory), Client(factory, OTHER)
+    c.enroll()
+    other.enroll()
+    assert other.send("admin_login", {"password": "test-admin-password"})["ok"]
+    task = uuid4().hex
+    with factory.begin() as db:
+        app = TelegramDiary.for_chat(db, SETTINGS, OWNER, datetime.now(UTC))
+        db.add(
+            ModelCost(
+                owner=app.owner,
+                task=task,
+                attempt=1,
+                created=app.now,
+                data={"provider": "polza", "cost_rub": 2.5, "result": "ok"},
+            )
+        )
+    assert other.send("admin_provider_stats")["polza"]["reported"] == 2.5
+    c.send("delete_account", {"confirm": True})
+    with factory() as db:
+        assert db.get(ModelCost, (task, 1)).owner is None
+    assert other.send("admin_provider_stats")["polza"]["reported"] == 2.5
+    assert sum(b["reported"] for b in other.send("admin_expenses")["buckets"]) == 2.5
+    rows = other.send("admin_testers")
+    assert all(t["chat"] != str(OWNER) and not t["costs"] for t in rows)

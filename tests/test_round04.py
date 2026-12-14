@@ -164,7 +164,8 @@ def test_all_history_retains_old_explicit_zero_without_a_food_entry(factory):
 def test_expired_access_preserves_export_and_deletion(factory, monkeypatch):
     monkeypatch.setattr(SETTINGS, "pilot", False)
     c = Client(factory)
-    c.enroll()
+    plan = {**c.enroll()["meal_plan"], "enabled": True}
+    c.send("settings", {"meal_plan": plan})
     with factory.begin() as db:
         app = TelegramDiary.for_chat(db, SETTINGS, OWNER, datetime.now(UTC))
         app.account.trial_until = app.now - timedelta(days=1)
@@ -172,7 +173,8 @@ def test_expired_access_preserves_export_and_deletion(factory, monkeypatch):
     boot = c.send("bootstrap")
     assert boot["access"] == "expired"
     assert not boot.get("diary")
-    assert c.send("export")
+    exported = c.send("export")
+    assert exported["settings"]["meal_plan"] == plan
     c.send("abandon_food", status=400)
     c.send("delete_account", {"confirm": True})
     assert c.send("bootstrap")["access"] == "onboarding"
