@@ -1697,11 +1697,15 @@ def test_password_admin_panel_expiry_scope_costs_and_rate_limits(factory):
             "admin_surveys",
             "admin_feedback",
             "admin_balances",
+            "admin_system_status",
         ):
             client.send(action, status=400)
     assert c.send("admin_login", {"password": "test-admin-password"})["ok"]
     assert c.send("admin_status")["unlocked"]
     assert other.send("admin_status")["unlocked"] is False
+    system = c.send("admin_system_status")
+    assert system["oldest_ready_seconds"] >= 0
+    other.send("admin_system_status", status=400)
     now = datetime.now(UTC)
     with factory.begin() as db:
         app = TelegramDiary.for_chat(db, SETTINGS, OWNER, now)

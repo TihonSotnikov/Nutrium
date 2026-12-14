@@ -72,6 +72,7 @@ test('admin panel: password, provider filters, feedback and authorization',async
  await page.goto('/');await expect(heading(page,'Дневник')).toBeVisible();await api('bootstrap');
  expect((await request('admin_feedback')).status).toBe(400);
  expect((await request('admin_expenses')).status).toBe(400);
+ expect((await request('admin_system_status')).status).toBe(400);
  await button(page,'Настройки').click();await button(page,'Админ-панель').click();
  const panel=page.locator('[data-admin-panel]');
  await expect(panel.getByRole('heading',{name:'Вход в админ-панель'})).toBeVisible();
@@ -98,6 +99,20 @@ test('admin panel: password, provider filters, feedback and authorization',async
  await panel.getByRole('button',{name:'День',exact:true}).click();await expect(total).toContainText('1,25');
  await panel.getByRole('button',{name:'Месяц',exact:true}).click();await expect(total).toContainText('1,25');
  await narrow(page);await screenshot(page,'admin-expenses');
+ await panel.getByRole('button',{name:'Состояние',exact:true}).click();
+ await expect(panel.getByRole('heading',{name:'Состояние системы'})).toBeVisible();
+ await expect(panel.getByText('Нет свежих данных сервера. Состояние компонентов неизвестно.')).toBeVisible();
+ await narrow(page);
+ await page.route('**/api',async route=>{
+   if(route.request().postDataJSON().action!=='admin_system_status'){await route.fallback();return;}
+   const response=await route.fetch();const json=await response.json();const now=new Date().toISOString();
+   json.result.host={observed_at:now,services:{miniapp:'healthy',bot:'healthy',database:'healthy',worker:'unhealthy'},memory:{total:1024**3,available:256*1024**2},disk:{total:10*1024**3,available:1024**3},backup_at:now};
+   await route.fulfill({response,json});
+ });
+ await panel.getByRole('button',{name:'Обновить',exact:true}).click();
+ await expect(panel.getByText('Не пройдена',{exact:true})).toBeVisible();
+ await expect(panel.getByRole('heading',{name:'Ресурсы сервера'})).toBeVisible();
+ await narrow(page);await screenshot(page,'admin-system-status');
  await panel.getByRole('button',{name:'Тестировщики',exact:true}).click();await expect(panel.getByText('Начали тестирование',{exact:true})).toBeVisible();
  await panel.getByRole('button',{name:'Опросы',exact:true}).click();await expect(panel.getByText('Рейтинг оформлений',{exact:true})).toBeVisible();
  await panel.getByRole('button',{name:'Отзывы',exact:true}).click();await expect(panel.getByText('Отзывов пока нет.')).toBeVisible();

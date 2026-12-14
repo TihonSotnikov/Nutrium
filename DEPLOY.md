@@ -332,6 +332,21 @@ Keep actual host identities, service overrides, provider credentials and partici
 
 For small hosts, build and test on a separate machine for the target architecture. Record the image identity, measure available space, stream the image rather than storing a second archive on the VPS, and clean only verified obsolete Nutrium artifacts. Preserve effective private Compose overrides, credentials and persistent storage.
 
+## Operational monitoring
+
+Use the password-gated admin panel's «Состояние» section for on-demand operational observations and an independent external HTTPS `/health` monitor (e.g. UptimeRobot free tier) with owner mobile/email alerts. Verify alert delivery during setup. Neither container health nor external HTTP availability proves that every user journey works. Diagnose incidents using the affected behavior, actual release, health, bounded logs, queue state and relevant user-provided diagnostic evidence; do not expose credentials or diary contents. No paid probes or historical infrastructure metrics are required for the pilot.
+
+On the next authorized deployment, install `ops/status-snapshot.py` and the `nutrium-status.service` and `.timer` units from the selected source. Verify the unit's working directory, Compose project/configuration and backup directory match the actual deployment. Create `/var/lib/nutrium/status` as root-owned, mode 0755, and add this read-only directory mount to the existing private Compose override for `miniapp` (preserve its existing mounts):
+
+```yaml
+services:
+  miniapp:
+    volumes:
+      - /var/lib/nutrium/status:/run/nutrium-status:ro
+```
+
+Reload systemd, run the status service once, enable the timer, and verify that the admin panel receives a fresh snapshot. The host collector publishes only service health states, available memory/disk and the latest local archive timestamp once per minute. Snapshots older than three minutes or unavailable observations are not presented as healthy. The web process has no Docker socket, host command execution or backup/key access. Use bounded container logs (Compose `local`, 5 MB × 2 files per container); ensure the effective private override preserves the limits. The external monitor requires a separate owner account and is not provisioned by deploying Nutrium.
+
 ## Existing-instance deployment
 
 The current pilot uses a persistent private Compose override and a pinned application image. Check the actual target and effective configuration before every operation; use the same explicit project/configuration selection throughout. Transfer the verified image without rebuilding on the VPS. Preserve the private override and change only authorized settings, including the image pins for bot, worker, Mini App and migration service. Confirm the effective configuration selects the candidate image for all four services before cutover. Preserve the database, deletion safeguards and unrelated infrastructure. Quiesce application services as required by the migration, apply migrations, then start the intended services using the prepared image without an implicit rebuild. Verify actual container image IDs, schema, health, restart counts, public HTTPS assets, server release identity and affected user journeys. Confirm existing state remains intact. Historical reset approvals do not authorize an update to delete data.

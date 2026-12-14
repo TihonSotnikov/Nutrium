@@ -539,6 +539,10 @@ def dispatch(app, action, data):
             app.db.delete(row)
         return {"ok": True}
     require(app)
+    if action == "admin_system_status":
+        from nutrium.system_status import status
+
+        return status(app)
     if action == "admin_expenses":
         return expenses(app)
     if action == "admin_testers":

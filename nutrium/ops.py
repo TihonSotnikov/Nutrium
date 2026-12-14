@@ -188,6 +188,11 @@ def provider_summary(rows):
     return groups
 
 
+def oldest_ready_seconds(db, now):
+    oldest = db.scalar(select(func.min(Job.due)).where(Job.status == "ready"))
+    return max(0, int((now - oldest).total_seconds())) if oldest else 0
+
+
 def metrics(factory, now):
     cutoff = now - timedelta(days=7)
     with factory() as db:
@@ -203,8 +208,7 @@ def metrics(factory, now):
                 by_category[category] += cost
             calls[f"{category}/{row.data['result']}"] += 1
         statuses = dict(db.execute(select(Job.status, func.count()).group_by(Job.status)).all())
-        oldest = db.scalar(select(Job.due).where(Job.status == "ready").order_by(Job.due).limit(1))
-        lag = max(0, int((now - oldest).total_seconds())) if oldest else 0
+        lag = oldest_ready_seconds(db, now)
         expired = db.scalar(
             select(func.count())
             .select_from(Job)
@@ -249,8 +253,10 @@ def main():
             expected = ScriptDirectory.from_config(Config("alembic.ini")).get_heads()
             if set(current) != set(expected):
                 raise SystemExit("Migrations are pending.")
-        if args.worker and metrics(factory, now)["oldest_ready_seconds"] > 180:
-            raise SystemExit("Job lag exceeds three minutes.")
+        if args.worker:
+            with factory() as db:
+                if oldest_ready_seconds(db, now) > 180:
+                    raise SystemExit("Job lag exceeds three minutes.")
     elif args.command == "metrics":
         print(json.dumps(metrics(factory, now), sort_keys=True))
     else:

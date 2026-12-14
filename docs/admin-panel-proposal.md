@@ -9,7 +9,7 @@ Status: owner accepted the four-section direction on 2026-12-13 and requested th
 
 ## Main navigation
 
-Four screens, with expenses as the landing screen: «Расходы», «Тестировщики», «Отзывы», «Опросы». No separate overview or system-health dashboard. Ordinary actionable provider failure indicators belong in the expenses screen; detailed logs and infrastructure diagnostics remain in existing operator tooling.
+Five screens, with expenses as the landing screen: «Расходы», «Тестировщики», «Отзывы», «Опросы», «Состояние». The last shows fresh, read-only operational observations; detailed logs and infrastructure management remain in operator tooling. See [operational monitoring](../DEPLOY.md#operational-monitoring).
 
 ## Expenses
 

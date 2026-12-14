@@ -14,6 +14,11 @@ x-app: &app
     migrate:
       condition: service_completed_successfully
   restart: unless-stopped
+  logging:
+    driver: local
+    options:
+      max-size: "5m"
+      max-file: "2"
   environment:
     DATABASE_URL: postgresql+psycopg://nutrium@${POSTGRES_HOST:-database}:5432/nutrium
     PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
@@ -25,6 +30,11 @@ x-app: &app
 services:
   database:
     image: postgres:17
+    logging:
+      driver: local
+      options:
+        max-size: "5m"
+        max-file: "2"
     environment:
       POSTGRES_USER: nutrium
       POSTGRES_DB: nutrium

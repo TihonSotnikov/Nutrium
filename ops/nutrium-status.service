@@ -1,0 +1,11 @@
+[Unit]
+Description=Collect read-only Nutrium operational status
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/nutrium
+EnvironmentFile=/var/lib/nutrium/backup.env
+ExecStart=/usr/bin/python3 /opt/nutrium/ops/status-snapshot.py
+TimeoutStartSec=20s
+Nice=10

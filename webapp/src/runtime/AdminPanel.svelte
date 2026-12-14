@@ -3,6 +3,7 @@
  import {api} from './state';
  import AdminExpenseChart from './AdminExpenseChart.svelte';
  import AdminFeedbackDetails from './AdminFeedbackDetails.svelte';
+ import AdminSystemStatus from './AdminSystemStatus.svelte';
  import {expenseDays,aggregateCosts,providerName,providerColor,rub,type Expenses,type Cost} from './expense-model';
  import {applicableQuestions,rowsFor,type SurveyQuestion,type SurveyAnswers} from './weekly-survey';
  import type {Period} from './history-model';
@@ -11,7 +12,7 @@
  type Survey={sections:string[];questions:SurveyQuestion[];responses:{owner:string;created:string;answers:SurveyAnswers}[]};
  type Balance={amount?:number;available?:number;source:string;at?:string;error?:boolean;amount_pnp?:number;confirmed_pnp?:number;confirmed_at?:string;topups_pnp?:number;spent_pnp?:number;method?:'key'|'local';unknown?:number;reconcile?:boolean};
  let password='',unlocked=false,loading=true,error='',alive=true;
- let tab:'expenses'|'testers'|'feedback'|'surveys'='expenses';
+ let tab:'expenses'|'testers'|'feedback'|'surveys'|'system'='expenses';
  let expenses:Expenses|null=null,enabled:string[]=[],period:Period=7,rangeStart='',rangeEnd='';
  let providerStats:Record<string,Cost>={},balances:Record<string,Balance>={},balanceInput:Record<string,string>={},balanceEditing='',balanceBusy=false,balanceError='';
  let balanceMode:'set'|'topup'='set';
@@ -20,7 +21,7 @@
  let testers:Tester[]=[],feedback:Feedback[]=[],survey:Survey|null=null;
  let selectedTester='',selectedFeedback:Feedback|null=null,selectedSurvey='',sort='active',filterOwner='',filterDesign='',deleteConfirm=false;
  let rangeRevision=0,rangeTimer:ReturnType<typeof setTimeout>,expiryTimer:ReturnType<typeof setInterval>;
- const tabs=[['expenses','Расходы'],['testers','Тестировщики'],['feedback','Отзывы'],['surveys','Опросы']] as const;
+ const tabs=[['expenses','Расходы'],['testers','Тестировщики'],['feedback','Отзывы'],['surveys','Опросы'],['system','Состояние']] as const;
  const statuses:Record<string,string>={not_enrolled:'Не начал тестирование',not_due:'Срок ещё не наступил',awaiting:'Ожидает прохождения',started:'Начат',completed:'Завершён'};
  const time=(v:string|null|undefined)=>v?new Date(v).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:expenses?.zone||'UTC'}):'Нет данных';
  const cost=(t:Tester)=>aggregateCosts(Object.values(t.costs));
@@ -34,7 +35,8 @@
  $: responses=(survey?.responses||[]).filter(r=>r.answers._version===2);
  $: ranking=responses.filter(r=>Array.isArray(r.answers.visual_preference)&&r.answers.visual_preference.length===4);
  $: ranks=['A','B','C','D'].map(id=>({id,first:ranking.filter(r=>r.answers.visual_preference[0]===id).length,last:ranking.filter(r=>r.answers.visual_preference[3]===id).length,mean:ranking.length?ranking.reduce((sum,r)=>sum+r.answers.visual_preference.indexOf(id)+1,0)/ranking.length:null})).sort((a,b)=>(a.mean??5)-(b.mean??5));
- function clear(){unlocked=false;expenses=null;providerStats={};balances={};testers=[];feedback=[];survey=null;selectedFeedback=null;selectedTester='';selectedSurvey='';password='';rangeRevision++;clearTimeout(rangeTimer);}
+ let system:import('./AdminSystemStatus.svelte').SystemStatus|null=null;
+ function clear(){unlocked=false;expenses=null;providerStats={};balances={};testers=[];feedback=[];survey=null;system=null;selectedFeedback=null;selectedTester='';selectedSurvey='';password='';rangeRevision++;clearTimeout(rangeTimer);}
  async function handle(fn:()=>Promise<void>){loading=true;error='';try{await fn();}catch(e){if(!alive)return;error=e instanceof Error?e.message:'Не удалось загрузить данные.';if(error==='Войдите в админ-панель.')clear();}finally{if(alive)loading=false;}}
  async function status(){const result=await api<{unlocked:boolean}>('admin_status');if(!alive)return;if(!result.unlocked)clear();else{unlocked=true;await loadTab();}}
  async function login(){const entered=password;password='';await handle(async()=>{const r=await api<{ok:boolean;error?:string}>('admin_login',{password:entered});if(!alive)return;if(!r.ok)throw new Error(r.error);unlocked=true;await loadTab();});}
@@ -49,6 +51,7 @@
   else if(tab==='testers')testers=await api<Tester[]>('admin_testers',{start:rangeStart||undefined,end:rangeEnd||undefined});
   else if(tab==='feedback'){[testers,feedback]=await Promise.all([api<Tester[]>('admin_testers'),api<Feedback[]>('admin_feedback')]);}
   else if(tab==='surveys'){[testers,survey]=await Promise.all([api<Tester[]>('admin_testers'),api<Survey>('admin_surveys')]);}
+  else if(tab==='system'){system=null;system=await api<import('./AdminSystemStatus.svelte').SystemStatus>('admin_system_status');}
  }
  function chooseTab(next:typeof tab){tab=next;selectedTester='';selectedFeedback=null;selectedSurvey='';filterOwner='';filterDesign='';deleteConfirm=false;void handle(loadTab);}
  function toggle(id:string){enabled=enabled.includes(id)?enabled.filter(p=>p!==id):(expenses?.providers||[]).filter(p=>p===id||enabled.includes(p));}
@@ -75,7 +78,9 @@
  {:else}
   <div class="admin-tabs" role="group" aria-label="Разделы админ-панели">{#each tabs as [id,label]}<button type="button" class:selected={tab===id} aria-pressed={tab===id} disabled={loading} on:click={()=>chooseTab(id)}>{label}</button>{/each}</div>
   <div class="row admin-actions"><button class="quiet" disabled={loading} on:click={()=>handle(loadTab)}>Обновить</button><button class="quiet" disabled={loading} on:click={logout}>Выйти</button></div>
-  {#if tab==='expenses'&&expenses}
+  {#if tab==='system'&&system}
+   <AdminSystemStatus status={system}/>
+  {:else if tab==='expenses'&&expenses}
    <AdminExpenseChart points={days} providers={expenses.providers} {enabled} {period} onPeriod={p=>period=p} onRange={setRange} onToggle={toggle}/>
    <small>Часовой пояс: {expenses.zone}. Учитываются расходы всех попыток, включая ошибки и повторы; платежи вне Nutrium не входят в график.</small>
    <div class="row spread"><h2>Провайдеры</h2><button class="quiet" disabled={balanceBusy} on:click={refreshBalances}>Обновить баланс</button></div>
