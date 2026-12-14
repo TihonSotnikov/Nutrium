@@ -19,6 +19,7 @@ from nutrium.application import AmbiguousDay
 from nutrium.config import Settings
 from nutrium.domain import RuleError
 from nutrium.mini_service import day_info, execute
+from nutrium.pilot_access import admitted
 from nutrium.storage import sessions
 from nutrium.telegram_identity import TelegramDiary
 
@@ -54,10 +55,10 @@ def call(factory, settings, body, raw):
         user = authenticate(raw, settings.bot_token.get_secret_value(), now)
     except (ValueError, KeyError, TypeError):
         return 401, {"error": "Откройте Nutrium заново через Telegram."}
-    if settings.pilot and user not in settings.allowed_ids:
-        return 403, {"error": "Доступ к тестированию не предоставлен."}
     try:
         with factory.begin() as db:
+            if not admitted(db, settings, user):
+                return 403, {"error": "Доступ к тестированию не предоставлен."}
             action = body["action"]
             app = TelegramDiary.for_chat(db, settings, user, now, create=action == "bootstrap")
             if not app or app.access() == "blocked":
@@ -121,7 +122,12 @@ def create_app(settings, factory=None, assets=ASSETS):
             return web.json_response(
                 {"error": "Откройте Nutrium заново через Telegram."}, status=401
             )
-        if settings.pilot and user not in settings.allowed_ids:
+
+        def has_access():
+            with factory() as db:
+                return admitted(db, settings, user)
+
+        if not await asyncio.to_thread(has_access):
             return web.json_response(
                 {"error": "Доступ к тестированию не предоставлен."}, status=403
             )

@@ -18,6 +18,7 @@ def real_settings(pilot, tmp_path, **kwargs):
         pilot=pilot,
         synthetic=False,
         allowlist=f"{OWNER},{OWNER + 1},{OWNER + 2}" if pilot else "",
+        admin_ids=str(OWNER) if pilot else "",
         beta_tools=pilot,
         telegram_token="unused-real-mode-token",
         miniapp_url="https://example.test",
@@ -74,8 +75,13 @@ def test_real_closed_pilot_runtime_and_commercial_readiness_are_separate(tmp_pat
 
 
 def test_pilot_access_is_free_after_onboarding_while_allowlisted(factory, tmp_path):
-    settings = real_settings(True, tmp_path)
+    from nutrium.storage import PilotTester
+
+    settings = real_settings(True, tmp_path).model_copy(update={"admin_ids": str(OWNER + 1)})
     with factory.begin() as db:
+        assert Diary.for_chat(db, settings, OWNER, NOW, create=True) is None
+        db.add(PilotTester(chat=OWNER))
+        db.flush()
         app = Diary.for_chat(db, settings, OWNER, NOW, create=True)
         assert app.access() == "onboarding" and app.account.paid_until is None
         app.confirm_profile(PROFILE, app.target_plan(PROFILE)[0])
@@ -85,8 +91,9 @@ def test_pilot_access_is_free_after_onboarding_while_allowlisted(factory, tmp_pa
         future = NOW + timedelta(days=180)
         assert Diary.for_chat(db, settings, OWNER, future).access() == "paid"
         assert Diary.for_chat(db, settings, OWNER + 9, NOW, create=True) is None
-        removed = settings.model_copy(update={"allowlist": str(OWNER + 9)})
-        assert Diary.for_chat(db, removed, OWNER, future).access() == "blocked"
+        db.delete(db.get(PilotTester, OWNER))
+        db.flush()
+        assert Diary.for_chat(db, settings, OWNER, future).access() == "blocked"
 
 
 @pytest.mark.parametrize(

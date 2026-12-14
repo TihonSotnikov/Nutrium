@@ -1,7 +1,6 @@
-"""Password-gated pilot administration; never return credentials or diary contents."""
+"""Telegram-ID-gated pilot administration; never return credentials or diary contents."""
 
 import hashlib
-import hmac
 import math
 from collections import defaultdict
 from datetime import timedelta
@@ -12,7 +11,9 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 
+from nutrium.config import telegram_id
 from nutrium.domain import RuleError
+from nutrium.pilot_access import add_tester, admitted_ids
 from nutrium.storage import (
     Account,
     Entry,
@@ -31,69 +32,14 @@ def available(app):
     return (
         app.settings.pilot
         and app.settings.beta_tools
-        and bool(app.settings.admin_password_verifier.get_secret_value())
+        and app.identity is not None
+        and app.chat in app.settings.administrator_ids
     )
-
-
-def unlocked(app):
-    row = app.record("admin_grant", "panel")
-    return bool(
-        available(app)
-        and row
-        and row.data.get("generation") == app.account.generation
-        and row.data.get("verifier") == verifier_id(app)
-        and row.created + timedelta(days=1) > app.now
-    )
-
-
-def verifier_id(app):
-    return hashlib.sha256(
-        app.settings.admin_password_verifier.get_secret_value().encode()
-    ).hexdigest()
 
 
 def require(app):
-    if not unlocked(app):
-        raise RuleError("Войдите в админ-панель.")
-
-
-def password_verifier(password, salt):
-    return salt.hex() + ":" + hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 600_000).hex()
-
-
-def login(app, password):
     if not available(app):
-        return {"ok": False, "error": "Админ-панель недоступна."}
-    if app.db.bind.dialect.name == "postgresql":
-        app.db.execute(select(func.pg_advisory_xact_lock(3, 0)))
-    cutoff = app.now - timedelta(minutes=15)
-    failures = app.db.execute(
-        select(Record.owner, func.count())
-        .where(Record.kind == "admin_failure", Record.created > cutoff)
-        .group_by(Record.owner)
-    ).all()
-    if (
-        sum(n for _, n in failures) >= 30
-        or sum(n for owner, n in failures if owner == app.owner) >= 5
-    ):
-        return {"ok": False, "error": "Слишком много попыток. Попробуйте через 15 минут."}
-    verifier = app.settings.admin_password_verifier.get_secret_value()
-    valid = False
-    if isinstance(password, str) and len(password) <= 128:
-        try:
-            salt, _ = verifier.split(":", 1)
-            valid = hmac.compare_digest(password_verifier(password, bytes.fromhex(salt)), verifier)
-        except ValueError:
-            pass
-    if not valid:
-        from nutrium.application import uid
-
-        app.record("admin_failure", uid(), {})
-        return {"ok": False, "error": "Неверный пароль."}
-    row = app.record("admin_grant", "panel", {})
-    row.created = app.now
-    row.data = {"generation": app.account.generation, "verifier": verifier_id(app)}
-    return {"ok": True}
+        raise RuleError("Админ-панель недоступна.")
 
 
 def open_event(app):
@@ -252,12 +198,13 @@ def testers(app, data):
     for row in period_rows(app, data):
         costs[row.owner].append(row)
     result = []
+    allowed = admitted_ids(db, app.settings)
     for account, chat in db.execute(
         select(Account, TelegramSession.chat).join(
             TelegramSession, TelegramSession.owner == Account.id
         )
     ):
-        if chat not in app.settings.allowed_ids:
+        if chat not in allowed:
             continue
         enrolled = enrollments.get(account.id)
         status = (
@@ -287,6 +234,15 @@ def testers(app, data):
             }
         )
     return result
+
+
+def members(app):
+    registered = set(app.db.scalars(select(TelegramSession.chat)))
+    admins = app.settings.administrator_ids
+    return [
+        {"chat": str(chat), "admin": chat in admins, "registered": chat in registered}
+        for chat in sorted(admitted_ids(app.db, app.settings))
+    ]
 
 
 def surveys(app):
@@ -540,15 +496,19 @@ def balances(app):
 
 def dispatch(app, action, data):
     if action == "admin_status":
-        return {"available": available(app), "unlocked": unlocked(app)}
-    if action == "admin_login":
-        return login(app, data.get("password"))
-    if action == "admin_logout":
-        row = app.record("admin_grant", "panel")
-        if row:
-            app.db.delete(row)
-        return {"ok": True}
+        # Older loaded clients also understand this status shape; their password
+        # grants no longer confer any authority.
+        authorized = available(app)
+        return {"available": authorized, "unlocked": authorized}
     require(app)
+    if action == "admin_members":
+        return members(app)
+    if action == "admin_add_tester":
+        try:
+            chat = telegram_id(data.get("chat", ""))
+        except (ValueError, AttributeError) as error:
+            raise RuleError("Укажите корректный Telegram ID.") from error
+        return {"chat": str(chat), "added": add_tester(app.db, app.settings, chat)}
     if action == "admin_system_status":
         from nutrium.system_status import status
 

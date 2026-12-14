@@ -14,7 +14,6 @@ from PIL import Image
 from sqlalchemy import select
 
 from nutrium.activity import ANCHORS, HOURS, classify
-from nutrium.admin_panel import password_verifier
 from nutrium.config import Settings
 from nutrium.domain import DailyFact
 from nutrium.miniapp import authenticate, call
@@ -29,7 +28,7 @@ SETTINGS = Settings(
     synthetic=True,
     test_telegram_token=TOKEN,
     allowlist=f"{OWNER},{OTHER}",
-    admin_password_verifier=password_verifier("test-admin-password", b"fixture-salt"),
+    admin_ids=str(OTHER),
     polza_key="",
     catalog_enabled=False,
 )
@@ -179,7 +178,6 @@ def test_end_to_end_and_retry(factory):
     c.send("admin_feedback", status=400)
     c.send("event", {"screen": "diary", "action": "open", "food": "not allowed in diagnostics"})
     c.send("feedback", {"text": "Test feedback", "screen": "diary"})
-    assert other.send("admin_login", {"password": "test-admin-password"})["ok"]
     feedback = other.send("admin_feedback_detail", {"id": other.send("admin_feedback")[0]["id"]})[
         "data"
     ]
@@ -1439,7 +1437,6 @@ def test_feedback_keeps_multiple_screenshots_and_legacy_requests(factory):
     c.send("feedback", {"images": [image] * 6}, status=400)
     admin = Client(factory, OTHER)
     admin.send("bootstrap")
-    assert admin.send("admin_login", {"password": "test-admin-password"})["ok"]
     rows = [
         admin.send("admin_feedback_detail", {"id": r["id"]}) for r in admin.send("admin_feedback")
     ]
@@ -1570,7 +1567,6 @@ def test_appearance_assignment_and_optional_feedback_context(factory, monkeypatc
             },
         },
     )
-    assert admin.send("admin_login", {"password": "test-admin-password"})["ok"]
     detail = [
         admin.send("admin_feedback_detail", {"id": r["id"]}) for r in admin.send("admin_feedback")
     ]
@@ -1685,28 +1681,38 @@ def test_weekly_survey_reminders_local_time_dedup_and_completion(factory):
     assert len(jobs()) == 3
 
 
-def test_password_admin_panel_expiry_scope_costs_and_rate_limits(factory):
+def test_admin_identity_gates_all_operations_and_costs(factory, monkeypatch):
     from nutrium.storage import ModelCost
 
+    monkeypatch.setattr(SETTINGS, "admin_ids", str(OWNER))
     c, other = Client(factory), Client(factory, OTHER)
     c.enroll()
     other.enroll()
-    for client in (c, other):
-        assert client.send("bootstrap")["admin"]
-        assert client.send("admin_status")["unlocked"] is False
-        for action in (
-            "admin_expenses",
-            "admin_provider_stats",
-            "admin_testers",
-            "admin_surveys",
-            "admin_feedback",
-            "admin_balances",
-            "admin_system_status",
-        ):
-            client.send(action, status=400)
-    assert c.send("admin_login", {"password": "test-admin-password"})["ok"]
+    assert c.send("bootstrap")["admin"]
+    assert not other.send("bootstrap")["admin"]
     assert c.send("admin_status")["unlocked"]
-    assert other.send("admin_status")["unlocked"] is False
+    assert not other.send("admin_status")["unlocked"]
+    # A legacy password grant cannot promote a tester.
+    with factory.begin() as db:
+        app = TelegramDiary.for_chat(db, SETTINGS, OTHER, datetime.now(UTC))
+        app.record(
+            "admin_grant", "panel", {"generation": app.account.generation, "verifier": "legacy"}
+        )
+    for action in (
+        "admin_expenses",
+        "admin_provider_stats",
+        "admin_testers",
+        "admin_surveys",
+        "admin_feedback",
+        "admin_balances",
+        "admin_system_status",
+        "admin_members",
+        "admin_add_tester",
+        "admin_login",
+        "admin_logout",
+        "admin_balance_set",
+    ):
+        other.send(action, {"chat": str(OWNER + 10), "password": "old-password"}, status=400)
     system = c.send("admin_system_status")
     assert system["oldest_ready_seconds"] >= 0
     other.send("admin_system_status", status=400)
@@ -1790,32 +1796,49 @@ def test_password_admin_panel_expiry_scope_costs_and_rate_limits(factory):
     )
     c.send("admin_feedback_delete", {"id": note["id"]})
     assert not c.send("admin_feedback")
-    with factory.begin() as db:
-        app = TelegramDiary.for_chat(db, SETTINGS, OWNER, now)
-        grant = app.record("admin_grant", "panel")
-        grant.created = now - timedelta(days=1, seconds=1)
-        assert not db.scalar(
-            select(Record).where(
-                Record.kind == "mini_receipt", Record.data["action"].as_string() == "admin_login"
-            )
-        )
+    # Removing a role affects subsequent calls, not the existing tester grant.
+    monkeypatch.setattr(SETTINGS, "admin_ids", str(OTHER))
     c.send("admin_expenses", status=400)
-    for i in range(5):
-        assert not other.send("admin_login", {"password": "wrong"})["ok"]
-    assert (
-        "Слишком много попыток"
-        in other.send("admin_login", {"password": "test-admin-password"})["error"]
-    )
-    with factory.begin() as db:
-        app = TelegramDiary.for_chat(db, SETTINGS, OTHER, now)
-        for row in db.scalars(app.records("admin_failure")):
-            row.created = now - timedelta(minutes=16)
-    assert other.send("admin_login", {"password": "test-admin-password"})["ok"]
-    other.send("admin_logout")
-    other.send("admin_expenses", status=400)
+    assert not c.send("bootstrap")["admin"]
+    assert c.send("diary")["entries"]
+    assert other.send("admin_status")["unlocked"]
+    assert other.send("admin_expenses")
+
+
+def test_admin_adds_tester_without_creating_account_or_granting_admin(factory, monkeypatch):
+    from nutrium.storage import PilotTester, TelegramSession
+
+    # Exercise the production policy: only ADMIN_IDS plus database grants.
+    # All requests are locally signed, and no Telegram/provider requests are made.
+    monkeypatch.setattr(SETTINGS, "allowlist", "")
+    admin = Client(factory, OTHER)
+    assert admin.send("bootstrap")["admin"]
+    chat = OWNER + 99
+    new = Client(factory, chat)
+    new.send("bootstrap", status=403)
+    for bad in ("", "@someone", "0", "-12", "1.2", str(2**52), 123, True):
+        admin.send("admin_add_tester", {"chat": bad}, status=400)
+    assert admin.send("admin_add_tester", {"chat": str(chat), "admin": True}) == {
+        "chat": str(chat),
+        "added": True,
+    }
+    assert not admin.send("admin_add_tester", {"chat": str(chat)})["added"]
+    assert admin.send("admin_members") == [
+        {"chat": str(OTHER), "admin": True, "registered": True},
+        {"chat": str(chat), "admin": False, "registered": False},
+    ]
+    with factory() as db:
+        assert db.get(PilotTester, chat) is not None
+        assert db.scalar(select(TelegramSession).where(TelegramSession.chat == chat)) is None
+    assert not new.enroll()["admin"]
+    new.send("admin_add_tester", {"chat": str(chat + 1)}, status=400)
+    new.send("admin_members", status=400)
+    new.send("delete_account", {"confirm": True})
+    assert not new.send("bootstrap")["admin"]
 
 
 def test_nodul_balance_counter_topup_reconciliation(factory, monkeypatch):
+    monkeypatch.setattr(SETTINGS, "admin_ids", f"{OWNER},{OTHER}")
     from nutrium import admin_panel
     from nutrium.storage import ModelCost
 
@@ -1826,8 +1849,6 @@ def test_nodul_balance_counter_topup_reconciliation(factory, monkeypatch):
     c, other = Client(factory), Client(factory, OTHER)
     c.enroll()
     other.enroll()
-    assert c.send("admin_login", {"password": "test-admin-password"})["ok"]
-    assert other.send("admin_login", {"password": "test-admin-password"})["ok"]
     c.send("admin_nodul_topup", {"amount_pnp": 1, "operation": uuid4().hex}, status=400)
     c.send("admin_nodul_set", {"amount_pnp": 11, "operation": uuid4().hex})
     counter["usage"] = 2.35
@@ -1871,7 +1892,6 @@ def test_account_deletion_retains_unattributed_provider_expenses(factory):
     c, other = Client(factory), Client(factory, OTHER)
     c.enroll()
     other.enroll()
-    assert other.send("admin_login", {"password": "test-admin-password"})["ok"]
     task = uuid4().hex
     with factory.begin() as db:
         app = TelegramDiary.for_chat(db, SETTINGS, OWNER, datetime.now(UTC))
@@ -1894,12 +1914,11 @@ def test_account_deletion_retains_unattributed_provider_expenses(factory):
     assert all(t["chat"] != str(OWNER) and not t["costs"] for t in rows)
 
 
-def test_shared_wallet_and_receipts_survive_administrator_deletion(factory):
+def test_shared_wallet_and_receipts_survive_administrator_deletion(factory, monkeypatch):
+    monkeypatch.setattr(SETTINGS, "admin_ids", f"{OWNER},{OTHER}")
     c, other = Client(factory), Client(factory, OTHER)
     c.enroll()
     other.enroll()
-    for client in (c, other):
-        assert client.send("admin_login", {"password": "test-admin-password"})["ok"]
     other.send("admin_balance_set", {"provider": "polza", "amount": 100})
     c.send("admin_balance_set", {"provider": "polza", "amount": 200})
     c.send("admin_nodul_set", {"amount_pnp": 10, "operation": uuid4().hex})

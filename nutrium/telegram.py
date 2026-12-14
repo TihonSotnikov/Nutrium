@@ -57,12 +57,20 @@ def launch_markup(settings, destination=""):
 
 
 async def run(settings):
+    from nutrium.pilot_access import admitted
+    from nutrium.storage import sessions
+
     settings.check_deployment()
+    factory = sessions(settings.database_url)
     router = Router()
+
+    def has_access(chat):
+        with factory() as db:
+            return admitted(db, settings, chat)
 
     @router.message(F.chat.type == "private")
     async def launch(message):
-        if settings.pilot and message.chat.id not in settings.allowed_ids:
+        if not await asyncio.to_thread(has_access, message.chat.id):
             await message.answer("Доступ к тестированию не предоставлен.")
             return
         command = (message.text or "").split(maxsplit=1)

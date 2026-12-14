@@ -13,6 +13,16 @@ from nutrium.providers import MODEL, POLZA_URL, ChatRoute, Tariff
 TEMPORARY_LINK = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 
 
+def telegram_id(value: str) -> int:
+    value = value.strip()
+    if not value.isascii() or not value.isdecimal() or len(value) > 16:
+        raise ValueError("Invalid Telegram ID.")
+    result = int(value)
+    if not 0 < result < 2**52:
+        raise ValueError("Invalid Telegram ID.")
+    return result
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env", extra="ignore", env_ignore_empty=True, hide_input_in_errors=True
@@ -35,7 +45,7 @@ class Settings(BaseSettings):
     additional_recognition_routes: list[ChatRoute] = Field(default_factory=list)
     voice_model: str = "openai/whisper-large-v3-turbo"
     allowlist: str = ""
-    admin_password_verifier: SecretStr = SecretStr("")
+    admin_ids: str = ""
     pilot: bool = True
     beta_tools: bool = True
     pilot_paid_until: datetime | None = None
@@ -88,9 +98,21 @@ class Settings(BaseSettings):
             raise ValueError("Use an HTTPS URL.")
         return value
 
+    @field_validator("admin_ids", "allowlist")
+    @classmethod
+    def valid_telegram_ids(cls, value):
+        for item in value.split(","):
+            if item.strip():
+                telegram_id(item)
+        return value
+
     @property
-    def allowed_ids(self) -> set[int]:
-        return {int(value.strip()) for value in self.allowlist.split(",") if value.strip()}
+    def legacy_tester_ids(self) -> set[int]:
+        return {telegram_id(value) for value in self.allowlist.split(",") if value.strip()}
+
+    @property
+    def administrator_ids(self) -> set[int]:
+        return {telegram_id(value) for value in self.admin_ids.split(",") if value.strip()}
 
     @property
     def legal_links(self) -> dict[str, str]:
@@ -200,8 +222,12 @@ class Settings(BaseSettings):
             )
         if not self.synthetic and not self.pilot:
             raise RuntimeError("Real traffic requires the closed-beta allowlist.")
-        if self.pilot and not self.allowed_ids:
-            raise RuntimeError("Set a nonempty tester allowlist.")
+        if (
+            self.pilot
+            and not self.administrator_ids
+            and (not self.synthetic or not self.legacy_tester_ids)
+        ):
+            raise RuntimeError("Set a nonempty ADMIN_IDS for the closed pilot.")
         if not self.bot_token.get_secret_value():
             raise RuntimeError(
                 "Set TEST_TELEGRAM_TOKEN for synthetic testing or TELEGRAM_TOKEN for real traffic."

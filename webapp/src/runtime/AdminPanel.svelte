@@ -11,7 +11,8 @@
  type Feedback={id:string;owner:string;created:string;data:Record<string,any>;attachments:number};
  type Survey={sections:string[];questions:SurveyQuestion[];responses:{owner:string;created:string;answers:SurveyAnswers}[]};
  type Balance={amount?:number;available?:number;source:string;at?:string;error?:boolean;amount_pnp?:number;confirmed_pnp?:number;confirmed_at?:string;topups_pnp?:number;spent_pnp?:number;method?:'key'|'local';unknown?:number;reconcile?:boolean};
- let password='',unlocked=false,loading=true,error='',alive=true;
+ let unlocked=false,loading=true,error='',alive=true;
+ let members:{chat:string;admin:boolean;registered:boolean}[]=[],newTester='',testerMessage='';
  let tab:'expenses'|'testers'|'feedback'|'surveys'|'system'='expenses';
  let expenses:Expenses|null=null,enabled:string[]=[],period:Period=7,rangeStart='',rangeEnd='';
  let providerStats:Record<string,Cost>={},balances:Record<string,Balance>={},balanceInput:Record<string,string>={},balanceEditing='',balanceBusy=false,balanceError='';
@@ -36,19 +37,18 @@
  $: ranking=responses.filter(r=>Array.isArray(r.answers.visual_preference)&&r.answers.visual_preference.length===4);
  $: ranks=['A','B','C','D'].map(id=>({id,first:ranking.filter(r=>r.answers.visual_preference[0]===id).length,last:ranking.filter(r=>r.answers.visual_preference[3]===id).length,mean:ranking.length?ranking.reduce((sum,r)=>sum+r.answers.visual_preference.indexOf(id)+1,0)/ranking.length:null})).sort((a,b)=>(a.mean??5)-(b.mean??5));
  let system:import('./AdminSystemStatus.svelte').SystemStatus|null=null;
- function clear(){unlocked=false;expenses=null;providerStats={};balances={};testers=[];feedback=[];survey=null;system=null;selectedFeedback=null;selectedTester='';selectedSurvey='';password='';rangeRevision++;clearTimeout(rangeTimer);}
- async function handle(fn:()=>Promise<void>){loading=true;error='';try{await fn();}catch(e){if(!alive)return;error=e instanceof Error?e.message:'Не удалось загрузить данные.';if(error==='Войдите в админ-панель.')clear();}finally{if(alive)loading=false;}}
+ function clear(){unlocked=false;expenses=null;providerStats={};balances={};testers=[];feedback=[];survey=null;system=null;selectedFeedback=null;selectedTester='';selectedSurvey='';members=[];newTester='';testerMessage='';rangeRevision++;clearTimeout(rangeTimer);}
+ async function handle(fn:()=>Promise<void>){loading=true;error='';try{await fn();}catch(e){if(!alive)return;error=e instanceof Error?e.message:'Не удалось загрузить данные.';if(error==='Админ-панель недоступна.')clear();}finally{if(alive)loading=false;}}
  async function status(){const result=await api<{unlocked:boolean}>('admin_status');if(!alive)return;if(!result.unlocked)clear();else{unlocked=true;await loadTab();}}
- async function login(){const entered=password;password='';await handle(async()=>{const r=await api<{ok:boolean;error?:string}>('admin_login',{password:entered});if(!alive)return;if(!r.ok)throw new Error(r.error);unlocked=true;await loadTab();});}
- async function logout(){await handle(async()=>{await api('admin_logout');clear();});}
+ async function addTester(){const chat=newTester.trim();await handle(async()=>{const result=await api<{chat:string;added:boolean}>('admin_add_tester',{chat});if(!alive)return;newTester='';testerMessage=result.added?'Доступ предоставлен: '+result.chat:'Доступ уже предоставлен: '+result.chat;await loadTab();});}
  function setRange(start:string,end:string){if(rangeStart===start&&rangeEnd===end)return;rangeStart=start;rangeEnd=end;clearTimeout(rangeTimer);rangeTimer=setTimeout(()=>void loadStats(),180);}
- async function loadStats(){if(!unlocked||!rangeStart||!rangeEnd)return;const rev=++rangeRevision;try{const data=await api<Record<string,Cost>>('admin_provider_stats',{start:rangeStart,end:rangeEnd});if(alive&&rev===rangeRevision&&unlocked)providerStats=data;}catch(e){if(alive&&rev===rangeRevision){error=e instanceof Error?e.message:'Не удалось загрузить расходы.';if(error==='Войдите в админ-панель.')clear();}}}
- async function refreshBalances(){balanceBusy=true;balanceError='';try{const result=await api<Record<string,Balance>>('admin_balances');if(alive&&unlocked)balances=result;}catch(e){if(alive){balanceError=e instanceof Error?e.message:'Не удалось обновить баланс.';if(balanceError==='Войдите в админ-панель.')clear();}}finally{balanceBusy=false;}}
+ async function loadStats(){if(!unlocked||!rangeStart||!rangeEnd)return;const rev=++rangeRevision;try{const data=await api<Record<string,Cost>>('admin_provider_stats',{start:rangeStart,end:rangeEnd});if(alive&&rev===rangeRevision&&unlocked)providerStats=data;}catch(e){if(alive&&rev===rangeRevision){error=e instanceof Error?e.message:'Не удалось загрузить расходы.';if(error==='Админ-панель недоступна.')clear();}}}
+ async function refreshBalances(){balanceBusy=true;balanceError='';try{const result=await api<Record<string,Balance>>('admin_balances');if(alive&&unlocked)balances=result;}catch(e){if(alive){balanceError=e instanceof Error?e.message:'Не удалось обновить баланс.';if(balanceError==='Админ-панель недоступна.')clear();}}finally{balanceBusy=false;}}
  function editBalance(id:string,mode:'set'|'topup'='set'){balanceEditing=id;balanceMode=mode;balanceInput[id]=mode==='topup'?'':id==='nodul'?(balances[id]?.amount_pnp==null?'':String(Math.max(0,balances[id].amount_pnp!))):(balances[id]?.amount==null?'':String(balances[id].amount));balanceError='';}
  async function saveBalance(id:string){const raw=(balanceInput[id]||'').trim();const amount=Number(raw.replace(',','.'));if(!raw||!Number.isFinite(amount)||amount<0||(balanceMode==='topup'&&amount===0)){balanceError=id==='nodul'?'Введите количество PnP.':'Введите сумму в рублях.';return;}await handle(async()=>{if(id==='nodul'){const action=balanceMode==='topup'?'admin_nodul_topup':'admin_nodul_set';const key=JSON.stringify([action,amount]);const operation=balanceOperations.get(key)||crypto.randomUUID();balanceOperations.set(key,operation);await api(action,{amount_pnp:amount,operation});balanceOperations.delete(key);}else await api('admin_balance_set',{provider:id,amount});balanceEditing='';await refreshBalances();});}
  async function loadTab(){
   if(tab==='expenses'){const result=await api<Expenses>('admin_expenses');if(!alive)return;const previous=expenses;expenses=result;enabled=previous?enabled.filter(id=>result.providers.includes(id)):result.providers.slice();void refreshBalances();if(rangeStart&&rangeEnd)void loadStats();}
-  else if(tab==='testers')testers=await api<Tester[]>('admin_testers',{start:rangeStart||undefined,end:rangeEnd||undefined});
+  else if(tab==='testers'){[testers,members]=await Promise.all([api<Tester[]>('admin_testers',{start:rangeStart||undefined,end:rangeEnd||undefined}),api<typeof members>('admin_members')]);}
   else if(tab==='feedback'){[testers,feedback]=await Promise.all([api<Tester[]>('admin_testers'),api<Feedback[]>('admin_feedback')]);}
   else if(tab==='surveys'){[testers,survey]=await Promise.all([api<Tester[]>('admin_testers'),api<Survey>('admin_surveys')]);}
   else if(tab==='system'){system=null;system=await api<import('./AdminSystemStatus.svelte').SystemStatus>('admin_system_status');}
@@ -68,16 +68,10 @@
 </script>
 <div class="stack admin-panel" data-admin-panel>
  {#if !unlocked}
-  <div class="panel stack">
-   <h2>Вход в админ-панель</h2>
-   <form class="stack" on:submit|preventDefault={login}>
-    <label>Пароль<input type="password" inputmode="numeric" autocomplete="current-password" bind:value={password} disabled={loading}/></label>
-    <button class="primary" disabled={loading||!password}>Войти</button>
-   </form>
-  </div>
+  {#if !loading}<div class="panel stack"><p>Админ-панель недоступна.</p><button disabled={loading} on:click={()=>handle(status)}>Обновить</button></div>{/if}
  {:else}
   <div class="admin-tabs" role="group" aria-label="Разделы админ-панели">{#each tabs as [id,label]}<button type="button" class:selected={tab===id} aria-pressed={tab===id} disabled={loading} on:click={()=>chooseTab(id)}>{label}</button>{/each}</div>
-  <div class="row admin-actions"><button class="quiet" disabled={loading} on:click={()=>handle(loadTab)}>Обновить</button><button class="quiet" disabled={loading} on:click={logout}>Выйти</button></div>
+  <div class="row admin-actions"><button class="quiet" disabled={loading} on:click={()=>handle(loadTab)}>Обновить</button></div>
   {#if tab==='system'&&system}
    <AdminSystemStatus status={system}/>
   {:else if tab==='expenses'&&expenses}
@@ -109,10 +103,16 @@
     <button class="quiet" on:click={()=>selectedTester=''}>К списку тестировщиков</button>
     <div class="panel stack"><h2>{name(tester.id)}</h2><p>Регистрация: {time(tester.created)}</p><p>Начало тестирования: {time(tester.enrolled)}</p><p>Последнее открытие: {time(tester.last_open)}</p><p>Оформление: {tester.design||'—'}</p><p>Записей: {tester.food_count} · дней с записью за неделю: {tester.logging_days}</p><p>Опрос: {statuses[tester.survey]}</p><h3>Расходы по провайдерам</h3>{#each Object.entries(tester.costs) as [id,s]}<div class="row spread"><span>{providerName(id)} · {s.calls} запр.</span><strong>{rub(s.reported)} ₽</strong></div>{#if s.unknown}<small>Без подтверждённой цены: {s.unknown}; оценка {rub(s.estimated)} ₽</small>{/if}{/each}<button on:click={()=>openTesterFeedback(tester!.id)}>Отзывы тестировщика</button><button on:click={()=>openTesterSurvey(tester!.id)}>Анкета тестировщика</button></div>
    {:else}
+    <form class="panel stack" on:submit|preventDefault={addTester}>
+     <h2>Добавить тестировщика</h2><label>Telegram ID<input type="text" inputmode="numeric" autocomplete="off" bind:value={newTester} disabled={loading}/></label><button class="primary" disabled={loading||!newTester.trim()}>Добавить</button>
+     {#if testerMessage}<p role="status">{testerMessage}</p>{/if}
+    </form>
+    <p>Допущены: {members.length} · Администраторы: {members.filter(m=>m.admin).length}</p>
+    {#if members.some(m=>!m.registered)}<div class="panel stack"><h3>Ещё не зарегистрированы</h3>{#each members.filter(m=>!m.registered) as m}<div>ID {m.chat}{m.admin?' · Администратор':''}</div>{/each}</div>{/if}
     <div class="panel admin-grid"><div><small>Начали тестирование</small><strong>{testers.filter(t=>t.enrolled).length}</strong></div><div><small>Открывали сегодня</small><strong>{testers.filter(t=>t.last_open&&new Date(t.last_open).toLocaleDateString('sv-SE',{timeZone:expenses?.zone||'UTC'})===new Date().toLocaleDateString('sv-SE',{timeZone:expenses?.zone||'UTC'})).length}</strong></div><div><small>За 7 дней</small><strong>{testers.filter(t=>t.active_days>0).length}</strong></div></div>
     <small>Активность — открытие приложения. Сведения до обновления отсутствуют. Расходы: {rangeStart||'доступная история'} — {rangeEnd||'сегодня'}.</small>
     <label>Сортировка<select bind:value={sort}><option value="active">Последняя активность</option><option value="cost">Расходы</option><option value="created">Регистрация</option></select></label>
-    {#each visibleTesters as t}<button class="panel admin-list" on:click={()=>selectedTester=t.id}><strong>{name(t.id)} · {rub(cost(t).reported)} ₽</strong><small>{t.design||'—'} · {t.food_count} записей · {statuses[t.survey]}</small><small>Последнее открытие: {time(t.last_open)}</small></button>{:else}<p>Тестировщиков пока нет.</p>{/each}
+    {#each visibleTesters as t}<button class="panel admin-list" on:click={()=>selectedTester=t.id}><strong>{name(t.id)}{members.some(m=>m.chat===t.chat&&m.admin)?' · Администратор':''} · {rub(cost(t).reported)} ₽</strong><small>{t.design||'—'} · {t.food_count} записей · {statuses[t.survey]}</small><small>Последнее открытие: {time(t.last_open)}</small></button>{:else}<p>Тестировщиков пока нет.</p>{/each}
    {/if}
   {:else if tab==='feedback'}
    {#if selectedFeedback}

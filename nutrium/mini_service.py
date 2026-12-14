@@ -415,6 +415,8 @@ def quota_status(app):
 
 
 def bootstrap(app, *, offer_prompt=True):
+    from nutrium.admin_panel import available
+
     design = app.account.settings.get("appearance")
     if design not in DESIGNS:
         design = choice(DESIGNS)
@@ -455,9 +457,7 @@ def bootstrap(app, *, offer_prompt=True):
         "voice": app.settings.voice_available,
         "survey": survey_state(app),
         "survey_due": due.isoformat() if (due := weekly_survey.due_at(app)) else None,
-        "admin": app.settings.pilot
-        and app.settings.beta_tools
-        and bool(app.settings.admin_password_verifier.get_secret_value()),
+        "admin": available(app),
         "design": design,
         "neutral_diary": app.neutral_diary,
         "age_review": app.age_band if app.age_review_pending else None,

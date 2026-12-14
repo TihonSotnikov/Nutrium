@@ -930,7 +930,7 @@ test('manual nutrition basis and consumed amount stay independent in all present
 
 
 test('admin panel filters and inspection work in A through D',async({page})=>{
- const api=await fixtureSession(page,70129);await api('admin_login',{password:'123456789'});
+ const api=await fixtureSession(page,70129);expect((await api('admin_status')).unlocked).toBe(true);
  await page.emulateMedia({reducedMotion:'reduce'});await page.setViewportSize({width:320,height:740});
  for(const renderer of ['A','B','C','D','neutral']){
   await test.step(renderer,async()=>{
@@ -948,5 +948,18 @@ test('admin panel filters and inspection work in A through D',async({page})=>{
    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   });
  }
- await api('admin_logout');
+ await button(page,'Тестировщики').click();
+ await page.getByLabel('Telegram ID').fill('70199');
+ await button(page,'Добавить').click();
+ await expect(page.getByText('Доступ предоставлен: 70199',{exact:true})).toBeVisible();
+ await expect(page.getByText('ID 70199',{exact:true})).toBeVisible();
+ await page.getByLabel('Telegram ID').fill('70199');
+ await button(page,'Добавить').click();
+ await expect(page.getByText('Доступ уже предоставлен: 70199',{exact:true})).toBeVisible();
+ const member=await fixtureSession(page,70199);expect((await member('bootstrap')).admin).toBe(false);
+ const draft=await member('profile_preview',{profile:{birth:'2000-01-01',sex:'male',height:180,weight:75,goal:'maintain',training:'none',training_duration:'none',everyday_routine:'seated_mobile',zone:'Europe/Moscow'}});
+ await member('profile_confirm',{id:draft.id,version:draft.version,use_target:true});
+ await page.goto('/?renderer=A');await active(page,'A');
+ await button(page,'Настройки').click();
+ await expect(button(page,'Админ-панель')).toHaveCount(0);
 });

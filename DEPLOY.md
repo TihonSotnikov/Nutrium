@@ -19,10 +19,11 @@ A destructive reset deliberately removes data or persistent resources. Require c
 Use distinct databases, allowlists and bot tokens for synthetic and real environments.
 A synthetic deployment uses `SYNTHETIC=true`, `TEST_TELEGRAM_TOKEN`, and disabled
 Polza and catalogue integrations. The closed real deployment uses `SYNTHETIC=false`,
-`PILOT=true`, `BETA_TOOLS=true`, the intended `TELEGRAM_TOKEN` and a trusted
-`ALLOWLIST`. Keep network, administrative and other host overrides private. The
-allowlist controls admission. Every participant uses the same nutrition policy and
-ordinary limits.
+`PILOT=true`, `BETA_TOOLS=true`, the intended `TELEGRAM_TOKEN` and a nonempty
+`ADMIN_IDS` (comma-separated Telegram user IDs). Keep these IDs and host overrides
+private. Administrators are admitted automatically; ordinary testers are admitted
+by persistent database grants. Every participant uses the same nutrition policy
+and ordinary limits.
 
 Real mode requires the persistent writable deletion journal and its stable,
 high-entropy `DELETION_SECRET`. Set `NUTRIUM_LEDGER_DIR=/var/lib/nutrium/deletions` for
@@ -108,9 +109,12 @@ the scoped candidate and follow the release workflow.
 
 ### Pilot administration and diagnostics
 
-Configure the private `ADMIN_PASSWORD_VERIFIER` for the Mini App admin panel.
-Pilot participants can submit feedback. Administrator grants are account- and
-generation-bound, expire after one day and are invalidated when the verifier changes.
+Only identities in the private `ADMIN_IDS` setting have administrator access, verified
+on every protected request with signed Telegram initialization and the current account
+generation. No separate password or legacy password grant confers authority. In the
+Testers section, administrators add positive Telegram IDs; repeated additions are
+idempotent. Admission does not create an account or grant administrative privileges.
+The list includes admitted users who have not registered. Pilot participants can submit feedback.
 Provider attempt counts include unknown costs separately. Existing database quota
 overrides remain effective when pilot beta tools are enabled.
 
@@ -159,11 +163,12 @@ separately. Real startup remains restricted to the allowlisted deployment.
 
 ### Current pilot entitlement
 
-Allowlisted pilot participants receive free access after onboarding while they remain
-allowlisted. Their recognition slots, model routes and core behavior use the same policy
-as ordinary users. `PILOT_PAID_UNTIL` is a legacy setting and is not required for pilot
-access. Removing a tester from the allowlist revokes pilot access. Ordinary payment and
-trial entitlement logic remains separate. See the [closed-beta requirements](docs/product.md#closed-beta-and-feedback).
+Admitted pilot participants receive free access after onboarding while their admission
+remains effective. Their recognition slots, model routes and core behavior use the same
+policy as ordinary users. `PILOT_PAID_UNTIL` is a legacy setting and is not required for
+pilot access. Admission is independent of account deletion. Real-mode `ALLOWLIST` is
+only a one-time migration seed, not a runtime authority. Synthetic fixtures may use
+an isolated `ALLOWLIST`. Ordinary payment and trial entitlement logic remains separate. See the [closed-beta requirements](docs/product.md#closed-beta-and-feedback).
 
 ### Test isolation
 
@@ -262,6 +267,20 @@ Verify a fresh launch through Telegram, including a previously issued launch lin
 
 Migration `0005` copies the latest effective shared wallet values and operation receipts into `provider_balance_records`, without removing legacy records. Conflicting historical operation IDs stop the migration for review. After new balance writes, an older application would read stale account-scoped balances; use a compatible forward fix rather than downgrading or restoring an older database to roll back the application.
 
+Migration `0006` imports the entire effective legacy `ALLOWLIST` into `pilot_testers`,
+including IDs that have never registered. Before cutover, inventory the running bot,
+worker and Mini App's actual effective allowlist (Compose overrides may differ from
+`.env`). Require the same complete list in the candidate migration environment and
+set the owner-approved `ADMIN_IDS`. Verify the exact imported set, existing account
+identities, and administrator/ordinary-user/nonmember access before accepting the
+release. Once verified, remove legacy real-mode `ALLOWLIST` settings from both `.env`
+and Compose overrides, and remove the obsolete password verifier. Refresh the private
+configuration backup. Retain the pre-migration effective allowlist privately while any
+pre-`0006` database backup is restorable, so an authorized restoration can repeat the
+import. Do not remove the seed before the migration. An older application
+cannot use database grants or enforce the new administrator policy, so do not roll back
+to the old access implementation without an explicit compatible plan; prefer a forward fix.
+
 ## Single-server backup and restoration
 
 The closed pilot accepts the risk of losing test data if the entire VPS is lost. Preserve data during ordinary operations, but keep the existing lightweight local backup system; no external user-data archive or additional server is required at this stage. Reassess recovery targets, independent backups and retention before public operation or when the value of the data or commitments to users change.
@@ -325,7 +344,7 @@ For small hosts, build and test on a separate machine for the target architectur
 
 ## Operational monitoring
 
-Use the password-gated admin panel's «Состояние» section for on-demand operational observations and an independent external HTTPS `/health` monitor (e.g. UptimeRobot free tier) with owner mobile/email alerts. Verify alert delivery during setup. Neither container health nor external HTTP availability proves that every user journey works. Diagnose incidents using the affected behavior, actual release, health, bounded logs, queue state and relevant user-provided diagnostic evidence; do not expose credentials or diary contents. No paid probes or historical infrastructure metrics are required for the pilot.
+Use the administrator-only panel's «Состояние» section for on-demand operational observations and an independent external HTTPS `/health` monitor (e.g. UptimeRobot free tier) with owner mobile/email alerts. Verify alert delivery during setup. Neither container health nor external HTTP availability proves that every user journey works. Diagnose incidents using the affected behavior, actual release, health, bounded logs, queue state and relevant user-provided diagnostic evidence; do not expose credentials or diary contents. No paid probes or historical infrastructure metrics are required for the pilot.
 
 On the next authorized deployment, install `ops/status-snapshot.py` and the `nutrium-status.service` and `.timer` units from the selected source. Verify the unit's working directory, Compose project/configuration and backup directory match the actual deployment. Create `/var/lib/nutrium/status` as root-owned, mode 0755, and add this read-only directory mount to the existing private Compose override for `miniapp` (preserve its existing mounts):
 

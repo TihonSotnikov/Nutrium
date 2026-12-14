@@ -67,18 +67,13 @@ async function narrow(page:Page){
 }
 async function screenshot(page:Page,name:string){await page.screenshot({path:'test-results/r04-'+name+'.png',fullPage:true});}
 
-test('admin panel: password, provider filters, feedback and authorization',async({page})=>{
+test('admin panel: Telegram identity, provider filters, feedback and authorization',async({page})=>{
  const {api,request}=await launch(page,70129);
  await page.goto('/');await expect(heading(page,'Дневник')).toBeVisible();await api('bootstrap');
- expect((await request('admin_feedback')).status).toBe(400);
- expect((await request('admin_expenses')).status).toBe(400);
- expect((await request('admin_system_status')).status).toBe(400);
+ expect((await request('admin_status')).result.unlocked).toBe(true);
  await button(page,'Настройки').click();await button(page,'Админ-панель').click();
  const panel=page.locator('[data-admin-panel]');
- await expect(panel.getByRole('heading',{name:'Вход в админ-панель'})).toBeVisible();
- await panel.getByLabel('Пароль').fill('bad');await panel.getByRole('button',{name:'Войти',exact:true}).click();
- await expect(panel.getByRole('alert')).toHaveText('Неверный пароль.');
- await panel.getByLabel('Пароль').fill('123456789');await panel.getByRole('button',{name:'Войти',exact:true}).click();
+ await expect(panel.getByLabel('Пароль')).toHaveCount(0);
  await expect(panel.getByRole('heading',{name:'Расходы на API'})).toBeVisible();
  await panel.getByRole('button',{name:'Указать текущий баланс',exact:true}).click();
  await panel.getByLabel('Текущий баланс, PnP').fill('11');
@@ -125,11 +120,11 @@ test('admin panel: password, provider filters, feedback and authorization',async
  const rows=await api('admin_feedback');expect(rows).toHaveLength(1);
  expect((await api('admin_feedback_detail',{id:rows[0].id})).data.text).toBe(long);
  await panel.getByRole('button',{name:'Удалить отзыв',exact:true}).click();await panel.getByRole('button',{name:'Подтвердить удаление'}).click();await expect(panel.getByText('Отзывов пока нет.')).toBeVisible();
- await panel.getByRole('button',{name:'Выйти',exact:true}).click();await expect(panel.getByRole('heading',{name:'Вход в админ-панель'})).toBeVisible();
- expect((await request('admin_feedback')).status).toBe(400);
  await page.unroute('https://telegram.org/js/telegram-web-app.js');const other=await launch(page,70130);await page.goto('/');await expect(heading(page,'Дневник')).toBeVisible();await other.api('bootstrap');
- await button(page,'Настройки').click();await expect(button(page,'Админ-панель')).toBeVisible();await button(page,'Админ-панель').click();await expect(panel.getByRole('heading',{name:'Вход в админ-панель'})).toBeVisible();
+ await button(page,'Настройки').click();await expect(button(page,'Админ-панель')).toHaveCount(0);
  expect((await other.request('admin_feedback')).status).toBe(400);
+ expect((await other.request('admin_expenses')).status).toBe(400);
+ expect((await other.request('admin_system_status')).status).toBe(400);
 });
 
 test('expired access: loading, export retry, cancellation and deletion',async({page})=>{

@@ -3,6 +3,7 @@
 from sqlalchemy import func, select
 
 from nutrium.application import Diary
+from nutrium.pilot_access import admitted
 from nutrium.storage import TelegramSession
 
 
@@ -15,7 +16,7 @@ class TelegramDiary(Diary):
         if session:
             app = cls.open(db, settings, session.owner, now)
             return app
-        if not create or settings.pilot and chat not in settings.allowed_ids:
+        if not create or not admitted(db, settings, chat):
             return None
         # Legacy accounts keep their IDs. New account IDs have no relationship to chat IDs.
         app = cls.create(db, settings, now)
@@ -33,7 +34,7 @@ class TelegramDiary(Diary):
 
     def access(self):
         if self.settings.pilot:
-            if not self.identity or self.chat not in self.settings.allowed_ids:
+            if not self.identity or not admitted(self.db, self.settings, self.chat):
                 return "blocked"
             if self.account.profile:
                 return "paid"

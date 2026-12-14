@@ -13,6 +13,7 @@ from nutrium.storage import (
     Account,
     Job,
     ModelCost,
+    PilotTester,
     ProviderBalanceRecord,
     Record,
     TargetVersion,
@@ -25,6 +26,11 @@ def test_upgrade_populated_0002(monkeypatch):
     url = os.getenv("NUTRIUM_TEST_POSTGRES")
     if not url:
         pytest.skip("Requires PostgreSQL and Alembic")
+    monkeypatch.setenv("SYNTHETIC", "false")
+    monkeypatch.setenv("PILOT", "true")
+    monkeypatch.setenv("ADMIN_IDS", "12")
+    old_ids = {12, 13, 14, 15, 16, 17, 18, 19, 20, 21}
+    monkeypatch.setenv("ALLOWLIST", ",".join(map(str, sorted(old_ids))))
     schema = "migration_" + uuid4().hex
     administrative = sessions(url).kw["bind"]
     with administrative.begin() as connection:
@@ -106,9 +112,19 @@ def test_upgrade_populated_0002(monkeypatch):
             assert "provider_balance_records" not in inspect(db.connection()).get_table_names()
             assert len(db.scalars(select(Record)).all()) == 6
             db.delete(db.get(Record, collision))
+        command.upgrade(Config("alembic.ini"), "0005")
+        monkeypatch.setenv("ADMIN_IDS", " ")
+        with pytest.raises(RuntimeError, match="ADMIN_IDS"):
+            command.upgrade(Config("alembic.ini"), "head")
+        monkeypatch.setenv("ADMIN_IDS", "12")
+        monkeypatch.setenv("ALLOWLIST", " ")
+        with pytest.raises(RuntimeError, match="complete effective ALLOWLIST"):
+            command.upgrade(Config("alembic.ini"), "head")
+        monkeypatch.setenv("ALLOWLIST", ",".join(map(str, sorted(old_ids))))
         command.upgrade(Config("alembic.ini"), "head")
         with factory.begin() as db:
             assert db.get(Account, 12).profile == {"height": 177}
+            assert set(db.scalars(select(PilotTester.chat))) == old_ids
             state = db.scalar(select(TelegramSession).where(TelegramSession.chat == 12))
             assert (state.owner, state.message_id, state.revision) == (12, 123, 8)
             assert state.screen == {"name": "today"}
@@ -137,6 +153,7 @@ def test_upgrade_populated_0002(monkeypatch):
             )
         with factory() as db:
             assert db.get(TargetVersion, "rounded").kcal == 2000
+            assert set(db.scalars(select(PilotTester.chat))) == old_ids
             assert db.get(ProviderBalanceRecord, ("admin_balance", "polza")).data == {"amount": 200}
             assert db.get(ProviderBalanceRecord, ("admin_nodul_balance", "wallet")).data == wallet
             assert db.get(ProviderBalanceRecord, ("admin_nodul_op", operation)).data == receipt
@@ -155,6 +172,9 @@ def test_fresh_install_reaches_head(monkeypatch):
     url = os.getenv("NUTRIUM_TEST_POSTGRES")
     if not url:
         pytest.skip("Requires PostgreSQL and Alembic")
+    monkeypatch.setenv("SYNTHETIC", "true")
+    monkeypatch.setenv("ALLOWLIST", " ")
+    monkeypatch.setenv("ADMIN_IDS", " ")
     schema = "fresh_" + uuid4().hex
     administrative = sessions(url).kw["bind"]
     with administrative.begin() as connection:
@@ -177,6 +197,7 @@ def test_fresh_install_reaches_head(monkeypatch):
                 "jobs",
                 "model_costs",
                 "provider_balance_records",
+                "pilot_testers",
                 "drafts",
             }
     finally:

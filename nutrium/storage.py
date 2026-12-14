@@ -232,6 +232,16 @@ class ProviderBalanceRecord(Base):
     data: Mapped[dict] = mapped_column(Json)
 
 
+class PilotTester(Base):
+    """Operator admission grant, not an application account or an administrator role."""
+
+    __tablename__ = "pilot_testers"
+    chat: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    __table_args__ = (
+        CheckConstraint("chat > 0 AND chat < 4503599627370496", name="valid_tester_chat"),
+    )
+
+
 def effective_limit(db, settings, name):
     if settings.pilot and settings.beta_tools:
         override = db.get(PilotLimit, name)
