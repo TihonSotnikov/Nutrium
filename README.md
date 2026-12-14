@@ -45,6 +45,8 @@ uv run --locked python -m webapp.lab.server
 
 The Lab is available at [http://127.0.0.1:18750/lab](http://127.0.0.1:18750/lab). On macOS, `Nutrium Lab.command` also provides a local launcher with frontend watching.
 
+Select or reset scenarios to create independent synthetic accounts. The synchronized mode relays matching controls across appearances; reset after divergence or disable synchronization for independent inspection. Simulated recognition, latency, failures, platform and clock allow testing without live services. Close the launcher process to stop the server. Lab uses loopback-only isolated storage and explicit synthetic settings, not the production environment. Its fictional history is not scientific validation. Gesture, keyboard, media and native Telegram behavior still require appropriate independent or physical-device checks.
+
 ## Architecture
 
 A Python application core owns nutrition policy, diary operations, persistence and background jobs. The Svelte frontend shares one runtime across independently rendered appearances. The Telegram bot handles launch and notifications; PostgreSQL stores persistent application state.
@@ -52,7 +54,6 @@ A Python application core owns nutrition policy, diary operations, persistence a
 - [Product and architecture](docs/product.md)
 - [Calculation methodology and limitations](docs/methodology.md)
 - [Deployment and recovery](DEPLOY.md)
-- [Local Lab](docs/lab.md)
 
 ## Testing
 
@@ -68,4 +69,4 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-The [Checks workflow](.github/workflows/checks.yml) runs the Python suite against disposable PostgreSQL, builds the frontend, and runs shared browser and Lab tests on GitHub Actions. Browser tests use synthetic data and mocked integrations. Physical Telegram clients and live provider behavior require separate verification.
+The [Checks workflow](.github/workflows/checks.yml) runs the Python suite against disposable PostgreSQL, builds the frontend, and runs shared browser and Lab tests on GitHub Actions. Run the Lab regression separately with `npm run test:lab` in `webapp`. Browser tests use synthetic data and mocked integrations. Physical Telegram clients and live provider behavior require separate verification.

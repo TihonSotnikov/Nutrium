@@ -171,16 +171,15 @@ access. Removing a tester from the allowlist revokes pilot access. Ordinary paym
 trial entitlement logic remains separate. See the [closed-testing requirements](docs/miniapp-ux.md#closed-testing-and-deployment).
 
 
-### Test history (Round 05)
+### Pilot access commitment and test isolation
 
 The approved pilot welcome promises a year of free access starting when the ordinary
 version opens to participants. The commercial entitlement mechanism is deferred;
 pilot access remains governed by the existing allowlist.
 
-The former opt-in test history action and its service configuration have been removed.
-A newly provisioned test instance starts with an empty application database. Synthetic
-history helpers are restricted to disposable automated-test databases and are not
-included in the application image. Do not configure a fixture override.
+Provision new test instances with an empty application database. Synthetic history
+helpers are restricted to disposable test databases and excluded from the application
+image. Do not configure a fixture override.
 
 ## Local Telegram testing
 

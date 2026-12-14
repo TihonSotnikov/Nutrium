@@ -1,6 +1,6 @@
 # Product and architecture
 
-This document retains legacy bot behavior for compatibility and historical context. The ordinary product is the Telegram Mini App with four permanent A–D presentations when MINIAPP_URL is configured; the neutral renderer remains a functional reference. The new adapter uses the shared core, signed Telegram initData, account-scoped operations and versioned drafts; the legacy chat workflow is not its UX. The [Mini App UX specification](miniapp-ux.md) governs approved future requirements and identifies open decisions. See its historical references for the personal testing evidence. Independent Mini App presentations use the shared [design-development contract](design-development.md).
+Retain substantive current product requirements here, not a feature catalogue or development history. The ordinary product is the Telegram Mini App; the legacy chat adapter has a distinct workflow. The [accumulated UX specification](miniapp-ux.md) and [design-development notes](design-development.md) contain earlier decisions that still require reconciliation. Use them as evidence of intent, not blanket authorization for future work; confirm conflicting requirements with the owner.
 
 ## Product scope
 
