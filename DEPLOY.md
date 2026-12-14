@@ -209,12 +209,12 @@ bot and database. [Telegram verification](docs/telegram.md#verification)
 
 ## Release workflow
 
-Release only at the owner's direction; ordinary development and source publication do not trigger deployment or a version bump. An explicit request to update the running product authorizes the complete release workflow unless the owner specifies an experimental deployment. Keep experiments isolated from the official release history.
+Release only at the owner's direction; ordinary development and source publication do not trigger deployment or a version bump. Each successful update of the running product, including a Mini App-only change, corresponds to exactly one GitHub Release, and each GitHub Release corresponds to such an update. An update request authorizes the full release workflow. Keep experimental deployments isolated from the running product. Restoring an unchanged previous release during recovery does not create a new release.
 
 1. Select the clean integrated source on `main`, verify its successful GitHub Actions run and complete risk-appropriate additional checks. Review the changes since the previous release and assign the next product version.
 2. Create the local version tag on the selected commit. Build one application image for the target architecture from that exact source, outside the resource-constrained VPS. Verify the candidate before transfer; retain its source commit, version, fingerprint and immutable image ID. Do not mix application images or apply ad hoc frontend overlays in an ordinary release.
 3. Inventory the actual target, effective Compose overrides, storage and available space. Confirm a fresh usable backup and assess rollback compatibility and artifact availability, then perform the [existing-instance deployment](#existing-instance-deployment). Do not cut over if a necessary safeguard or check is missing.
-4. Verify the installed image and application behavior, including the affected user journeys and preservation of existing data. If verification fails, investigate and restore service through a compatible application rollback or forward fix; do not silently restore an older database.
+4. Verify the installed image and application behavior, including the affected user journeys, preservation of existing data and [client update](#client-update-verification). If verification fails, investigate and restore service through a compatible application rollback or forward fix; do not silently restore an older database.
 5. After successful deployment and verification, push only the selected version tag and publish the GitHub Release with a concise English summary of meaningful changes. Never push all local tags. Do not report a failed or unverified deployment as a successful release. Retry unchanged candidates as needed; do not reuse a version already published or exposed to users for different source.
 
 Git tags and GitHub Releases provide release history; do not maintain a separate changelog or release database. Keep deployment-specific evidence private. Retain the previous compatible application image when space permits; verify any space or rollback limitations before cutover.
@@ -264,6 +264,10 @@ Allow the application media request limit and processing timeout without
 logging authorization headers, payloads or sensitive query parameters.
 Do not replace unrelated proxy configuration or TLS certificates. No shared
 cache for HTML/API; generated Vite asset names include content hashes.
+
+### Client update verification
+
+Verify a fresh launch through Telegram, including a previously issued launch link, and resuming an existing client. Compare the loaded version and, when investigating discrepancies, its diagnostic release fingerprint with `/release`. Verify the served HTML and assets, including a lazy-loaded appearance. A launch URL or healthy server alone does not identify a bundle already loaded on a phone. Preserve unfinished work and check compatibility with the preceding client during the transition; if older assets are needed, retain only the necessary preceding assets within the disk budget. Exercise a real two-build transition and rollback when changing update mechanics. Do not claim physical-device validation without observing it.
 
 
 ## Single-server backup and restoration

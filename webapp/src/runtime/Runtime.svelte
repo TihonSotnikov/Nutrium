@@ -327,11 +327,10 @@
    const reloading=await releaseUpdater.check();startupReleaseCheck=false;
    if(!reloading)await init();
  })();const ticker=window.setInterval(()=>{if(document.visibilityState==='visible'&&performance.now()-lastDayCheck>=15000){lastDayCheck=performance.now();void checkDiaryClock();}releaseUpdater.apply();},5000);
- const releaseTicker=window.setInterval(()=>void releaseUpdater.check(),30000);
  const activated=()=>{void checkDiaryClock();void releaseUpdater.check();};
- const visibility=()=>{if(document.visibilityState!=='visible'&&$recording)stopRecording();if(document.visibilityState==='visible'){void checkDiaryClock();activated();}};
+ const visibility=()=>{if(document.visibilityState!=='visible'&&$recording)stopRecording();if(document.visibilityState==='visible')activated();};
  document.addEventListener('visibilitychange',visibility);window.addEventListener('pageshow',activated);window.addEventListener('online',activated);telegram?.onEvent?.('activated',activated);
- return()=>{telegram?.BackButton.offClick(onBack);telegram?.offEvent?.('fullscreenFailed',fullscreenFailed);telegram?.offEvent?.('themeChanged',syncChrome);telegram?.offEvent?.('fullscreenChanged',syncChrome);telegram?.offEvent?.('activated',activated);clearInterval(ticker);clearInterval(releaseTicker);releaseUpdater.destroy();clearTimeout(pollTimer);if($recording)stopRecording();document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pageshow',activated);window.removeEventListener('online',activated);disposeViewport();};});
+ return()=>{telegram?.BackButton.offClick(onBack);telegram?.offEvent?.('fullscreenFailed',fullscreenFailed);telegram?.offEvent?.('themeChanged',syncChrome);telegram?.offEvent?.('fullscreenChanged',syncChrome);telegram?.offEvent?.('activated',activated);clearInterval(ticker);releaseUpdater.destroy();clearTimeout(pollTimer);if($recording)stopRecording();document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pageshow',activated);window.removeEventListener('online',activated);disposeViewport();};});
  async function makePreview(removePins=false){
    $preview=await api<Draft>('profile_preview',{profile:$profile,base:profileBase,review_risk:reviewRisk,remove_pins:removePins});
    $step=8;$reviewEdit=false;reviewOriginal=null;$weightCurrent=false;$replaceWeight=false;

@@ -1,9 +1,13 @@
 import {test,expect} from '@playwright/test';
 import {createHmac} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import {existsSync,mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {basename,join} from 'node:path';
 
 const current='0'.repeat(64),next='a'.repeat(64);
 
-test('release update waits for unfinished capture and avoids a stale reload loop',async({page})=>{
+test('release update preserves unfinished work, handles stale HTML and loads the current build',async({page})=>{
  const values={auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id:70146})};
  const check=Object.entries(values).sort().map(([k,v])=>k+'='+v).join('\n');
  const secret=createHmac('sha256','WebAppData').update('123456:browser-fixture').digest();
@@ -53,4 +57,39 @@ test('release update waits for unfinished capture and avoids a stale reload loop
  await requested;
  await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
  expect(navigations).toBe(0);
+
+ // A new launch may initially receive old HTML from a WebView cache.
+ // Serve a genuinely different compiled bundle after the updater navigates.
+ const dist=mkdtempSync(join(tmpdir(),'nutrium-update-'));
+ try{
+   execFileSync(process.execPath,['node_modules/vite/bin/vite.js','build','--mode','test','--outDir',dist],{
+     env:{...process.env,VITE_NUTRIUM_RELEASE:next,VITE_NUTRIUM_VERSION:'0.0.1'},stdio:'pipe',timeout:60000
+   });
+   const origin=new URL(page.url()).origin;
+   let serveNext=false;
+   await page.route(url=>url.origin===origin&&url.pathname==='/',async route=>{
+     serveNext=release===next&&new URL(route.request().url()).searchParams.get('reload')===next;
+     if(serveNext)await route.fulfill({path:join(dist,'index.html'),headers:{'Cache-Control':'no-store'}});
+     else await route.fallback();
+   });
+   await page.route('**/assets/*',async route=>{
+     const asset=join(dist,'assets',basename(new URL(route.request().url()).pathname));
+     if(serveNext&&existsSync(asset))await route.fulfill({path:asset});
+     else await route.fallback();
+   });
+   await page.goto('/?release='+current+'&example=preserved#example-fragment');
+   await expect.poll(()=>new URL(page.url()).searchParams.get('reload')).toBe(next);
+   await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
+   await button('Настройки').click();
+   await expect(page.getByText('Nutrium 0.0.1',{exact:true})).toBeVisible();
+   await button('Назад').click();
+   await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
+
+   release=current;
+   await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
+   await expect.poll(()=>new URL(page.url()).searchParams.get('reload')).toBe(current);
+   await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
+   await button('Настройки').click();
+   await expect(page.getByText('Nutrium 0.0.0',{exact:true})).toBeVisible();
+ }finally{rmSync(dist,{recursive:true,force:true});}
 });
