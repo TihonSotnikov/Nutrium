@@ -1803,8 +1803,31 @@ class Diary:
         for reservation in self.db.scalars(self.records("quota")):
             if reservation.data["state"] == "reserved":
                 reservation.data = {**reservation.data, "state": "released"}
-        self.db.execute(delete(Job).where(Job.owner == self.owner))
+        # Survey participation is independent of diary contents. Carry only
+        # notices that have never been claimed across the generation change.
+        # A claimed send (or a restored snapshot) may already have reached
+        # Telegram; its durable notice marker must prevent a repeat.
+        notices = (
+            []
+            if restoration
+            else list(
+                self.db.scalars(
+                    select(Job).where(
+                        Job.owner == self.owner,
+                        Job.generation == self.account.generation,
+                        Job.kind == "mini_survey_notice",
+                        Job.status == "ready",
+                        Job.attempts == 0,
+                    )
+                )
+            )
+        )
+        self.db.execute(
+            delete(Job).where(Job.owner == self.owner, Job.id.not_in([job.id for job in notices]))
+        )
         self.account.generation = uid()
+        for job in notices:
+            job.generation = self.account.generation
         self.account.questionnaire = None
         existing = self.target()
         self.restart_observation()

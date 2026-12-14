@@ -1892,6 +1892,89 @@ def test_weekly_survey_reminders_local_time_dedup_and_completion(factory):
     assert len(jobs()) == 3
 
 
+@pytest.mark.parametrize("restoration,claimed", [(False, False), (False, True), (True, False)])
+def test_clear_diary_preserves_only_unsent_survey_notices(
+    factory, monkeypatch, restoration, claimed
+):
+    import asyncio
+    from types import SimpleNamespace
+
+    from nutrium.mini_service import execute
+    from nutrium.storage import Job
+    from nutrium.telegram import notify
+    from nutrium.weekly_survey import queue_reminder
+    from nutrium.worker import claim, eligible
+
+    Client(factory).enroll()
+    settings = SETTINGS.model_copy(update={"miniapp_url": "https://example.test/app"})
+    evening = datetime(2026, 12, 8, 18, tzinfo=UTC)
+    initial = evening - timedelta(hours=1)
+    answers = {"_version": 2, "_section": 0, "_android": False, "details": {}}
+    with factory.begin() as db:
+        app = TelegramDiary.for_chat(db, settings, OWNER, initial)
+        enrollment = app.record("mini_test", "enrolled")
+        enrollment.created = initial - timedelta(days=7)
+        queue_reminder(app)
+        first = db.scalar(select(Job).where(Job.kind == "mini_survey_notice"))
+        first_id = first.id
+        if claimed:
+            first.status, first.attempts = "sending", 1
+        owner, generation = app.owner, app.account.generation
+        execute(app, "survey_save", {"answers": answers}, uuid4().hex)
+    with factory.begin() as db:
+        app = TelegramDiary.for_chat(db, settings, OWNER, evening)
+        queue_reminder(app)
+        daily = db.scalar(select(Job).where(Job.kind == "mini_survey_notice", Job.id != first_id))
+        daily_id = daily.id
+        app.job("mini_food", "diary-job", {"text": "discarded"})
+        if restoration:
+            app.clear(restoration=True)
+        else:
+            execute(app, "clear", {"confirm": True}, uuid4().hex)
+
+    expected = set() if restoration else {daily_id} if claimed else {first_id, daily_id}
+    with factory.begin() as db:
+        app = TelegramDiary.for_chat(db, settings, OWNER, evening)
+        assert app.account.generation != generation
+        assert app.record("mini_test", "enrolled").id == enrollment.id
+        assert app.record("mini_survey", "draft_v2").data["answers"] == answers
+        queue_reminder(app)
+        jobs = list(db.scalars(select(Job).where(Job.owner == owner)))
+        assert {job.id for job in jobs} == expected
+        assert all(job.status == "ready" and eligible(app, job) for job in jobs)
+        assert len(list(db.scalars(app.records("mini_survey_notice")))) == 2
+
+    sent = []
+
+    async def send_message(chat, text, reply_markup):
+        sent.append(chat)
+
+    monkeypatch.setattr("nutrium.worker.now", lambda: evening)
+    for key in (first_id, daily_id):
+        assert claim(factory, settings, key, owner) == (
+            "mini_survey_notice" if key in expected else None
+        )
+        asyncio.run(
+            notify(
+                factory,
+                settings,
+                SimpleNamespace(send_message=send_message),
+                owner,
+                key,
+                now=lambda: evening,
+            )
+        )
+    assert sent == [OWNER] * len(expected)
+    with factory.begin() as db:
+        app = TelegramDiary.for_chat(db, settings, OWNER, evening + timedelta(days=1))
+        queue_reminder(app)
+        assert len(list(db.scalars(select(Job).where(Job.status == "ready")))) == 1
+        app.delete_account()
+    with factory() as db:
+        assert not list(db.scalars(select(Job)))
+        assert not list(db.scalars(select(Record).where(Record.kind == "mini_survey_notice")))
+
+
 def test_admin_identity_gates_all_operations_and_costs(factory, monkeypatch):
     from nutrium.storage import ModelCost
 
