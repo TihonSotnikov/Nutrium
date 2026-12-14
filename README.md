@@ -51,7 +51,7 @@ Select or reset scenarios to create independent synthetic accounts. The synchron
 
 A Python application core owns nutrition policy, diary operations, persistence and background jobs. The Svelte frontend shares one runtime across independently rendered appearances. The Telegram bot handles launch and notifications; PostgreSQL stores persistent application state.
 
-- [Product and architecture](docs/product.md)
+- [Product requirements](docs/product.md)
 - [Calculation methodology and limitations](docs/methodology.md)
 - [Deployment and recovery](DEPLOY.md)
 
@@ -69,4 +69,4 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-The [Checks workflow](.github/workflows/checks.yml) runs the Python suite against disposable PostgreSQL, builds the frontend, and runs shared browser and Lab tests on GitHub Actions. Run the Lab regression separately with `npm run test:lab` in `webapp`. Browser tests use synthetic data and mocked integrations. Physical Telegram clients and live provider behavior require separate verification.
+The [Checks workflow](.github/workflows/checks.yml) runs the Python suite against disposable PostgreSQL, builds the frontend, and runs shared browser and Lab tests on GitHub Actions. Run the Lab regression separately with `npm run test:lab` in `webapp`. For focused renderer checks use `npm run test:contract` or `NUTRIUM_TEST_RENDERER=A npm run test:design` (select the required appearance). Browser tests use synthetic data and mocked integrations. An optional PostgreSQL browser fixture requires a fresh, isolated, empty test database; never use a real tester database. Physical Telegram clients and live provider behavior require separate verification.

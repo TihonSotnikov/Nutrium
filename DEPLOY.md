@@ -94,6 +94,8 @@ have a reported charge. Missing charges are unknown, not zero. Optional
 never replace actual cost. No provider payloads or credentials are persisted in
 cost records. The existing 90-day retention remains unchanged.
 
+For Nodul balance reconciliation, the [key API](https://router.nodul.ru/docs/ru/api/key) exposes key spending, not wallet balance. See [billing documentation](https://router.nodul.ru/docs/ru/pricing-and-billing) and [service terms](https://www.nodul.ru/docs/service-terms); keep actual credits distinct from PnP and execution credits. No assumed recurring funding.
+
 `python -m nutrium.ops metrics` now includes `recognition_providers_7d`, separated
 by gateway and primary/fallback/legacy attempt, with result counts, HTTP errors,
 known costs, unknown/estimated-only charges, tokens and latency percentiles.
@@ -129,7 +131,7 @@ per rolling 24 hours. The provider caps count attempts, including recognition, v
 attempts with unknown outcomes or prices. Both windows are independent of the diary clock.
 The provider caps are operational pilot guardrails, not a financial spending ceiling; revisit
 them using measured attempt rates and billed costs before adding more participants.
-See the [approved quota and tester access](docs/miniapp-ux.md#existing-behavior-and-historical-evidence).
+See the [food quota requirements](docs/product.md#food-capture-and-saved-meals).
 
 Mini App feedback offers a previewable diagnostic snapshot with an explicit opt-out.
 Its bounded schema contains release and renderer, screen/overlay, supported Telegram
@@ -166,14 +168,10 @@ Allowlisted pilot participants receive free access after onboarding while they r
 allowlisted. Their recognition slots, model routes and core behavior use the same policy
 as ordinary users. `PILOT_PAID_UNTIL` is a legacy setting and is not required for pilot
 access. Removing a tester from the allowlist revokes pilot access. Ordinary payment and
-trial entitlement logic remains separate. See the [closed-testing requirements](docs/miniapp-ux.md#closed-testing-and-deployment).
+trial entitlement logic remains separate. See the [closed-beta requirements](docs/product.md#closed-beta-and-feedback).
 
 
-### Pilot access commitment and test isolation
-
-The approved pilot welcome promises a year of free access starting when the ordinary
-version opens to participants. The commercial entitlement mechanism is deferred;
-pilot access remains governed by the existing allowlist.
+### Test isolation
 
 Provision new test instances with an empty application database. Synthetic history
 helpers are restricted to disposable test databases and excluded from the application
