@@ -617,15 +617,16 @@ test('native time controls and switch thumb geometry stay compact and aligned in
    if(on)await expect(control).toBeChecked();else await expect(control).not.toBeChecked();
    const measure=()=>control.evaluate(el=>{
      const row=el.closest('label')!.getBoundingClientRect(),input=el.getBoundingClientRect();
-     const track=el.nextElementSibling!.getBoundingClientRect(),thumb=el.nextElementSibling!.firstElementChild!.getBoundingClientRect();
-     return {vertical:Math.abs((thumb.top+thumb.bottom-track.top-track.bottom)/2),row:Math.abs((track.top+track.bottom-row.top-row.bottom)/2),top:thumb.top-track.top,bottom:track.bottom-thumb.bottom,left:thumb.left-track.left,right:track.right-thumb.right,target:input.height};
+     const trackElement=el.nextElementSibling!;
+     const track=trackElement.getBoundingClientRect(),thumb=trackElement.firstElementChild!.getBoundingClientRect();
+     return {vertical:Math.abs((thumb.top+thumb.bottom-track.top-track.bottom)/2),row:Math.abs((track.top+track.bottom-row.top-row.bottom)/2),top:thumb.top-track.top,bottom:track.bottom-thumb.bottom,left:thumb.left-track.left,right:track.right-thumb.right,target:input.height,animating:trackElement.getAnimations({subtree:true}).some(a=>a.pending||a.playState==='running')};
    });
-   await expect.poll(async()=>{const g=await measure();return Math.max(g.vertical,Math.abs((on?g.right:g.left)-g.top));}).toBeLessThanOrEqual(.6);
-   const g=await measure();
-   expect(g.vertical).toBeLessThanOrEqual(.6);
-   expect(g.row).toBeLessThanOrEqual(1);
-   expect(Math.abs((on?g.right:g.left)-g.top)).toBeLessThanOrEqual(.6);
-   expect(g.target).toBeGreaterThanOrEqual(44);
+   // C's spring-like transition crosses the final position before settling.
+   // Evaluate all final geometry constraints together, after motion ends.
+   await expect.poll(async()=>{
+     const g=await measure();
+     return {settled:!g.animating,vertical:g.vertical<=.6,row:g.row<=1,inset:Math.abs((on?g.right:g.left)-g.top)<=.6,target:g.target>=44};
+   }).toEqual({settled:true,vertical:true,row:true,inset:true,target:true});
    return control;
  };
  for(const renderer of ['A','B','C','D','neutral']){
