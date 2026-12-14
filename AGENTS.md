@@ -20,6 +20,6 @@ Keep affected documentation current with each change. Retain non-obvious require
 
 At task start, if the last full documentation review is missing or at least 14 days old, explicitly notify the owner and initiate a review with them. Review all active documentation for accuracy, consistency, relevance and brevity. Update the date below only after completing the full review, even if no changes were needed; leave it unchanged if deferred.
 
-Last full documentation review: pending.
+Last full documentation review: 2026-12-14.
 
 Keep credentials, private configuration, participant data and operational evidence outside public commits. Never publish pre-publication history.

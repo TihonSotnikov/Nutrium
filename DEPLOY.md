@@ -14,7 +14,6 @@ Recovery restores service or data after failure. Recovery that may discard curre
 
 A destructive reset deliberately removes data or persistent resources. Require current, explicit owner approval of the identified target, deletion scope, recoverable copies and recovery consequences. Previous reset approvals do not carry forward. Disposable, isolated test environments can be recreated freely.
 
-
 ## Runtime configuration
 
 Use distinct databases, allowlists and bot tokens for synthetic and real environments.
@@ -35,20 +34,19 @@ Do not prune it while any backup it covers remains restorable. Startup and healt
 checks require the file to be present and accessible. A failed write prevents the
 requested deletion and is visible in service logs.
 
-When enabling model features, use an authorized Polza key and the configured voice
-model. Set `POLZA_HISTORY_VERIFIED=true` after confirming that optional
-request/response history is disabled for that key. On rotation, check the relevant
+For voice transcription, use an authorized Polza key and the configured voice
+model. Food recognition uses the routes below. Set `POLZA_HISTORY_VERIFIED=true`
+after confirming that optional request/response history is disabled for that key. On rotation, check the relevant
 [API key settings](https://polza.ai/dashboard/api-keys) again. Polza's dashboard
 setting, Nutrium technical diagnostics and downstream model-provider handling are
 separate. [Polza retention and routing](https://polza.ai/security)
 
 ### Mini App recognition providers
 
-The existing Polza key is sufficient for backwards-compatible operation. Optional
+A verified Polza key is sufficient for food recognition and voice transcription. Optional
 `NODUL_KEY` and `ROUTERAI_KEY` add two OpenAI-compatible routes for **Mini App food
 recognition**, without changing the model prompt, schema, output budgets or user
-quota. Transcription and the older bot-only recognition/profile flows still use
-Polza. Model IDs: `openai/gpt-6-luna` (Polza/RouterAI), and
+quota. Voice transcription uses Polza. Model IDs: `openai/gpt-6-luna` (Polza/RouterAI), and
 `global-1/openai/gpt-6-luna` (Nodul, explicitly requesting `provider.zdr=true`).
 
 Keep keys only in the private environment file; never paste them into logs, Git,
@@ -80,7 +78,7 @@ trial on subsequent user demand can close it or double the interval, capped at
 extra calls to blocked routes. Health state resets on worker restart; there are
 no unattended paid health-check requests.
 
-Each attempt is persisted in the existing model_costs table, including the selected
+Each attempt is persisted in the model_costs table, including the selected
 gateway, attempt role, phase, requested and (if returned) actual model, upstream
 provider, generation/request identifiers, outcome, duration, HTTP status, and
 available token counts. Reported costs use Polza's usage.cost_rub,
@@ -92,11 +90,11 @@ have a reported charge. Missing charges are unknown, not zero. Optional
 `POLZA_TARIFF`, `NODUL_TARIFF`, `ROUTERAI_TARIFF` JSON price snapshots
 (input/output/optional cached RUB per million tokens) generate separate estimates,
 never replace actual cost. No provider payloads or credentials are persisted in
-cost records. The existing 90-day retention remains unchanged.
+cost records. Provider attempt records are retained for 90 days.
 
 For Nodul balance reconciliation, the [key API](https://router.nodul.ru/docs/ru/api/key) exposes key spending, not wallet balance. See [billing documentation](https://router.nodul.ru/docs/ru/pricing-and-billing) and [service terms](https://www.nodul.ru/docs/service-terms); keep actual credits distinct from PnP and execution credits. No assumed recurring funding.
 
-`python -m nutrium.ops metrics` now includes `recognition_providers_7d`, separated
+`python -m nutrium.ops metrics` includes `recognition_providers_7d`, separated
 by gateway and primary/fallback/legacy attempt, with result counts, HTTP errors,
 known costs, unknown/estimated-only charges, tokens and latency percentiles.
 Use raw attempt records for later comparison; historical Polza records are not
@@ -105,19 +103,16 @@ retroactively given a primary/fallback label.
 Before enabling a new route, run explicitly authorized synthetic text, image,
 label, multi-food and correction fixtures through the real Mini App prompt and
 validate the resulting foods, not just HTTP success. Do not send tester diary data
-to an unverified route. Release the recognition change separately from pending UI
-changes if an emergency deployment is needed; preserve the database, allowlist,
-secrets and deletion journal.
-
+to an unverified route. If an emergency release is explicitly authorized, select
+the scoped candidate and follow the release workflow.
 
 ### Pilot administration and diagnostics
 
 Configure the private `ADMIN_PASSWORD_VERIFIER` for the Mini App admin panel.
 Pilot participants can submit feedback. Administrator grants are account- and
 generation-bound, expire after one day and are invalidated when the verifier changes.
-Provider attempt counts include unknown costs separately. The retired chat-admin
-commands are unavailable; existing database quota overrides remain effective when
-pilot beta tools are enabled.
+Provider attempt counts include unknown costs separately. Existing database quota
+overrides remain effective when pilot beta tools are enabled.
 
 The operator command also reports queue health and provider outcomes.
 
@@ -170,7 +165,6 @@ as ordinary users. `PILOT_PAID_UNTIL` is a legacy setting and is not required fo
 access. Removing a tester from the allowlist revokes pilot access. Ordinary payment and
 trial entitlement logic remains separate. See the [closed-beta requirements](docs/product.md#closed-beta-and-feedback).
 
-
 ### Test isolation
 
 Provision new test instances with an empty application database. Synthetic history
@@ -192,15 +186,17 @@ docker compose -p nutrium-local -f compose.yaml -f ops/compose.local.yaml up -d 
 
 The override selects synthetic mode, disables provider and catalogue calls, and
 binds PostgreSQL to localhost port 5432. Compose migrates before starting
-application services. No host-only chat launcher is needed.
+application services.
 
 For release rehearsals, verify the Compose project, database volume, bot identity
 with `getMe`, webhook state and other pollers. Validate the candidate's effective
 `Settings().check_deployment()`, migration and backup restore in isolation.
 A fresh database starts with empty accounts, entries and jobs. Check service
-health checks and restart counts. Exercise Polza text, photo, label and voice and
-catalogue lookup in a separate allowlisted real-mode test deployment with its own
-bot and database. Verify launch, signed Mini App access and notification deep links on the physical client.
+health checks and restart counts. When live provider checks are authorized,
+exercise the configured recognition routes, voice transcription and catalogue
+lookup in a separate allowlisted real-mode test deployment with its own bot and
+database. Verify launch, signed Mini App access and notification deep links on
+the physical client.
 
 ## Release workflow
 
@@ -212,11 +208,11 @@ Release only at the owner's direction; ordinary development and source publicati
 4. Verify the installed image and application behavior, including the affected user journeys, preservation of existing data and [client update](#client-update-verification). If verification fails, investigate and restore service through a compatible application rollback or forward fix; do not silently restore an older database.
 5. After successful deployment and verification, push only the selected version tag and publish the GitHub Release with a concise English summary of meaningful changes. Never push all local tags. Do not report a failed or unverified deployment as a successful release. Retry unchanged candidates as needed; do not reuse a version already published or exposed to users for different source.
 
-Git tags and GitHub Releases provide release history; do not maintain a separate changelog or release database. Keep deployment-specific evidence private. Retain the previous compatible application image when space permits; verify any space or rollback limitations before cutover.
+Keep deployment-specific evidence private; GitHub Releases are the release history. Retain the previous compatible application image when space permits; verify any space or rollback limitations before cutover.
 
 ### Release versioning
 
-The product version is the immutable `vMAJOR.MINOR.PATCH` Git tag of the release source, starting with `v0.1.0`. Major milestones require owner approval; use minor versions for new or substantially revised functionality and patch versions for corrections or polish. Package metadata is not the product version. Publish a concise English summary with each GitHub Release; never reuse a published version for different source.
+The product version is the immutable `vMAJOR.MINOR.PATCH` Git tag of the release source, starting with `v0.1.0`. Major milestones require owner approval; use minor versions for new or substantially revised functionality and patch versions for corrections or polish. Package metadata is not the product version. Never reuse a published version for different source.
 
 For a tagged release, derive `NUTRIUM_VERSION` in the clean tagged source checkout with `python3 ops/release-id.py --version` and pass that value unchanged to the build host. Untagged development builds use `unversioned`. The build embeds this version in the frontend and application image, separately from the 64-character release fingerprint. The settings footer reflects the loaded bundle; `/release` reports the server version and fingerprint. Keep the source commit and immutable image identity distinct from both.
 
@@ -264,7 +260,6 @@ cache for HTML/API; generated Vite asset names include content hashes.
 
 Verify a fresh launch through Telegram, including a previously issued launch link, and resuming an existing client. Compare the loaded version and, when investigating discrepancies, its diagnostic release fingerprint with `/release`. Verify the served HTML and assets, including a lazy-loaded appearance. A launch URL or healthy server alone does not identify a bundle already loaded on a phone. Preserve unfinished work and check compatibility with the preceding client during the transition; if older assets are needed, retain only the necessary preceding assets within the disk budget. Exercise a real two-build transition and rollback when changing update mechanics. Do not claim physical-device validation without observing it.
 
-
 ## Single-server backup and restoration
 
 The closed pilot accepts the risk of losing test data if the entire VPS is lost. Preserve data during ordinary operations, but keep the existing lightweight local backup system; no external user-data archive or additional server is required at this stage. Reassess recovery targets, independent backups and retention before public operation or when the value of the data or commitments to users change.
@@ -277,8 +272,8 @@ target), and keep the age recovery private key in a separate root-only directory
 outside Compose mounts. Create `/var/lib/nutrium/backup.env` at mode 0600 with
 `NUTRIUM_BACKUP_DIR` and the public `NUTRIUM_AGE_RECIPIENT`. Install
 the [service](ops/nutrium-backup.service) and [timer](ops/nutrium-backup.timer)
-with systemd. The service expects the checkout at `/opt/nutrium`. Run the service
-once to verify the first archive and its permissions, then enable the timer.
+with systemd. The service expects the scripts and effective Compose configuration
+at `/opt/nutrium` (not necessarily a Git checkout). Run the service once to verify the first archive and its permissions, then enable the timer.
 It triggers daily at 03:15 UTC and catches missed runs. A successful same-day
 run is reused.
 
@@ -319,7 +314,6 @@ Remove the decrypted working file securely from the private working directory af
 recovery. Replay removes deleted accounts and clears restored diaries using current tombstones,
 then quarantines pending jobs whose delivery status may be unknown. Run the same
 exercise with synthetic records before changing operational recovery settings.
-
 
 ## HTTPS and resource-constrained hosts
 
