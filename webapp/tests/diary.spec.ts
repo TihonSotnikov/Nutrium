@@ -775,10 +775,13 @@ test('Round 03 opt-in history: empty onboarding, historical targets and complete
      const paged=period===1||period===365;
      const start=box.x+box.width*(paged ? .06 : .15);
      const travel=box.width*(paged ? .88 : .70);
-     // Chromium may deliver touchend before or after compositor scroll updates.
-     // Check the actual native gesture outcome, not the offset at that event.
-     // Physical-device testing is needed to evaluate native fling behavior.
-     await touch.send('Input.synthesizeScrollGesture',{x:start,y,xDistance:travel,speed:1200,preventFling:false,gestureSourceType:'touch'});
+     // Dispatch actual touch input instead of the platform-dependent synthetic
+     // scroll gesture. Check its settled outcome, not the timing of the fling.
+     await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:start,y}]});
+     for(let i=1;i<=9;i++){
+       await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:start+travel*i/9,y}]});
+     }
+     await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
      await expect.poll(offset).toBeLessThan(rightEdge-10);
      await expect(range).not.toHaveText(initial);
      await expect(inspection).toHaveCount(0);
