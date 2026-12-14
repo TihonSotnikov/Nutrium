@@ -129,7 +129,8 @@ def test_rejects_invalid_or_ineligible_personal_targets(changes):
         plan(PROFILE.model_copy(update=changes))
 
 
-def test_existing_goals_and_jobs_disabled_atomically_on_health_disclosure(factory):
+@pytest.mark.parametrize("risk", ["other", "pregnancy", "lactation", "eating_disorder"])
+def test_existing_goals_and_jobs_disabled_atomically_on_health_disclosure(factory, risk):
     settings = Settings(allowlist=str(OWNER))
     with factory.begin() as db:
         app = Diary.open(db, settings, OWNER, NOW, create=True)
@@ -142,7 +143,7 @@ def test_existing_goals_and_jobs_disabled_atomically_on_health_disclosure(factor
         day = app.day_at(NOW)
         report = app.job("report", "future-report", {"personal": True})
         weighing = app.job("reminder", "future-weighing", {"kind": "weight"})
-        app.confirm_risk("eating_disorder")
+        app.confirm_risk(risk)
         assert not app.can_weigh and not app.personal_guidance and app.neutral_diary
         assert app.target() is None
         with pytest.raises(RuleError, match="недоступна"):
@@ -154,6 +155,17 @@ def test_existing_goals_and_jobs_disabled_atomically_on_health_disclosure(factor
     with factory.begin() as db:
         app = Diary.open(db, settings, OWNER, NOW)
         assert app.target() is None and app.account.active_target is None
+
+
+def test_personalization_optout_does_not_disable_factual_weight_logging(factory):
+    settings = Settings(allowlist=str(OWNER))
+    with factory.begin() as db:
+        app = Diary.open(db, settings, OWNER, NOW, create=True)
+        app.confirm_profile(PROFILE.model_copy(update={"personalization": False}), None)
+        assert app.mode == "tracker" and not app.personal_guidance
+        assert app.can_weigh and not app.neutral_diary
+        app.log_weight(75)
+        assert app.latest_weight() == 75
 
 
 def test_profile_goal_change_preserves_learning_and_activity_change_reanchors(factory):

@@ -298,7 +298,7 @@ def profile_preview(app, raw, *, remove_pins=False, review_risk=False):
     if (
         not previous
         and profile.weight
-        and profile.risk != "eating_disorder"
+        and not profile.risk
         and app.weight_recording
     ):
         today_label = diary_label(app.now, profile.boundary_minute, profile.zone)

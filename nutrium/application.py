@@ -152,7 +152,7 @@ class Diary:
 
     @property
     def neutral_diary(self) -> bool:
-        return self.profile is not None and self.profile.risk == "eating_disorder"
+        return self.profile is not None and bool(self.profile.risk)
 
     @property
     def can_weigh(self) -> bool:
@@ -671,7 +671,7 @@ class Diary:
             previous
             and profile.weight
             and previous.weight != profile.weight
-            and profile.risk != "eating_disorder"
+            and not profile.risk
         )
         if changed_weight:
             validate_measurement("weight", profile.weight)

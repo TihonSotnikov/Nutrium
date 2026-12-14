@@ -707,9 +707,13 @@ test('About uses identical copy and restricted onboarding shows only the entry n
      await expect(warning).toHaveCount(1);await expect(warning).toBeVisible();
      const b=await api('bootstrap');
      expect(b.mode).toBe('restricted');expect(b.personal_available).toBe(false);expect(b.diary.target).toBeNull();
+     expect(b.neutral_diary).toBe(true);expect(b.can_weigh).toBe(false);expect(b.diary.total).toBeNull();
      await warning.getByRole('button',{name:'Понятно'}).click();await expect(warning).toHaveCount(0);
      await page.reload();await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
      await expect(warning).toHaveCount(0);
+     await button(page,'Статистика').click();
+     await expect(page.getByText('Статистика недоступна с вашими настройками.',{exact:true})).toBeVisible();
+     await expect(button(page,'Отчёты')).toHaveCount(0);
      const copy=await inspectAbout();
      if(restrictedCopy)expect(copy).toEqual(restrictedCopy);else restrictedCopy=copy;
      await page.screenshot({path:testInfo.outputPath('about-'+design+'.png'),animations:'disabled'});

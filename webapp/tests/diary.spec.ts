@@ -916,7 +916,7 @@ test('Round 03 opt-in history: empty onboarding, historical targets and complete
  expect(await request('reports')).toEqual([]);
  expect((await request('meals')).length).toBe(6);
  const current=await request('bootstrap');
- const risk=await request('profile_preview',{profile:{...current.profile,circumstance_answer:'yes',risk:'eating_disorder'},base:current.profile_version,review_risk:true});
+ const risk=await request('profile_preview',{profile:{...current.profile,circumstance_answer:'yes'},base:current.profile_version,review_risk:true});
  await request('profile_confirm',{id:risk.id,version:risk.version,use_target:false});
  await page.goto('/');
  await expect(page.getByText('Без расчёта КБЖУ',{exact:true})).toBeVisible();

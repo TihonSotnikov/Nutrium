@@ -531,12 +531,17 @@ def test_restriction_skip_is_not_negative_answer(factory):
 
     review("yes")
     assert b["mode"] == "restricted"
+    assert b["neutral_diary"] and not b["can_weigh"]
+    assert b["diary"]["total"] is None
+    assert not any(e["kind"] == "weight" for e in b["diary"]["entries"])
+    c.send("weight", {"value": 74, "day": b["diary"]["id"]}, status=400)
     review("skip")
-    assert b["mode"] == "restricted"
+    assert b["mode"] == "restricted" and b["neutral_diary"]
     review("no", explicit=False)
-    assert b["mode"] == "restricted"
+    assert b["mode"] == "restricted" and b["neutral_diary"]
     review("no")
-    assert b["mode"] == "full"
+    assert b["mode"] == "full" and not b["neutral_diary"] and b["can_weigh"]
+    assert any(e["kind"] == "weight" for e in b["diary"]["entries"])
 
 
 def test_weight_optout_preserves_reports_and_history(factory):
@@ -1238,7 +1243,7 @@ def test_round_two_initial_weight_automatic_exactly_once_and_eligible(factory):
     restricted = Client(factory, OTHER)
     restricted.send("bootstrap")
     preview = restricted.send(
-        "profile_preview", {"profile": {**PROFILE, "risk": "eating_disorder"}}
+        "profile_preview", {"profile": {**PROFILE, "circumstance_answer": "yes"}}
     )
     assert not preview["preview"].get("initial_weight")
     restricted.send("profile_confirm", {**refs(preview)[0], "use_target": False})
