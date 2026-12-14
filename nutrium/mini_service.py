@@ -967,9 +967,7 @@ def dispatch(app, action, data):
         if profile.height and (initial or profile.height != previous_height):
             mark_height_review(app)
         if initial and app.settings.pilot and app.settings.beta_tools:
-            app.record(
-                "mini_test", "enrolled", {"initial_design": "neutral", "active_design": "neutral"}
-            )
+            app.record("mini_test", "enrolled", {})
         row.state, row.data = "confirmed", {"result": {"ok": True}}
         return {"ok": True}
     app.require_diary()

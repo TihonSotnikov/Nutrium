@@ -362,6 +362,7 @@ def test_survey_timing_and_clear_generation(factory):
     with factory.begin() as db:
         app = TelegramDiary.for_chat(db, SETTINGS, OWNER, datetime.now(UTC))
         row = app.record("mini_test", "enrolled")
+        assert row.data == {}
         row.created -= timedelta(days=7, seconds=1)
     from nutrium.weekly_survey import QUESTIONS, applicable, options_for, rows_for
 
