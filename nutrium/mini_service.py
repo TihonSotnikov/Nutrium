@@ -1619,17 +1619,25 @@ def dispatch(app, action, data):
         app.clear()
         return {"ok": True}
     if action in ("survey_save", "survey_defer", "survey_submit"):
-        if not survey_state(app):
+        survey = survey_state(app)
+        conflict = "Опрос изменён в другом окне. Откройте его заново."
+        if not survey:
+            if app.record("mini_survey", "completed"):
+                raise RuleError(conflict)
             raise RuleError("Опрос пока недоступен или уже завершён.")
         if action == "survey_defer":
             return {"ok": True}
+        revision = data.get("revision")
+        if type(revision) is not int or revision != survey["revision"]:
+            raise RuleError(conflict)
         answers = survey_answers(data.get("answers", {}), complete=action == "survey_submit")
-        row = app.record("mini_survey", "draft_v2", {"answers": answers})
-        row.data = {"answers": answers}
+        revision += 1
+        row = app.record("mini_survey", "draft_v2", {"answers": answers, "revision": revision})
+        row.data = {"answers": answers, "revision": revision}
         if action == "survey_submit":
             app.record("mini_survey", "completed", answers)
             app.db.delete(row)
-        return {"ok": True}
+        return {"ok": True, "revision": revision}
     raise RuleError("Действие недоступно.")
 
 

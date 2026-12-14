@@ -273,6 +273,19 @@ test('weekly survey save and exit never suppresses the banner',async({page})=>{
  await expect(heading(page,'Дневник')).toBeVisible();
  const b=await api('bootstrap');expect(b.survey.offer).toBe(true);expect(b.survey.draft.previous_tracking).toBe('never');
  await page.reload();await expect(button(page,'Продолжить опрос')).toBeVisible();
+ await survey(page);
+ // Another editor saves while this window still holds the previous revision.
+ await api('survey_save',{answers:{...b.survey.draft,previous_tracking:'regular'},revision:b.survey.revision});
+ await page.locator('[data-question="previous_tracking"]').getByRole('button',{name:'Время от времени',exact:true}).click();
+ await expect(page.getByText('Опрос изменён в другом окне. Откройте его заново.',{exact:true})).toBeVisible();
+ expect((await api('bootstrap')).survey.draft.previous_tracking).toBe('regular');
+ await button(page,'Открыть заново').click();
+ await survey(page);
+ await expect(page.locator('[data-question="previous_tracking"]').getByRole('button',{name:'Регулярно',exact:true})).toHaveAttribute('aria-pressed','true');
+ await page.locator('[data-question="previous_tracking"]').getByRole('button',{name:'Никогда',exact:true}).click();
+ await button(page,'Сохранить и выйти').click();
+ await expect(heading(page,'Дневник')).toBeVisible();
+ expect((await api('bootstrap')).survey.draft.previous_tracking).toBe('never');
 });
 
 test('signed proposal link: stale, valid, Back, confirmation and legacy profile review',async({page})=>{

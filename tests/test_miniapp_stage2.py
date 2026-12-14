@@ -375,12 +375,17 @@ def test_survey_timing_and_clear_generation(factory):
         "details": {},
         "previous_tracking": "never",
     }
-    c.send("survey_save", {"answers": answers})
+    assert survey["revision"] == 0
+    assert c.send("survey_save", {"answers": answers, "revision": 0})["revision"] == 1
     c.send("survey_defer")
     assert c.send("bootstrap")["survey"]["offer"]
     assert c.send("bootstrap")["survey"]["draft"] == answers
-    c.send("survey_submit", {"answers": answers}, status=400)
-    c.send("survey_save", {"answers": {**answers, "methods": ["none", "text"]}}, status=400)
+    c.send("survey_submit", {"answers": answers, "revision": 1}, status=400)
+    c.send(
+        "survey_save",
+        {"answers": {**answers, "methods": ["none", "text"]}, "revision": 1},
+        status=400,
+    )
     # Complete a minimal applicable route, then retain a stale inactive branch
     # in the saved draft: it must not enter the final analytics payload.
     for q in QUESTIONS:
@@ -403,13 +408,29 @@ def test_survey_timing_and_clear_generation(factory):
             }
         answers[q["id"]] = value
     answers["correction_frequency"] = "half"
-    c.send("survey_submit", {"answers": {**answers, "visual_preference": ["A", "B"]}}, status=400)
-    c.send("survey_save", {"answers": {**answers, "visual_preference": ["A", "A"]}}, status=400)
-    c.send("survey_save", {"answers": {**answers, "visual_preference": ["B", "A"]}})
+    c.send(
+        "survey_submit",
+        {"answers": {**answers, "visual_preference": ["A", "B"]}, "revision": 1},
+        status=400,
+    )
+    c.send(
+        "survey_save",
+        {"answers": {**answers, "visual_preference": ["A", "A"]}, "revision": 1},
+        status=400,
+    )
+    c.send("survey_save", {"answers": {**answers, "visual_preference": ["B", "A"]}, "revision": 1})
     assert c.send("bootstrap")["survey"]["draft"]["visual_preference"] == ["B", "A"]
     operation = uuid4().hex
-    first = c.send("survey_submit", {"answers": answers}, op=operation)
-    assert c.send("survey_submit", {"answers": answers}, op=operation) == first
+    assert (
+        c.send("survey_submit", {"answers": answers, "revision": 1}, status=400)["error"]
+        == "Опрос изменён в другом окне. Откройте его заново."
+    )
+    first = c.send("survey_submit", {"answers": answers, "revision": 2}, op=operation)
+    assert c.send("survey_submit", {"answers": answers, "revision": 2}, op=operation) == first
+    assert (
+        c.send("survey_save", {"answers": answers, "revision": 2}, status=400)["error"]
+        == "Опрос изменён в другом окне. Откройте его заново."
+    )
     assert c.send("bootstrap")["survey"] is None
     with factory() as db:
         completed = db.scalars(select(Record).where(Record.kind == "mini_survey")).all()
@@ -424,6 +445,39 @@ def test_survey_timing_and_clear_generation(factory):
     c.send("diary", status=409)
     c.send("bootstrap")
     assert not c.send("diary")["entries"]
+
+
+def test_survey_rejects_stale_editor_and_preserves_receipt(factory):
+    first, second = Client(factory), Client(factory)
+    first.enroll()
+    with factory.begin() as db:
+        app = TelegramDiary.for_chat(db, SETTINGS, OWNER, datetime.now(UTC))
+        app.record("mini_test", "enrolled").created -= timedelta(days=8)
+        # A draft created before revisions were introduced remains readable.
+        app.record(
+            "mini_survey",
+            "draft_v2",
+            {"answers": {"_version": 2, "_section": 0, "_android": False, "details": {}}},
+        )
+    initial = first.send("bootstrap")["survey"]
+    assert second.send("bootstrap")["survey"] == initial
+    assert initial["revision"] == 0
+    a = {**initial["draft"], "previous_tracking": "never"}
+    b = {**initial["draft"], "previous_tracking": "regular"}
+    operation = uuid4().hex
+    assert first.send("survey_save", {"answers": a, "revision": 0}, op=operation)["revision"] == 1
+    for data in ({"answers": b}, {"answers": b, "revision": False}, {"answers": b, "revision": 0}):
+        assert (
+            second.send("survey_save", data, status=400)["error"]
+            == "Опрос изменён в другом окне. Откройте его заново."
+        )
+    current = second.send("bootstrap")["survey"]
+    assert current["draft"] == a
+    assert (
+        second.send("survey_save", {"answers": b, "revision": current["revision"]})["revision"] == 2
+    )
+    assert first.send("survey_save", {"answers": a, "revision": 0}, op=operation)["revision"] == 1
+    assert first.send("bootstrap")["survey"]["draft"] == b
 
 
 def test_worker_recognition_preview_and_one_charge(factory, monkeypatch):
@@ -1920,7 +1974,7 @@ def test_clear_diary_preserves_only_unsent_survey_notices(
         if claimed:
             first.status, first.attempts = "sending", 1
         owner, generation = app.owner, app.account.generation
-        execute(app, "survey_save", {"answers": answers}, uuid4().hex)
+        execute(app, "survey_save", {"answers": answers, "revision": 0}, uuid4().hex)
     with factory.begin() as db:
         app = TelegramDiary.for_chat(db, settings, OWNER, evening)
         queue_reminder(app)

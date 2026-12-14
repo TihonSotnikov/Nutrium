@@ -562,6 +562,7 @@ def state(app):
     return {
         "offer": True,
         "version": VERSION,
+        "revision": draft.data.get("revision", 0) if draft else 0,
         "sections": SECTIONS,
         "questions": QUESTIONS,
         "draft": draft.data["answers"]

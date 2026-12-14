@@ -1,6 +1,6 @@
 <script lang="ts">
  import type {RendererRuntime} from './contract';
- import {applicableQuestions,optionsFor,rowsFor,answered,type SurveyQuestion} from './weekly-survey';
+ import {applicableQuestions,optionsFor,rowsFor,answered,SURVEY_CONFLICT,type SurveyQuestion} from './weekly-survey';
  import {autosize} from '../platform/autosize';
  export let runtime:RendererRuntime;
  const {boot,surveyAnswers,surveySaveError,surveySaveTask,busy}=runtime.state;
@@ -47,6 +47,11 @@
 </script>
 {#if schema}
  <div class="panel stack weekly-survey">
+  {#if $surveySaveError===SURVEY_CONFLICT}
+   <p class="error" role="alert">{SURVEY_CONFLICT}</p>
+   <small>Несохранённые ответы в этом окне нужно будет внести заново.</small>
+   <button class="primary" on:click={()=>window.location.reload()}>Открыть заново</button>
+  {:else}
   <div class="row spread"><small>Раздел {section+1} из {schema.sections.length}</small><small>{done} из {required.length} обязательных вопросов</small></div>
   <progress aria-label="Прогресс опроса" value={done} max={Math.max(1,required.length)}></progress>
   <h2>{schema.sections[section]}</h2>
@@ -102,6 +107,7 @@
   {#if $surveySaveTask||$busy}<small role="status">Сохраняем ответы…</small>{:else}<small>Ответы сохраняются автоматически.</small>{/if}
   <div class="row survey-nav">{#if section>0}<button disabled={$busy} on:click={()=>move(-1)}>Предыдущий раздел</button>{/if}<button class="primary grow" disabled={$busy} on:click={()=>move(1)}>{section===schema.sections.length-1?'Отправить':'Далее'}</button></div>
   <button disabled={$busy} on:click={()=>perform(()=>finishSurvey(true))}>Сохранить и выйти</button>
+  {/if}
  </div>
 {/if}
 <style>

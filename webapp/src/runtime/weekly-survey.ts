@@ -2,7 +2,8 @@ export type SurveyOption={id:string;label:string};
 export type SurveyAnswers=Record<string,any>;
 type Predicate={field:string;values:(string|boolean)[];row?:string;matrix?:boolean;count?:number};
 export type SurveyQuestion={section:number;id:string;prompt:string;kind:'single'|'multi'|'matrix'|'text'|'rank';options:SurveyOption[];when:Predicate[][];optional:boolean;detail:boolean;exclusive:string[];limit:number|null;rows:SurveyOption[];row_source:{field:string;value:string}|null;option_source:string|null;extra_options:SurveyOption[]};
-export type SurveyState={version:number;offer:boolean;sections:string[];questions:SurveyQuestion[];draft:SurveyAnswers;started:boolean};
+export const SURVEY_CONFLICT="Опрос изменён в другом окне. Откройте его заново.";
+export type SurveyState={version:number;revision:number;offer:boolean;sections:string[];questions:SurveyQuestion[];draft:SurveyAnswers;started:boolean};
 function matches(test:Predicate,answers:SurveyAnswers){
  let value=answers[test.field];
  if(test.row)value=value?.[test.row];

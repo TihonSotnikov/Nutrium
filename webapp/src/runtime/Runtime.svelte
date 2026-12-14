@@ -10,6 +10,7 @@
  import {get, writable, readonly} from 'svelte/store';
  import {activeDraft,ambiguous,api,connectionWaiting,recognitionWaiting,recognitionInterrupted,stopRecognitionWaiting,draftStorageKey,sessionEpoch,sessionVersion,checkSession,UncertainOperationError,recoverOperation,back,blankFood,canonicalBasis,boot,busy,currentDay,failure,fileBase64,navigate,number,perform,refresh,round,nutritionDisplay,fullDate,screen,selectDay,stack,telegram,total,type Bootstrap,type Diary,type Day,type Draft,type Entry,type Food,type HistoryPoint,type Meal,type Screen} from './state';
  import {goals,labels,metrics,survey,units} from './copy';
+ import {SURVEY_CONFLICT} from './weekly-survey';
  import {captureDiagnostics,technicalEvent,telegramDeviceDetails,type FeedbackDiagnostics} from './diagnostics';
  import {createReleaseUpdater} from './release-update';
  import {dateLabel,mealGroup} from './diary-model';
@@ -140,7 +141,7 @@
  const feedbackDiagnostics=writable<FeedbackDiagnostics|null>(null),includeFeedbackDiagnostics=writable(true);
  let feedback=writable<boolean>(false);let feedbackText=writable<string>('');let feedbackImages=writable<{ file: File; url: string; }[]>([]);let feedbackError=writable<string>('');let feedbackBusy=writable<boolean>(false);let feedbackPosition=writable<{ x: number; y: number; } | null>(null);
  let surveyAnswers=writable<Record<string, any>>({_version:2,_section:0,_android:false,details:{}});let surveyOffer=writable<boolean>(false);
- let surveySaved='',surveyRetry:string|null=null,surveyDirty=false,surveySaveError=writable<string>('');
+ let surveyRevision=0,surveySaved='',surveyRetry:string|null=null,surveyDirty=false,surveySaveError=writable<string>('');
  let surveySaveTask=writable<Promise<void> | null>(null),surveySaveTimer:number|undefined;let completeness=writable<Day | undefined>(undefined);
  function syncSurvey(b:Bootstrap|null){
    if(b?.survey?.offer){
@@ -148,7 +149,7 @@
        $surveyAnswers={...b.survey.draft};
        const platform=telegram?.platform?.toLowerCase()||'';
        $surveyAnswers._android=!!$surveyAnswers._android||platform.startsWith('android')||/Android/i.test(navigator.userAgent);
-       surveySaved=JSON.stringify($surveyAnswers);$surveyOffer=true;
+       surveyRevision=b.survey.revision;surveySaved=JSON.stringify($surveyAnswers);$surveyOffer=true;
      }
    }else if(b){$surveyOffer=false;}
  }
@@ -183,7 +184,7 @@
    $portionDraft=null;$portionAmount='';
    $recentHistory=[];$energy=null;$pins={};$targetEditor=null;profileFromTarget=false;profileEditSteps=[];$reports=[];$report=null;$reportStatus='disabled';$adminRows=[];$destinationLoading='';$retryProposal=null;$toast='';$completeness=undefined;
    $feedback=false;$feedbackText='';clearFeedbackImages();$feedbackError='';$feedbackDiagnostics=null;$includeFeedbackDiagnostics=true;
-   $surveyAnswers={_version:2,_section:0,_android:false,details:{}};$surveyOffer=false;clearTimeout(surveySaveTimer);surveySaved='';surveyRetry=null;surveyDirty=false;$surveySaveError='';$surveySaveTask=null;
+   $surveyAnswers={_version:2,_section:0,_android:false,details:{}};$surveyOffer=false;clearTimeout(surveySaveTimer);surveyRevision=0;surveySaved='';surveyRetry=null;surveyDirty=false;$surveySaveError='';$surveySaveTask=null;
    $captureDay=undefined;reviewOrigin=undefined;$mealDay=undefined;$settingsPage='';
  }
  function editableItems(d:Draft):Food[]{
@@ -302,7 +303,7 @@
    else requestAnimationFrame(()=>window.scrollTo(0,profileTop));
  }
  async function ageReview(){$profile=cleanProfile($boot!.profile!);profileBase=$boot!.profile_version;$editProfile=true;$ageSetup=true;$setupLegal=true;navigate('profile');if(!$profile.sex||!$profile.height||!$profile.weight||!$profile.everyday_routine){$step=0;}else await makePreview();}
- function onBack(){publicTransition?.skipTransition();if(!gestureCommitting){if(dayGesture)cancelGesture();if(gestureSettling)dayAnimation?.cancel();}if($feedback){if(!$feedbackBusy)$feedback=false;return;}if($recognitionWaiting){stopRecognitionWaiting();return;}if($recognitionInterrupted||$busy||$feedbackBusy)return;if($showUpdate){void perform(dismissUpdate);return;}if($cameraOpen){$cameraOpen=false;return;}if($photoMenu){$photoMenu=false;return;}$retryProposal=null;if($recording){$voiceControl?.cancel();return;}if($transcribing){$voiceControl?.cancel();return;}if($targetEditor){$targetEditor=null;return;}if($confirmation){const draft=$confirmation;if(draft.kind==='target'&&!draft.proposal)void perform(async()=>{await api('draft_cancel',{id:draft.id,version:draft.version});$confirmation=null;});else $confirmation=null;return;}if($confirmAction){$confirmAction=null;return;}if($duplicateMeal){$duplicateMeal=null;return;}if($weightDialog){if(!requestSheetDismiss('weight'))$weightDialog=false;return;}if($entry){if(!requestSheetDismiss('weight'))$entry=null;return;}if($screen==='portion'){void returnFromPortion();return;}if($screen==='survey'){void perform(async()=>{await flushSurvey();back();});return;}if($screen==='settings'){if($settingsPage)leaveSettingsPage();else{back();if(get(screen)==='stats')void perform(openStats);}return;}if($screen==='target'){leaveTarget();return;}if($screen==='report'&&$report){$report=null;requestAnimationFrame(()=>window.scrollTo(0,reportListTop));return;}if($screen==='review'&&($activeDraft||$manual||$viewedEntry||$templateMode)){
+ function onBack(){publicTransition?.skipTransition();if(!gestureCommitting){if(dayGesture)cancelGesture();if(gestureSettling)dayAnimation?.cancel();}if($feedback){if(!$feedbackBusy)$feedback=false;return;}if($recognitionWaiting){stopRecognitionWaiting();return;}if($recognitionInterrupted||$busy||$feedbackBusy)return;if($showUpdate){void perform(dismissUpdate);return;}if($cameraOpen){$cameraOpen=false;return;}if($photoMenu){$photoMenu=false;return;}$retryProposal=null;if($recording){$voiceControl?.cancel();return;}if($transcribing){$voiceControl?.cancel();return;}if($targetEditor){$targetEditor=null;return;}if($confirmation){const draft=$confirmation;if(draft.kind==='target'&&!draft.proposal)void perform(async()=>{await api('draft_cancel',{id:draft.id,version:draft.version});$confirmation=null;});else $confirmation=null;return;}if($confirmAction){$confirmAction=null;return;}if($duplicateMeal){$duplicateMeal=null;return;}if($weightDialog){if(!requestSheetDismiss('weight'))$weightDialog=false;return;}if($entry){if(!requestSheetDismiss('weight'))$entry=null;return;}if($screen==='portion'){void returnFromPortion();return;}if($screen==='survey'){if($surveySaveError===SURVEY_CONFLICT){window.location.reload();return;}void perform(async()=>{await flushSurvey();back();});return;}if($screen==='settings'){if($settingsPage)leaveSettingsPage();else{back();if(get(screen)==='stats')void perform(openStats);}return;}if($screen==='target'){leaveTarget();return;}if($screen==='report'&&$report){$report=null;requestAnimationFrame(()=>window.scrollTo(0,reportListTop));return;}if($screen==='review'&&($activeDraft||$manual||$viewedEntry||$templateMode)){
    if(document.activeElement instanceof HTMLElement&&document.activeElement.matches('input,textarea'))document.activeElement.blur();
    if(emptyManual($items,$manual,$templateMode,$viewedEntry,$activeDraft,$reviewGroups,$reviewAmounts,$correction,reviewDate)){void perform(leaveReview);return;}
 	   if($valueEditor){if(valueBefore){const previous=valueBefore;if(entryChanged([$items[$valueIndex]],previous)){$confirmAction={title:'Вернуться без сохранения изменений?',destructive:true,description:'Изменения значений будут потеряны.',run:async()=>{replaceItem($valueIndex,previous);$valueEditor=false;valueBefore=null;}};return;}replaceItem($valueIndex,previous);$valueEditor=false;valueBefore=null;return;}if(!validItems($items)){askCancel();return;}}
@@ -1000,14 +1001,15 @@
  function flushSurvey():Promise<void>{
    clearTimeout(surveySaveTimer);
    if($surveySaveTask)return $surveySaveTask;
+   if($surveySaveError===SURVEY_CONFLICT)return Promise.reject(new Error(SURVEY_CONFLICT));
    const epoch=sessionVersion();
    $surveySaveError='';
    const task=(async()=>{
      while(surveyRetry!==null||surveySaved!==JSON.stringify($surveyAnswers)){
        checkSession(epoch);
        const snapshot=surveyRetry??JSON.stringify($surveyAnswers);
-       try{await api('survey_save',{answers:JSON.parse(snapshot)});}
-       catch(e){checkSession(epoch);surveyRetry=e instanceof UncertainOperationError?snapshot:null;throw e;}
+       try{const result=await api<{revision:number}>('survey_save',{answers:JSON.parse(snapshot),revision:surveyRevision});checkSession(epoch);surveyRevision=result.revision;}
+       catch(e){checkSession(epoch);surveyRetry=e instanceof UncertainOperationError?snapshot:null;$surveySaveError=(e as Error).message;throw e;}
        checkSession(epoch);
        surveySaved=snapshot;surveyRetry=null;
      }
@@ -1025,7 +1027,7 @@
  function setSurvey(key:string,value:unknown){$surveyAnswers={...$surveyAnswers,[key]:value};queueSurveySave(key==='details'||typeof value==='string'&&['incident_example','improve_first','missing','other'].includes(key)?300:0);}
  async function finishSurvey(defer=false){
    await flushSurvey();
-   if(!defer){await api('survey_submit',{answers:$surveyAnswers});$surveyOffer=false;boot.update(b=>b?{...b,survey:null,survey_due:null}:b);notify('Спасибо за ответы!');}
+   if(!defer){try{await api('survey_submit',{answers:$surveyAnswers,revision:surveyRevision});}catch(e){if((e as Error).message===SURVEY_CONFLICT)$surveySaveError=SURVEY_CONFLICT;throw e;}$surveyOffer=false;boot.update(b=>b?{...b,survey:null,survey_due:null}:b);notify('Спасибо за ответы!');}
    navigate('diary',true);
  }
  function chooseDay(day:string){if(gestureSettling&&!gestureCommitting)dayAnimation?.cancel();return perform(async()=>{if(get(screen)==='review'){if(ambiguousGroup){await changeReviewDay(ambiguousGroup,day);}else{reviewDate=day;await persistReview(true);}return;}if($entry){entryDay=day;return;}await selectDay(day);$dateValue=$currentDay?.date||'';});}
