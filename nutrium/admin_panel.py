@@ -9,7 +9,7 @@ from threading import Lock
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 
 from nutrium.config import telegram_id
 from nutrium.domain import RuleError
@@ -291,29 +291,78 @@ def surveys(app):
     }
 
 
-def feedback(app, *, detail=None):
-    query = (
-        select(Record)
-        .where(Record.kind == "feedback", Record.created > app.now - timedelta(days=30))
-        .order_by(Record.created.desc())
-    )
+FEEDBACK_LIMIT = 1000
+
+
+def feedback(app, *, detail=None, with_status=False):
+    conditions = (Record.kind == "feedback", Record.created > app.now - timedelta(days=30))
     if detail is not None:
-        query = query.where(Record.id == detail)
-    rows = app.db.scalars(query.limit(1000 if detail is None else 1)).all()
-    return [
+        row = app.db.scalar(select(Record).where(*conditions, Record.id == detail))
+        if row is None:
+            return []
+        return [
+            {
+                "id": row.id,
+                "owner": str(row.owner),
+                "created": row.created.isoformat(),
+                "data": row.data,
+                "attachments": len(row.data.get("miniapp_images") or [])
+                + bool(row.data.get("screenshot"))
+                + len(row.data.get("photos") or []),
+            }
+        ]
+
+    # Project list metadata in the database; never transfer image bodies or
+    # diagnostic context to Python when listing feedback.
+    fields = ("text", "design", "screen", "audience")
+    if app.db.bind.dialect.name == "postgresql":
+
+        def array_count(key):
+            value = Record.data[key]
+            return case(
+                (func.jsonb_typeof(value) == "array", func.jsonb_array_length(value)), else_=0
+            )
+    else:
+
+        def array_count(key):
+            path = f"$.{key}"
+            return case(
+                (
+                    func.json_type(Record.data, path) == "array",
+                    func.json_array_length(Record.data, path),
+                ),
+                else_=0,
+            )
+
+    attachments = (
+        array_count("miniapp_images")
+        + array_count("photos")
+        + case((Record.data["screenshot"].as_string() != "", 1), else_=0)
+    )
+    rows = app.db.execute(
+        select(
+            Record.id,
+            Record.owner,
+            Record.created,
+            *(Record.data[key].as_string().label(key) for key in fields),
+            attachments.label("attachments"),
+        )
+        .where(*conditions)
+        .order_by(Record.created.desc(), Record.id.desc())
+        .limit(FEEDBACK_LIMIT + 1)
+    ).all()
+    items = [
         {
             "id": r.id,
             "owner": str(r.owner),
             "created": r.created.isoformat(),
-            "data": r.data
-            if detail is not None
-            else {k: v for k, v in r.data.items() if k in ("text", "design", "screen", "audience")},
-            "attachments": len(r.data.get("miniapp_images", []))
-            + bool(r.data.get("screenshot"))
-            + len(r.data.get("photos", [])),
+            "data": {key: getattr(r, key) for key in fields},
+            "attachments": r.attachments,
         }
-        for r in rows
+        for r in rows[:FEEDBACK_LIMIT]
     ]
+    # Older clients still expect the array while a release is being adopted.
+    return {"items": items, "truncated": len(rows) > FEEDBACK_LIMIT} if with_status else items
 
 
 def lock_balances(app):
@@ -552,7 +601,7 @@ def dispatch(app, action, data):
     if action == "admin_surveys":
         return surveys(app)
     if action == "admin_feedback":
-        return feedback(app)
+        return feedback(app, with_status=data.get("with_status") is True)
     if action == "admin_feedback_detail":
         rows = feedback(app, detail=data.get("id", ""))
         if not rows:

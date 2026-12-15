@@ -130,7 +130,24 @@ test('admin panel: Telegram identity, provider filters, feedback and authorizati
  await panel.getByRole('button',{name:'Отзывы',exact:true}).click();await expect(panel.getByText('Отзывов пока нет.')).toBeVisible();
  const long='Длинный синтетический отзыв. '.repeat(60)+'Конец отзыва.';
  await api('feedback',{text:long,images:['iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yQAAAAASUVORK5CYII='],diagnostics:null});
+ let truncated=true;
+ await page.route('**/api',async route=>{
+   const body=route.request().postDataJSON();
+   if(body.action!=='admin_feedback'||!body.data?.with_status){await route.fallback();return;}
+   const response=await route.fetch();const json=await response.json();
+   if(truncated)json.result.truncated=true;
+   await route.fulfill({response,json});
+ });
  await panel.getByRole('button',{name:'Обновить',exact:true}).click();
+ const warning=panel.getByText('Показаны только 1000 последних отзывов. Более ранние отзывы не входят в список и фильтры.');
+ await expect(warning).toBeVisible();
+ await panel.getByRole('combobox',{name:'Оформление',exact:true}).selectOption('A');
+ await expect(panel.getByText('В загруженном списке нет подходящих отзывов.')).toBeVisible();
+ await panel.getByRole('combobox',{name:'Оформление',exact:true}).selectOption('');
+ await expect(panel.getByAltText('Снимок пользователя')).toHaveCount(0);
+ truncated=false;
+ await panel.getByRole('button',{name:'Обновить',exact:true}).click();
+ await expect(warning).toHaveCount(0);
  await panel.locator('.admin-list').filter({hasText:'Длинный синтетический отзыв'}).click();
  await expect(panel.getByText(long,{exact:true})).toBeVisible();await expect(panel.getByAltText('Снимок пользователя')).toBeVisible();
  await panel.getByText('Диагностика',{exact:true}).click();await expect(panel.getByText('Диагностические данные не приложены.')).toBeVisible();

@@ -19,7 +19,7 @@
  let balanceMode:'set'|'topup'='set';
  const balanceOperations=new Map<string,string>();
  const pnp=(value:number)=>value.toLocaleString('ru-RU',{maximumFractionDigits:6});
- let testers:Tester[]=[],feedback:Feedback[]=[],survey:Survey|null=null;
+ let testers:Tester[]=[],feedback:Feedback[]=[],feedbackTruncated=false,survey:Survey|null=null;
  let selectedTester='',selectedFeedback:Feedback|null=null,selectedSurvey='',sort='active',filterOwner='',filterDesign='',deleteConfirm=false;
  let rangeRevision=0,rangeTimer:ReturnType<typeof setTimeout>,expiryTimer:ReturnType<typeof setInterval>;
  const tabs=[['expenses','Расходы'],['testers','Тестировщики'],['feedback','Отзывы'],['surveys','Опросы'],['system','Состояние']] as const;
@@ -38,7 +38,7 @@
  $: ranking=responses.filter(r=>Array.isArray(r.answers.visual_preference)&&r.answers.visual_preference.length===4);
  $: ranks=['A','B','C','D'].map(id=>({id,first:ranking.filter(r=>r.answers.visual_preference[0]===id).length,last:ranking.filter(r=>r.answers.visual_preference[3]===id).length,mean:ranking.length?ranking.reduce((sum,r)=>sum+r.answers.visual_preference.indexOf(id)+1,0)/ranking.length:null})).sort((a,b)=>(a.mean??5)-(b.mean??5));
  let system:import('./AdminSystemStatus.svelte').SystemStatus|null=null;
- function clear(){unlocked=false;expenses=null;providerStats={};balances={};testers=[];feedback=[];survey=null;system=null;selectedFeedback=null;selectedTester='';selectedSurvey='';members=[];newTester='';testerMessage='';rangeRevision++;clearTimeout(rangeTimer);}
+ function clear(){unlocked=false;expenses=null;providerStats={};balances={};testers=[];feedback=[];feedbackTruncated=false;survey=null;system=null;selectedFeedback=null;selectedTester='';selectedSurvey='';members=[];newTester='';testerMessage='';rangeRevision++;clearTimeout(rangeTimer);}
  async function handle(fn:()=>Promise<void>){loading=true;error='';try{await fn();}catch(e){if(!alive)return;error=e instanceof Error?e.message:'Не удалось загрузить данные.';if(error==='Админ-панель недоступна.')clear();}finally{if(alive)loading=false;}}
  async function status(){const result=await api<{unlocked:boolean}>('admin_status');if(!alive)return;if(!result.unlocked)clear();else{unlocked=true;await loadTab();}}
  async function addTester(){const chat=newTester.trim();await handle(async()=>{const result=await api<{chat:string;added:boolean}>('admin_add_tester',{chat});if(!alive)return;newTester='';testerMessage=result.added?'Доступ предоставлен: '+result.chat:'Доступ уже предоставлен: '+result.chat;await loadTab();});}
@@ -50,14 +50,14 @@
  async function loadTab(){
   if(tab==='expenses'){const result=await api<Expenses>('admin_expenses');if(!alive)return;const previous=expenses;expenses=result;enabled=previous?enabled.filter(id=>result.providers.includes(id)):result.providers.slice();void refreshBalances();if(rangeStart&&rangeEnd)void loadStats();}
   else if(tab==='testers'){[testers,members]=await Promise.all([api<Tester[]>('admin_testers',{start:rangeStart||undefined,end:rangeEnd||undefined}),api<typeof members>('admin_members')]);}
-  else if(tab==='feedback'){[testers,feedback]=await Promise.all([api<Tester[]>('admin_testers'),api<Feedback[]>('admin_feedback')]);}
+  else if(tab==='feedback'){const [people,result]=await Promise.all([api<Tester[]>('admin_testers'),api<{items:Feedback[];truncated:boolean}>('admin_feedback',{with_status:true})]);testers=people;feedback=result.items;feedbackTruncated=result.truncated;}
   else if(tab==='surveys'){survey=await api<Survey>('admin_surveys');}
   else if(tab==='system'){system=null;system=await api<import('./AdminSystemStatus.svelte').SystemStatus>('admin_system_status');}
  }
  function chooseTab(next:typeof tab){tab=next;selectedTester='';selectedFeedback=null;selectedSurvey='';filterOwner='';filterDesign='';deleteConfirm=false;void handle(loadTab);}
  function toggle(id:string){enabled=enabled.includes(id)?enabled.filter(p=>p!==id):(expenses?.providers||[]).filter(p=>p===id||enabled.includes(p));}
  async function openFeedback(id:string){await handle(async()=>{selectedFeedback=await api<Feedback>('admin_feedback_detail',{id});deleteConfirm=false;});}
- async function removeFeedback(){if(!selectedFeedback)return;const id=selectedFeedback.id;await handle(async()=>{await api('admin_feedback_delete',{id});feedback=feedback.filter(f=>f.id!==id);selectedFeedback=null;deleteConfirm=false;});}
+ async function removeFeedback(){if(!selectedFeedback)return;const id=selectedFeedback.id;await handle(async()=>{await api('admin_feedback_delete',{id});feedback=feedback.filter(f=>f.id!==id);selectedFeedback=null;deleteConfirm=false;await loadTab();});}
  function openTesterFeedback(id:string){chooseTab('feedback');filterOwner=id;}
  function openTesterSurvey(id:string){chooseTab('surveys');selectedSurvey=id;}
  function responseQuestions(a:SurveyAnswers){return applicableQuestions(survey?.questions||[],a);}
@@ -120,8 +120,10 @@
     <button class="quiet" on:click={()=>{selectedFeedback=null;deleteConfirm=false;}}>К списку отзывов</button>
     <div class="panel stack"><small>{name(selectedFeedback.owner)} · {time(selectedFeedback.created)}</small><p class="admin-long">{selectedFeedback.data.text}</p>{#each [...(selectedFeedback.data.screenshot?[selectedFeedback.data.screenshot]:[]),...(selectedFeedback.data.miniapp_images||[])] as shot}<img class="feedback-image" src={'data:image/jpeg;base64,'+shot} alt="Снимок пользователя"/>{/each}<AdminFeedbackDetails row={selectedFeedback}/>{#if deleteConfirm}<p>Удалить этот отзыв без возможности восстановления?</p><button disabled={loading} on:click={removeFeedback}>Подтвердить удаление</button><button on:click={()=>deleteConfirm=false}>Отменить</button>{:else}<button on:click={()=>deleteConfirm=true}>Удалить отзыв</button>{/if}</div>
    {:else}
+    <small>Отзывы за последние 30 дней.</small>
+    {#if feedbackTruncated}<p role="status">Показаны только 1000 последних отзывов. Более ранние отзывы не входят в список и фильтры.</p>{/if}
     <div class="admin-grid"><label>Тестировщик<select bind:value={filterOwner}><option value="">Все</option>{#each [...new Set(feedback.map(f=>f.owner))] as id}<option value={id}>{name(id)}</option>{/each}</select></label><label>Оформление<select bind:value={filterDesign}><option value="">Все</option>{#each ['A','B','C','D','neutral'] as id}<option value={id}>{id}</option>{/each}</select></label></div>
-    {#each visibleFeedback as f}<button class="panel admin-list" on:click={()=>openFeedback(f.id)}><small>{name(f.owner)} · {time(f.created)} · {f.data.design||'—'}</small><strong class="admin-long">{f.data.text?.slice(0,200)||'Отзыв со снимками'}</strong><small>Снимков: {f.attachments}</small></button>{:else}<p>Отзывов пока нет.</p>{/each}
+    {#each visibleFeedback as f}<button class="panel admin-list" on:click={()=>openFeedback(f.id)}><small>{name(f.owner)} · {time(f.created)} · {f.data.design||'—'}</small><strong class="admin-long">{f.data.text?.slice(0,200)||'Отзыв со снимками'}</strong><small>Снимков: {f.attachments}</small></button>{:else}<p>{feedbackTruncated||filterOwner||filterDesign?'В загруженном списке нет подходящих отзывов.':'Отзывов пока нет.'}</p>{/each}
    {/if}
   {:else if tab==='surveys'&&survey}
    {#if selectedSurvey}

@@ -1709,6 +1709,69 @@ def test_feedback_keeps_multiple_screenshots_and_legacy_requests(factory):
     assert counts == {"Несколько снимков": 2, "Старый клиент": 1}
 
 
+def test_feedback_list_reports_truncation_and_projects_only_metadata(factory):
+    c, admin = Client(factory), Client(factory, OTHER)
+    c.send("bootstrap")
+    admin.send("bootstrap")
+    now = datetime.now(UTC)
+    newest = {
+        "text": "Newest",
+        "design": "A",
+        "screen": "diary",
+        "audience": "beta",
+        "miniapp_images": ["image-a", "image-b"],
+        "screenshot": "legacy-shot",
+        "photos": ["legacy-photo"],
+        "context": {"schema": 1},
+    }
+    with factory.begin() as db:
+        app = TelegramDiary.for_chat(db, SETTINGS, OWNER, now)
+        owner = app.owner
+
+        def add(created, data):
+            id = uuid4().hex
+            db.add(Record(id=id, owner=owner, kind="feedback", key=id, created=created, data=data))
+            return id
+
+        oldest = add(now - timedelta(days=29), {"text": "Oldest"})
+        expired = add(now - timedelta(days=31), {"text": "Expired"})
+        empty = add(
+            now - timedelta(days=1),
+            {"text": "Empty attachments", "screenshot": "", "photos": [], "miniapp_images": None},
+        )
+        null = add(
+            now - timedelta(days=1),
+            {"text": "Null attachments", "screenshot": None, "photos": None},
+        )
+        for i in range(997):
+            add(now - timedelta(days=1), {"text": str(i)})
+        latest = add(now, newest)
+    result = admin.send("admin_feedback", {"with_status": True})
+    assert result["truncated"] is True
+    items = result["items"]
+    assert len(items) == 1000
+    assert datetime.fromisoformat(items[0]["created"]) == now
+    assert items[0] == {
+        "id": latest,
+        "owner": str(owner),
+        "created": items[0]["created"],
+        "data": {k: newest[k] for k in ("text", "design", "screen", "audience")},
+        "attachments": 4,
+    }
+    by_id = {row["id"]: row for row in items}
+    assert oldest not in by_id and expired not in by_id
+    assert by_id[empty]["attachments"] == by_id[null]["attachments"] == 0
+    assert admin.send("admin_feedback") == items
+    assert admin.send("admin_feedback_detail", {"id": latest})["data"] == newest
+    assert admin.send("admin_feedback_detail", {"id": oldest})["data"]["text"] == "Oldest"
+    admin.send("admin_feedback_detail", {"id": expired}, status=400)
+    admin.send("admin_feedback_delete", {"id": latest})
+    result = admin.send("admin_feedback", {"with_status": True})
+    assert result["truncated"] is False
+    assert len(result["items"]) == 1000
+    assert result["items"][-1]["id"] == oldest
+
+
 def test_meal_grouping_is_opt_in_and_assignments_survive_disabling(factory):
     c = Client(factory)
     boot = c.enroll()
