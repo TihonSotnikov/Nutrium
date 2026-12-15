@@ -1,9 +1,21 @@
+import datetime as datetime_module
 import json
+import runpy
 from datetime import UTC, datetime, timedelta
 
 from nutrium import system_status
 from nutrium.application import Diary
 from nutrium.config import Settings
+
+
+def test_host_collector_supports_python_without_datetime_utc(monkeypatch, tmp_path):
+    # The VPS runs the standalone collector with system Python 3.10.
+    monkeypatch.delattr(datetime_module, "UTC", raising=False)
+    collector = runpy.run_path("ops/status-snapshot.py")
+    archive = tmp_path / "nutrium-20261215T000000Z.dump.age"
+    archive.write_bytes(b"fixture")
+    observed = collector["latest_backup"](tmp_path)
+    assert datetime.fromisoformat(observed).utcoffset() == timedelta(0)
 
 
 def test_host_snapshot_is_fresh_and_allowlisted(tmp_path, monkeypatch):

@@ -4,11 +4,12 @@ import json
 import os
 import subprocess
 import tempfile
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 SERVICES = ("miniapp", "bot", "database", "worker")
 OUTPUT = Path("/var/lib/nutrium/status/snapshot.json")
+UTC = timezone.utc  # noqa: UP017 - system Python 3.10
 
 
 def service_status():
