@@ -249,6 +249,9 @@
  const recovered=await recoverOperation();
  if(recovered!==null){b=await refresh();notify(recovered.committed?'Предыдущая операция сохранена. Проверьте результат.':'Предыдущая операция не была сохранена. Можно продолжить.');}
  profileBase=b.profile_version;
+ // Even when diary recovery is unavailable, scope local data to the
+ // authenticated generation so account deletion can remove it.
+ if(b.access==='expired'||b.profile_review_required||!b.profile){storedDraftKey=draftStorageKey();await pruneFoodDrafts(storedDraftKey);}
  if(b.access==='expired'){navigate('privacy',true);return;}
  if(b.profile)b=await syncClock(b);
  profileBase=b.profile_version;
@@ -1440,7 +1443,7 @@
 
  function askClearDiary(){$confirmAction={title:'Очистить дневник?',label:'Очистить',destructive:true,description:'Будут удалены записи еды и веса, незавершённые операции, история наблюдений и отчётов. Профиль, рост, настройки, блюда и доступ сохранятся. Автоматическая цель может быть пересчитана.',run:async()=>{await api('clear',{confirm:true});const b=await refresh();await loadFoodRecovery(b,null);navigate('diary',true);}};}
 
- function askDeleteAccount(){$confirmAction={title:'Удалить аккаунт?',label:'Удалить',destructive:true,description:'Все данные аккаунта в Nutrium будут удалены. Это действие нельзя отменить.',run:async()=>{await api('delete_account',{confirm:true});boot.set(null);currentDay.set(null);activeDraft.set(null);screen.set('error');$accountDeleted=true;}};}
+ function askDeleteAccount(){$confirmAction={title:'Удалить аккаунт?',label:'Удалить',destructive:true,description:'Все данные аккаунта в Nutrium будут удалены. Это действие нельзя отменить.',run:async()=>{const key=draftStorageKey();await api('delete_account',{confirm:true});draftWrite=draftWrite.then(()=>clearFoodDraft(key));await draftWrite;boot.set(null);currentDay.set(null);activeDraft.set(null);screen.set('error');$accountDeleted=true;}};}
 
  function answerHeightReview(answer:'unchanged'|'skip'){return perform(async()=>{await api('height_review',{answer});await refresh($currentDay?.id);});}
  async function answerCompleteness(status:'complete'|'incomplete'){

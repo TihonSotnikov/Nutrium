@@ -228,6 +228,20 @@ test('expired access: loading, export retry, cancellation and deletion',async({p
  await page.goto('/');
  await expect(page.getByLabel('Загрузка',{exact:true})).toBeVisible();
  await expect(page.getByText(/Доступ истёк/)).toBeVisible();
+ await page.evaluate(async()=>{
+   const response=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Telegram-Init-Data':(window as any).Telegram.WebApp.initData},body:JSON.stringify({action:'bootstrap',data:{}})});
+   const {generation}=await response.json();
+   await new Promise<void>((resolve,reject)=>{
+     const req=indexedDB.open('nutrium-food-draft',1);
+     req.onupgradeneeded=()=>req.result.createObjectStore('drafts');
+     req.onerror=()=>reject(req.error);
+     req.onsuccess=()=>{const db=req.result;const tx=db.transaction('drafts','readwrite');tx.objectStore('drafts').put({savedAt:Date.now(),text:'Synthetic unfinished input'},generation);tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>reject(tx.error);};
+   });
+ });
+ const localDraftCount=()=>page.evaluate(()=>new Promise<number>((resolve,reject)=>{const req=indexedDB.open('nutrium-food-draft',1);req.onerror=()=>reject(req.error);req.onsuccess=()=>{const db=req.result;const count=db.transaction('drafts').objectStore('drafts').count();count.onsuccess=()=>{resolve(count.result);db.close();};count.onerror=()=>reject(count.error);};}));
+ await page.reload();
+ await expect(page.getByText(/Доступ истёк/)).toBeVisible();
+ expect(await localDraftCount()).toBe(1);
  await narrow(page);
  await expect(button(page,'Очистить дневник')).toHaveCount(0);
  await expect(button(page,'Назад')).toHaveCount(0);
@@ -248,6 +262,7 @@ test('expired access: loading, export retry, cancellation and deletion',async({p
  await button(page,'Удалить аккаунт').click();
  await dialog(page).getByRole('button',{name:'Удалить',exact:true}).click();
  await expect(page.getByText('Аккаунт в Nutrium удалён.')).toBeVisible();
+ await expect.poll(localDraftCount).toBe(0);
  expect((await api('bootstrap')).profile).toBeNull();
 });
 

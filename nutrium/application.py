@@ -1716,7 +1716,7 @@ class Diary:
         return draft
 
     def export_data(self):
-        """Snapshot the account's structured records without integration identities or secrets."""
+        """Export structured diary data, not pilot feedback, diagnostics or survey answers."""
         days = self.db.scalars(select(Day).where(Day.owner == self.owner).order_by(Day.start)).all()
         entries = self.entries_for_days(days)
         return {

@@ -204,7 +204,9 @@ def test_missing_cost_is_not_zero_and_billed_invalid_response_is_recorded():
     assert result.metrics["cost_source"] == "unknown"
 
 
-@pytest.mark.parametrize("scenario", ["success", "all_fail", "quota", "cancel", "bad_request"])
+@pytest.mark.parametrize(
+    "scenario", ["success", "all_fail", "quota", "cancel", "bad_request", "clear", "delete"]
+)
 def test_worker_failover_keeps_quota_and_draft(factory, monkeypatch, scenario):
     for name in ("polza_key", "nodul_key", "routerai_key"):
         monkeypatch.setattr(SETTINGS, name, SecretStr("fixture-" + name))
@@ -224,7 +226,24 @@ def test_worker_failover_keeps_quota_and_draft(factory, monkeypatch, scenario):
         calls.append((route.name, payload))
         if scenario == "cancel":
             client.send("draft_cancel", refs(draft)[0])
-        if route.name == "polza":
+        if scenario in ("clear", "delete"):
+            client.send("clear" if scenario == "clear" else "delete_account", {"confirm": True})
+            response = httpx.Response(
+                200,
+                json={
+                    "usage": {"cost_rub": 0.25},
+                    "choices": [
+                        {
+                            "message": {
+                                "content": json.dumps(
+                                    {"candidates": [{"kind": "food", "foods": [FOOD]}]}
+                                )
+                            }
+                        }
+                    ],
+                },
+            )
+        elif route.name == "polza":
             response = httpx.Response(400 if scenario == "bad_request" else 503, json={})
         elif route.name == "nodul":
             response = httpx.Response(
@@ -282,11 +301,28 @@ def test_worker_failover_keeps_quota_and_draft(factory, monkeypatch, scenario):
         )
         assert all(row.data["result"] != "started" for row in rows)
         quota = list(db.scalars(select(Record).where(Record.kind == "quota")))
+        if scenario in ("clear", "delete"):
+            from nutrium.storage import Account, Draft
+
+            assert db.get(Job, key) is None
+            assert not db.scalars(select(Draft).where(Draft.owner == owner)).all()
+            assert not db.scalars(select(Record).where(Record.kind == "mini_source")).all()
+            assert rows[0].data["cost_rub"] == pytest.approx(0.25)
+            if scenario == "delete":
+                assert db.get(Account, owner) is None
+                assert rows[0].owner is None
+                assert not quota
+            else:
+                assert db.get(Account, owner) is not None
+                assert rows[0].owner == owner
+                assert len(quota) == 1 and quota[0].data["state"] == "released"
+        if scenario == "delete":
+            return
         assert len(quota) == 1
         if scenario != "success":
             assert quota[0].data["state"] == "released"
     assert client.send("diary")["total"]["kcal"] == 0
-    if scenario == "cancel":
+    if scenario in ("cancel", "clear"):
         assert not client.send("drafts")
     else:
         (review,) = client.send("drafts")

@@ -440,6 +440,15 @@ def test_survey_timing_and_clear_generation(factory):
         assert completed[0].data == {
             k: v for k, v in answers.items() if k != "correction_frequency"
         }
+    c.send("feedback", {"text": "Synthetic feedback outside diary export", "diagnostics": None})
+    c.send("meal_save", {"food": FOOD})
+    meal = c.send("meals")[0]
+    draft = c.send("new_food", {"items": [FOOD]})
+    c.send("confirm", {"id": draft["id"], "version": draft["version"]})
+    before = c.send("export")
+    assert before["saved_meals"] and before["diary"] and before["profile"]
+    assert "Synthetic feedback outside diary export" not in str(before)
+    assert not {"feedback", "survey", "diagnostics", "mini_survey"} & before.keys()
     old = c.generation
     c.send("clear", {"confirm": True})
     assert c.generation != old
@@ -447,6 +456,23 @@ def test_survey_timing_and_clear_generation(factory):
     c.send("diary", status=409)
     c.send("bootstrap")
     assert not c.send("diary")["entries"]
+    after = c.send("export")
+    assert after["profile"] == before["profile"]
+    assert after["settings"] == before["settings"]
+    assert after["saved_meals"] == before["saved_meals"]
+    assert not after["reports"]
+    assert all(entry["kind"] == "height" for day in after["diary"] for entry in day["entries"])
+    assert c.send("meals")[0]["id"] == meal["id"]
+    with factory() as db:
+        assert (
+            db.scalar(select(Record).where(Record.kind == "mini_survey")).data == completed[0].data
+        )
+        assert db.scalar(select(Record).where(Record.kind == "feedback")) is not None
+    c.send("delete_account", {"confirm": True})
+    with factory() as db:
+        assert not db.scalars(
+            select(Record).where(Record.kind.in_(("feedback", "mini_survey")))
+        ).all()
 
 
 def test_survey_rejects_stale_editor_and_preserves_receipt(factory):
@@ -1070,7 +1096,7 @@ def test_abandoned_mini_draft_expiry_clears_input(factory, monkeypatch):
     from pydantic import SecretStr
 
     from nutrium.scheduling import sweep
-    from nutrium.storage import Draft
+    from nutrium.storage import Draft, ModelCost
 
     monkeypatch.setattr(SETTINGS, "polza_key", SecretStr("mock-only"))
     c = Client(factory)
@@ -1079,12 +1105,29 @@ def test_abandoned_mini_draft_expiry_clears_input(factory, monkeypatch):
     with factory.begin() as db:
         row = db.get(Draft, draft["id"])
         row.updated -= timedelta(hours=24, seconds=1)
+        app = TelegramDiary.for_chat(db, SETTINGS, OWNER, datetime.now(UTC))
+        for key, days in (("expired", 31), ("retained", 29)):
+            app.record("feedback", key, {"text": key}).created -= timedelta(days=days)
+        for days in (89, 91):
+            db.add(
+                ModelCost(
+                    owner=app.owner,
+                    task=uuid4().hex,
+                    attempt=1,
+                    created=app.now - timedelta(days=days),
+                    data={"provider": "polza", "cost_rub": 1},
+                )
+            )
     # Expiry must work without the owner reopening the Mini App.
     sweep(factory, SETTINGS, datetime.now(UTC))
     with factory() as db:
         row = db.get(Draft, draft["id"])
         assert row is None or (row.state == "canceled" and not row.data)
         assert db.scalar(select(Record).where(Record.kind == "quota")).data["state"] == "released"
+        assert [r.key for r in db.scalars(select(Record).where(Record.kind == "feedback"))] == [
+            "retained"
+        ]
+        assert len(list(db.scalars(select(ModelCost)))) == 1
     assert not c.send("drafts")
     assert c.send("diary")["total"]["kcal"] == 0
 
