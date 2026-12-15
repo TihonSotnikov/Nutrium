@@ -5,7 +5,12 @@ export function createSwipe(options:{removable:()=>boolean;allowButton:()=>boole
     function start(e:PointerEvent){
         if(!e.isPrimary||pointer!==null||e.button!==0)return;
         suppressClick=false;
-        if(!options.removable()||(e.target as HTMLElement).closest(options.allowButton()?'input,textarea,select,summary':'input,textarea,select,button,summary'))return;
+        const target=e.target as Element;
+        if(!options.removable()||target.closest(options.allowButton()?'input,textarea,select,summary,[contenteditable]':'input,textarea,select,button,summary,[contenteditable]'))return;
+        // Native text selection on a mouse drag can turn the next swipe into
+        // a browser drag-and-drop operation and cancel its pointer stream.
+        // Leave interactive controls and native vertical touch scrolling alone.
+        if(e.pointerType==='mouse'&&!target.closest('button,a,label'))e.preventDefault();
         pointer=e.pointerId;x=e.clientX;y=e.clientY;
     }
     function move(e:PointerEvent){

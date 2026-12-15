@@ -160,6 +160,7 @@ test('ledger, capture, settings, statistics and appearance isolation',async({pag
     await expect(page.locator('.swipe-track.armed')).toHaveCount(0);
     await page.mouse.up();
     await expect(card).toBeVisible();
+    expect(await page.evaluate(()=>String(getSelection()||''))).toBe('');
     const track=card.locator('xpath=ancestor::div[contains(@class,"swipe-track")]');
     await expect.poll(()=>track.locator('.swipe-card').evaluate(el=>el.getAnimations().length)).toBe(0);
     const settledCard=(await card.boundingBox())!;
@@ -497,6 +498,7 @@ test('capture scroll, interrupted drag and immediate reopen',async({page},info)=
     await expect(capture).toBeVisible();
 
     await page.setViewportSize({width:390,height:510});
+    await expect.poll(()=>panel.evaluate(el=>el.scrollHeight-el.clientHeight)).toBeGreaterThan(0);
     await panel.evaluate(el=>{el.scrollTop=el.scrollHeight;});
     await expect.poll(()=>panel.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
     y=(await panel.boundingBox())!.y+76;
