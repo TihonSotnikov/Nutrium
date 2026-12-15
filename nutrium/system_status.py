@@ -5,7 +5,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
-from nutrium.ops import oldest_ready_seconds
+from nutrium.ops import oldest_expired_lease_seconds, oldest_ready_seconds
 
 SNAPSHOT = Path("/run/nutrium-status/snapshot.json")
 SERVICES = ("miniapp", "bot", "database", "worker")
@@ -58,5 +58,6 @@ def status(app):
         "checked_at": app.now.isoformat(),
         "version": os.environ.get("NUTRIUM_VERSION", "unversioned"),
         "oldest_ready_seconds": oldest_ready_seconds(app.db, app.now),
+        "oldest_expired_lease_seconds": oldest_expired_lease_seconds(app.db, app.now),
         "host": host_status(app.now),
     }

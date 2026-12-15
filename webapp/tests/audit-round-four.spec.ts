@@ -123,11 +123,13 @@ test('admin panel: Telegram identity, provider filters, feedback and authorizati
  await page.route('**/api',async route=>{
    if(route.request().postDataJSON().action!=='admin_system_status'){await route.fallback();return;}
    const response=await route.fetch();const json=await response.json();const now=new Date().toISOString();
+   json.result.oldest_expired_lease_seconds=190;
    json.result.host={observed_at:now,services:{miniapp:'healthy',bot:'healthy',database:'healthy',worker:'unhealthy'},memory:{total:1024**3,available:256*1024**2},disk:{total:10*1024**3,available:1024**3},backup_at:now};
    await route.fulfill({response,json});
  });
  await panel.getByRole('button',{name:'Обновить',exact:true}).click();
  await expect(panel.getByText('Не пройдена',{exact:true})).toBeVisible();
+ await expect(panel.getByText('190 сек.',{exact:true})).toHaveClass(/\bwarning\b/);
  await expect(panel.getByRole('heading',{name:'Ресурсы сервера'})).toBeVisible();
  await narrow(page);await screenshot(page,'admin-system-status');
  await panel.getByRole('button',{name:'Тестировщики',exact:true}).click();await expect(panel.getByText('Начали тестирование',{exact:true})).toBeVisible();

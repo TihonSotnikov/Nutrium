@@ -348,6 +348,10 @@ For small hosts, build and test on a separate machine for the target architectur
 
 Use the administrator-only panel's «Состояние» section for on-demand operational observations and an independent external HTTPS `/health` monitor (e.g. UptimeRobot free tier) with owner mobile/email alerts. Verify alert delivery during setup. Neither container health nor external HTTP availability proves that every user journey works. Diagnose incidents using the affected behavior, actual release, health, bounded logs, queue state and relevant user-provided diagnostic evidence; do not expose credentials or diary contents. No paid probes or historical infrastructure metrics are required for the pilot.
 
+Worker health fails if a ready job is overdue by more than three minutes or a running/sending job's lease has been expired for more than three minutes. The admin status shows both delays. These checks do not prove scheduler progress on an empty queue or Telegram delivery; Docker health status is observational, not an automatic restart policy.
+
+PostgreSQL connection establishment and pool checkout have bounded waits (5 and 10 seconds respectively). Database availability errors at the HTTP boundary return a generic retryable 503 without exposing database error details. This does not impose a deadline on every SQL statement or prove that a failed response did not commit; operation receipts remain authoritative.
+
 On the next authorized deployment, install `ops/status-snapshot.py` and the `nutrium-status.service` and `.timer` units from the selected source. Verify the unit's working directory, Compose project/configuration and backup directory match the actual deployment. Create `/var/lib/nutrium/status` as root-owned, mode 0755, and add this read-only directory mount to the existing private Compose override for `miniapp` (preserve its existing mounts):
 
 ```yaml

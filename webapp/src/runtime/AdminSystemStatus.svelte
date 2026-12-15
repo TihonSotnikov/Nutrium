@@ -1,6 +1,6 @@
 <script module lang="ts">
  export type Resource={total:number;available:number};
- export type SystemStatus={checked_at:string;version:string;oldest_ready_seconds:number;host:null|{observed_at:string;services:Record<string,string>;memory:Resource|null;disk:Resource|null;backup_at:string|null}};
+ export type SystemStatus={checked_at:string;version:string;oldest_ready_seconds:number;oldest_expired_lease_seconds?:number;host:null|{observed_at:string;services:Record<string,string>;memory:Resource|null;disk:Resource|null;backup_at:string|null}};
 </script>
 <script lang="ts">
  export let status:SystemStatus;
@@ -15,6 +15,9 @@
  <small>Проверено: {time(status.checked_at)}</small>
  <div class="row spread"><span>Версия сервера</span><strong>{status.version==='unversioned'?'Версия разработки':status.version}</strong></div>
  <div class="row spread"><span>Задержка очереди</span><strong class:warning={status.oldest_ready_seconds>180}>{status.oldest_ready_seconds} сек.</strong></div>
+ {#if status.oldest_expired_lease_seconds!==undefined}
+  <div class="row spread"><span>Просрочка обработки</span><strong class:warning={status.oldest_expired_lease_seconds>180}>{status.oldest_expired_lease_seconds} сек.</strong></div>
+ {/if}
  {#if status.host}
   <h3>Проверки компонентов</h3>
   <small>Данные VPS: {time(status.host.observed_at)}</small>

@@ -1,5 +1,6 @@
 """Stage 2 contracts through the production HTTP adapter and shared application."""
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -11,13 +12,15 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
+from aiohttp.test_utils import TestClient, TestServer
 from PIL import Image
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError, TimeoutError
 
 from nutrium.activity import ANCHORS, HOURS, classify
 from nutrium.config import Settings
 from nutrium.domain import DailyFact
-from nutrium.miniapp import authenticate, call
+from nutrium.miniapp import authenticate, call, create_app
 from nutrium.storage import Entry, Record
 from nutrium.telegram_identity import TelegramDiary
 
@@ -98,6 +101,40 @@ class Client:
             "profile_confirm", {"id": draft["id"], "version": draft["version"], "use_target": True}
         )
         return self.send("bootstrap")
+
+
+@pytest.mark.parametrize(
+    "error", [OperationalError("SELECT", {}, RuntimeError("private")), TimeoutError("private")]
+)
+def test_http_database_unavailability_is_retryable(factory, monkeypatch, caplog, error):
+    import nutrium.miniapp as adapter
+
+    async def exercise():
+        async with TestClient(TestServer(create_app(SETTINGS, factory))) as client:
+
+            async def post():
+                return await client.post(
+                    "/api",
+                    json={"action": "bootstrap"},
+                    headers={"X-Telegram-Init-Data": signed()},
+                )
+
+            def unavailable(*args):
+                raise error
+
+            with monkeypatch.context() as patch:
+                patch.setattr(adapter, "call", unavailable)
+                response = await post()
+                assert response.status == 503
+                assert response.headers["Cache-Control"] == "no-store"
+                assert await response.json() == {
+                    "error": "Сервер временно недоступен. Попробуйте позже."
+                }
+            response = await post()
+            assert response.status == 200
+
+    asyncio.run(exercise())
+    assert "private" not in caplog.text
 
 
 def test_telegram_signature_and_age():

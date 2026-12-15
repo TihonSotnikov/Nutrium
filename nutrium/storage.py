@@ -16,6 +16,7 @@ from sqlalchemy import (
     create_engine,
 )
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 from sqlalchemy.types import TypeDecorator
 
@@ -193,7 +194,10 @@ class Deletion(Base):
 
 
 def sessions(url: str):
-    engine = create_engine(url, pool_pre_ping=True, hide_parameters=True)
+    options = {}
+    if make_url(url).get_backend_name() == "postgresql":
+        options = {"connect_args": {"connect_timeout": 5}, "pool_timeout": 10}
+    engine = create_engine(url, pool_pre_ping=True, hide_parameters=True, **options)
     if engine.dialect.name == "sqlite":
         from sqlalchemy import event
 

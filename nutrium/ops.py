@@ -193,6 +193,11 @@ def oldest_ready_seconds(db, now):
     return max(0, int((now - oldest).total_seconds())) if oldest else 0
 
 
+def oldest_expired_lease_seconds(db, now):
+    oldest = db.scalar(select(func.min(Job.due)).where(Job.status.in_(("running", "sending"))))
+    return max(0, int((now - oldest).total_seconds())) if oldest else 0
+
+
 def metrics(factory, now):
     cutoff = now - timedelta(days=7)
     with factory() as db:
@@ -257,6 +262,8 @@ def main():
             with factory() as db:
                 if oldest_ready_seconds(db, now) > 180:
                     raise SystemExit("Job lag exceeds three minutes.")
+                if oldest_expired_lease_seconds(db, now) > 180:
+                    raise SystemExit("Job lease has been expired for over three minutes.")
     elif args.command == "metrics":
         print(json.dumps(metrics(factory, now), sort_keys=True))
     else:

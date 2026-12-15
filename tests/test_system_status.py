@@ -2,6 +2,8 @@ import json
 from datetime import UTC, datetime, timedelta
 
 from nutrium import system_status
+from nutrium.application import Diary
+from nutrium.config import Settings
 
 
 def test_host_snapshot_is_fresh_and_allowlisted(tmp_path, monkeypatch):
@@ -34,3 +36,18 @@ def test_host_snapshot_is_fresh_and_allowlisted(tmp_path, monkeypatch):
     assert system_status.host_status(now + timedelta(minutes=3)) is None
     path.write_text("invalid")
     assert system_status.host_status(now) is None
+
+
+def test_queue_status_distinguishes_ready_lag_and_expired_leases(factory):
+    now = datetime.now(UTC)
+    with factory.begin() as db:
+        app = Diary.create(db, Settings(_env_file=None, synthetic=True), now)
+        assert system_status.status(app)["oldest_expired_lease_seconds"] == 0
+        app.job("mini_food", "waiting", {}, due=now - timedelta(seconds=70))
+        app.job("mini_food", "active", {}, due=now + timedelta(seconds=90)).status = "running"
+        app.job("report", "stuck", {}, due=now - timedelta(seconds=190)).status = "sending"
+        app.job("mini_food", "done", {}, due=now - timedelta(days=1)).status = "done"
+        db.flush()
+        status = system_status.status(app)
+        assert status["oldest_ready_seconds"] == 70
+        assert status["oldest_expired_lease_seconds"] == 190

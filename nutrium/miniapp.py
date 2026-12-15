@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 from datetime import UTC, datetime
@@ -13,7 +14,7 @@ from urllib.parse import parse_qsl
 from aiohttp import web
 from pydantic import ValidationError
 from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import InterfaceError, OperationalError, SQLAlchemyError, TimeoutError
 
 from nutrium.application import AmbiguousDay
 from nutrium.config import Settings
@@ -25,6 +26,7 @@ from nutrium.telegram_identity import TelegramDiary
 
 AUTH_TTL = 12 * 3600
 ASSETS = Path(__file__).resolve().parent.parent / "webapp" / "dist"
+log = logging.getLogger(__name__)
 
 
 def authenticate(raw, token, now):
@@ -84,7 +86,20 @@ def call(factory, settings, body, raw):
 
 def create_app(settings, factory=None, assets=ASSETS):
     factory = factory or sessions(settings.database_url)
-    app = web.Application(client_max_size=140 * 1024 * 1024)
+
+    @web.middleware
+    async def unavailable(request, handler):
+        try:
+            return await handler(request)
+        except (OperationalError, InterfaceError, TimeoutError) as error:
+            log.warning("Database operation unavailable (%s)", type(error).__name__)
+            return web.json_response(
+                {"error": "Сервер временно недоступен. Попробуйте позже."},
+                status=503,
+                headers={"Cache-Control": "no-store"},
+            )
+
+    app = web.Application(client_max_size=140 * 1024 * 1024, middlewares=[unavailable])
     release = os.environ.get("NUTRIUM_RELEASE", "local")
     version = os.environ.get("NUTRIUM_VERSION", "unversioned")
 
