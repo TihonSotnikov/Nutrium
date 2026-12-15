@@ -132,7 +132,9 @@ The provider caps are operational pilot guardrails, not a financial spending cei
 them using measured attempt rates and billed costs before adding more participants.
 See the [food quota requirements](docs/product.md#food-capture-and-saved-meals).
 
-Mini App feedback offers a previewable diagnostic snapshot with an explicit opt-out.
+Mini App feedback offers a previewable diagnostic snapshot, enabled by default with
+an explicit opt-out. Missing or null attachments do not acquire server-side context;
+obsolete client telemetry calls are acknowledged without collecting events.
 Its bounded schema contains release and renderer, screen/overlay, supported Telegram
 and viewport geometry, selected non-sensitive preferences, and at most 20 recent
 allowlisted technical events (15 minutes). Device details are limited to Telegram's

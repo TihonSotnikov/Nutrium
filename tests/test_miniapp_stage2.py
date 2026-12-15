@@ -184,7 +184,8 @@ def test_end_to_end_and_retry(factory):
     feedback = other.send("admin_feedback_detail", {"id": other.send("admin_feedback")[0]["id"]})[
         "data"
     ]
-    assert "food" not in feedback["context"][0]
+    assert feedback["context"] is None
+    assert feedback["screen"] is None and feedback["design"] is None
     c.send("settings", {"weight_recording": False})
     assert c.send("bootstrap")["weight_recording"] is False
     c.send("weight", {"value": 76}, status=400)
@@ -195,6 +196,7 @@ def test_end_to_end_and_retry(factory):
     with factory() as db:
         assert len(db.scalars(select(Entry).where(Entry.kind == "food")).all()) == 2
         assert not db.scalars(select(Record).where(Record.kind == "quota")).all()
+        assert not db.scalars(select(Record).where(Record.kind == "mini_diagnostic")).all()
 
 
 def test_future_diary_uses_regular_entry_workflows(factory):
@@ -1865,6 +1867,15 @@ def test_appearance_assignment_and_optional_feedback_context(factory, monkeypatc
     admin = Client(factory, OTHER)
     other = admin.send("bootstrap")["design"]
     assert other == "D"
+    with factory.begin() as db:
+        app = TelegramDiary.for_chat(db, SETTINGS, OWNER, datetime.now(UTC))
+        app.record("mini_diagnostic", "historical", {"screen": "diary", "action": "open"})
+        app.record(
+            "feedback", "historical", {"text": "Historical", "context": [{"screen": "diary"}]}
+        )
+    c.send("event", {"screen": "diary", "action": "open"})
+    c.send("feedback", {"text": "Missing attachment", "screen": "diary"})
+    c.send("feedback", {"text": "Invalid attachment", "diagnostics": {"schema": 99}})
     c.send("feedback", {"text": "No attachment", "diagnostics": None})
     c.send(
         "feedback",
@@ -1899,8 +1910,13 @@ def test_appearance_assignment_and_optional_feedback_context(factory, monkeypatc
         admin.send("admin_feedback_detail", {"id": r["id"]}) for r in admin.send("admin_feedback")
     ]
     rows = {r["data"]["text"]: r["data"] for r in detail}
-    assert rows["No attachment"]["context"] is None
-    assert rows["No attachment"]["design"] is None
+    for text in ("No attachment", "Missing attachment", "Invalid attachment"):
+        assert rows[text]["context"] is None
+        assert rows[text]["screen"] is None and rows[text]["design"] is None
+    assert rows["Historical"]["context"] == [{"screen": "diary"}]
+    with factory() as db:
+        events = db.scalars(select(Record).where(Record.kind == "mini_diagnostic")).all()
+        assert [row.key for row in events] == ["historical"]
     context = rows["Sanitized"]["context"]
     assert context["design"] == chosen
     assert context["geometry"] == {"viewport_width": 390}

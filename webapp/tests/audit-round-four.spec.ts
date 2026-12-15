@@ -68,7 +68,7 @@ async function narrow(page:Page){
 async function screenshot(page:Page,name:string){await page.screenshot({path:'test-results/r04-'+name+'.png',fullPage:true});}
 
 test('admin panel: Telegram identity, provider filters, feedback and authorization',async({page})=>{
- const {api,request}=await launch(page,70129);
+ const {api,request}=await launch(page,70129,undefined,'android');
  await page.goto('/');await expect(heading(page,'Дневник')).toBeVisible();await api('bootstrap');
  expect((await request('admin_status')).result.unlocked).toBe(true);
  await button(page,'Настройки').click();await button(page,'Админ-панель').click();
@@ -129,7 +129,15 @@ test('admin panel: Telegram identity, provider filters, feedback and authorizati
  await expect(panel.getByText('Ответы предыдущей версии анкеты',{exact:true})).toBeVisible();
  await panel.getByRole('button',{name:'Отзывы',exact:true}).click();await expect(panel.getByText('Отзывов пока нет.')).toBeVisible();
  const long='Длинный синтетический отзыв. '.repeat(60)+'Конец отзыва.';
- await api('feedback',{text:long,images:['iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yQAAAAASUVORK5CYII='],diagnostics:null});
+ await button(page,'Обратная связь').click();
+ const form=page.getByRole('dialog',{name:'Обратная связь'});
+ await form.getByRole('textbox').fill(long);
+ await form.locator('input[type=file]').setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yQAAAAASUVORK5CYII=','base64')});
+ await form.getByRole('checkbox',{name:'Приложить диагностические данные'}).uncheck();
+ const optedOut=page.waitForRequest(r=>r.url().endsWith('/api')&&r.postDataJSON().action==='feedback');
+ await form.getByRole('button',{name:'Отправить',exact:true}).click();
+ expect((await optedOut).postDataJSON().data).toMatchObject({text:long,diagnostics:null,images:[expect.any(String)]});
+ await expect(form).toHaveCount(0);
  let truncated=true;
  await page.route('**/api',async route=>{
    const body=route.request().postDataJSON();
@@ -153,6 +161,30 @@ test('admin panel: Telegram identity, provider filters, feedback and authorizati
  await panel.getByText('Диагностика',{exact:true}).click();await expect(panel.getByText('Диагностические данные не приложены.')).toBeVisible();
  const rows=await api('admin_feedback');expect(rows).toHaveLength(1);
  expect((await api('admin_feedback_detail',{id:rows[0].id})).data.text).toBe(long);
+ await panel.getByRole('button',{name:'Удалить отзыв',exact:true}).click();await panel.getByRole('button',{name:'Подтвердить удаление'}).click();await expect(panel.getByText('Отзывов пока нет.')).toBeVisible();
+ await button(page,'Обратная связь').click();
+ await expect(form.getByRole('checkbox',{name:'Приложить диагностические данные'})).toBeChecked();
+ await form.getByText('Посмотреть, что будет приложено').click();
+ const preview=JSON.parse(await form.locator('pre').innerText());
+ expect(preview).toMatchObject({schema:1,telegram:{platform:'android',os:'Android'}});
+ await form.getByRole('textbox').fill('Отзыв с диагностикой');
+ const optedIn=page.waitForRequest(r=>r.url().endsWith('/api')&&r.postDataJSON().action==='feedback');
+ await form.getByRole('button',{name:'Отправить',exact:true}).click();
+ expect((await optedIn).postDataJSON().data.diagnostics).toEqual(preview);
+ await expect(form).toHaveCount(0);
+ await panel.getByRole('button',{name:'Обновить',exact:true}).click();
+ await panel.locator('.admin-list').filter({hasText:'Отзыв с диагностикой'}).click();
+ const [attached]=await api('admin_feedback');
+ const detail=await api('admin_feedback_detail',{id:attached.id});
+ expect(detail.data.context).toEqual(preview);
+ await panel.getByText('Диагностика',{exact:true}).click();
+ expect(JSON.parse(await panel.locator('pre').innerText())).toEqual(preview);
+ await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async(text:string)=>{(window as any).copiedFeedback=text;}}}));
+ await panel.getByRole('button',{name:'Скопировать отчёт'}).click();
+ await expect(panel.getByText('Отчёт скопирован.')).toBeVisible();
+ const copied=await page.evaluate(()=>JSON.parse((window as any).copiedFeedback));
+ expect(copied).toMatchObject({id:attached.id,text:'Отзыв с диагностикой',context:preview,attachments:0});
+ expect(copied).not.toHaveProperty('miniapp_images');
  await panel.getByRole('button',{name:'Удалить отзыв',exact:true}).click();await panel.getByRole('button',{name:'Подтвердить удаление'}).click();await expect(panel.getByText('Отзывов пока нет.')).toBeVisible();
  await page.unroute('https://telegram.org/js/telegram-web-app.js');const other=await launch(page,70130);await page.goto('/');await expect(heading(page,'Дневник')).toBeVisible();await other.api('bootstrap');
  await button(page,'Настройки').click();await expect(button(page,'Админ-панель')).toHaveCount(0);

@@ -27,28 +27,6 @@ from nutrium.storage import Day, Draft, Entry, Job, Record, SavedMeal, TimeSetti
 METRICS = ("kcal", "protein", "fat", "carbs")
 UPDATE_NOTICE = "feedback-2026-12-09"
 PROFILE_PREVIEW_POLICY = 3
-SCREENS = frozenset(
-    (
-        "welcome",
-        "onboarding",
-        "diary",
-        "capture",
-        "review",
-        "meal",
-        "portion",
-        "stats",
-        "settings",
-        "profile",
-        "target",
-        "report",
-        "about",
-        "privacy",
-        "survey",
-        "feedback",
-        "error",
-    )
-)
-ACTIONS = frozenset(("open", "back", "submit", "cancel", "confirm", "error", "success", "retry"))
 
 
 def flat(raw):
@@ -704,24 +682,10 @@ def dispatch(app, action, data):
             raise RuleError("Прикрепите не больше пяти снимков экрана.")
         if len(message) > 4000 or not (message or images):
             raise RuleError("Добавьте сообщение или снимок экрана (до 4000 символов).")
-        if "diagnostics" in data:
-            # Explicit null is an opt-out, including the legacy server-side context.
-            context = sanitize_diagnostics(data["diagnostics"])
-            screen = context.get("screen") if context else None
-            design = context.get("design") if context else None
-        else:
-            # Existing clients keep the bounded legacy attachment until they reload.
-            context = [
-                r.data
-                for r in app.db.scalars(
-                    app.records("mini_diagnostic")
-                    .where(Record.created >= app.now - timedelta(hours=24))
-                    .order_by(Record.created.desc())
-                    .limit(20)
-                )
-            ]
-            screen = data.get("screen") if data.get("screen") in SCREENS else "error"
-            design = "neutral"
+        # Missing and explicit null both mean no diagnostic attachment.
+        context = sanitize_diagnostics(data.get("diagnostics"))
+        screen = context.get("screen") if context else None
+        design = context.get("design") if context else None
         screenshots = [media_image(image)["image"] for image in images]
         app.record(
             "feedback",
@@ -736,26 +700,8 @@ def dispatch(app, action, data):
             },
         )
         return {"ok": True}
-    if action == "event":
-        if data.get("screen") not in SCREENS or data.get("action") not in ACTIONS:
-            raise RuleError("Неизвестное действие.")
-        rows = list(app.db.scalars(app.records("mini_diagnostic").order_by(Record.created.desc())))
-        for row in rows[19:]:
-            app.db.delete(row)
-        app.record(
-            "mini_diagnostic",
-            uid(),
-            {
-                "screen": data["screen"],
-                "action": data["action"],
-                "at": app.now.isoformat(),
-                "design": "neutral",
-            },
-        )
-        return {"ok": True}
-    if action == "active_time":
-        # Compatibility with older clients. Neutral-only counters no longer
-        # describe the active presentation; no comparison telemetry is enabled.
+    if action in ("event", "active_time"):
+        # Acknowledge obsolete client telemetry without collecting anything.
         return {"ok": True}
     if action == "export":
         return app.export_data()
