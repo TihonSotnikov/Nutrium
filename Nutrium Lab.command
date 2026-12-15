@@ -4,17 +4,19 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
 export VITE_NUTRIUM_RELEASE=local NUTRIUM_RELEASE=local
 url=http://127.0.0.1:18750/lab
-if curl --silent --fail --max-time 2 http://127.0.0.1:18750/lab/revision >/dev/null; then
-    open "$url"
-    exit 0
-fi
+for port in 18750 18751 18752 18753 18754; do
+    if nc -z -w 1 127.0.0.1 "$port" 2>/dev/null; then
+        printf 'Порт %s занят. Закройте прежний экземпляр Lab перед запуском из %s.\n' "$port" "$PWD" >&2
+        exit 1
+    fi
+done
 
-if [[ ! -x webapp/node_modules/.bin/vite ]]; then
-    (cd webapp && npm ci)
+lock_stamp="$(shasum -a 256 webapp/package-lock.json webapp/package.json)"
+if [[ ! -x webapp/node_modules/.bin/vite || "$lock_stamp" != "$(cat webapp/node_modules/.nutrium-lock 2>/dev/null || true)" ]]; then
+    (cd webapp && npm ci --prefer-offline)
+    printf '%s\n' "$lock_stamp" > webapp/node_modules/.nutrium-lock
 fi
-if [[ ! -x .venv/bin/python ]]; then
-    uv sync --locked
-fi
+uv sync --locked
 printf 'Nutrium Lab: собираем актуальную версию приложения…\n'
 (cd webapp && ./node_modules/.bin/vite build --mode test --outDir dist-lab)
 cleanup() {
@@ -45,4 +47,10 @@ printf 'Nutrium Lab открыт. Для завершения закройте �
     exec ./node_modules/.bin/vite build --mode test --outDir dist-lab --emptyOutDir false --watch
 ) &
 watcher_pid=$!
-wait "$server_pid"
+# Both children belong to this launch. Never leave an apparently working
+# dashboard behind after the watcher or the server has stopped.
+while kill -0 "$server_pid" 2>/dev/null && kill -0 "$watcher_pid" 2>/dev/null; do
+    sleep 1
+done
+printf 'Сервер или сборщик Lab остановился. Проверьте вывод и запустите Lab заново.\n' >&2
+exit 1

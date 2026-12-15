@@ -320,7 +320,16 @@ $('capture-bug').onclick = async () => {
 // Reload the real Mini App in all frames, retaining the synthetic accounts.
 async function checkRevision() {
     try {
-        const result = await fetch('/lab/revision', {cache: 'no-store'}).then(r => r.json());
+        const response = await fetch('/lab/revision', {cache: 'no-store'});
+        if (!response.ok) throw new Error('Lab revision unavailable');
+        const result = await response.json();
+        const indicator = $('revision');
+        indicator.title = result.checkout + '\n' + new Date(result.built_at).toLocaleString('ru-RU');
+        indicator.classList.toggle('error', result.backend_changed || result.frontend_stale);
+        if (result.backend_changed || result.frontend_stale) {
+            indicator.textContent = result.backend_changed ? 'Python или зависимости изменились · перезапустите Lab' : 'Сборка устарела · проверьте пересборку в Terminal';
+            return;
+        }
         if (revision && revision !== result.revision && scenarioKey && !resetting) {
             status('Новая сборка · обновляем приложения…');
             log('Обновление сборки');
@@ -337,8 +346,11 @@ async function checkRevision() {
             }
         }
         revision = result.revision;
-        $('revision').textContent = 'Сборка ' + revision.slice(0, 8);
-    } catch { /* The next poll will recover from a temporary build error. */ }
+        indicator.textContent = 'Сборка ' + revision.slice(0, 8);
+    } catch {
+        $('revision').classList.add('error');
+        $('revision').textContent = 'Не удалось проверить актуальность сборки';
+    }
 }
 void checkRevision();
 setInterval(checkRevision, 3000);

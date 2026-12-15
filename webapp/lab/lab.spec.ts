@@ -16,6 +16,16 @@ test('four real renderers synchronize independent mutations, scenarios and input
         await Promise.all(panes.map(p => expect(p.locator('[data-nutrium-screen="' + name + '"]')).toBeVisible()));
     };
     await ready();
+    const revision = await (await page.request.get('/lab/revision')).json();
+    expect(revision.checkout).toBeTruthy();
+    expect(revision.built_at).toBeTruthy();
+    expect(revision.backend_changed).toBe(false);
+    expect(revision.frontend_stale).toBe(false);
+    await expect(page.locator('#revision')).toContainText('Сборка ');
+    await page.route('**/lab/revision',route=>route.fulfill({json:{...revision,frontend_stale:true}}));
+    await expect(page.locator('#revision')).toContainText('Сборка устарела');
+    await page.unroute('**/lab/revision');
+    await expect(page.locator('#revision')).toHaveText('Сборка '+revision.revision.slice(0,8));
     await screen('diary');
     await panes[0].locator('[data-nutrium-action="diary.previous"]').click();
     await Promise.all(panes.map(p => expect(p.locator('body')).toContainText('Вчера')));

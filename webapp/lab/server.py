@@ -41,6 +41,46 @@ NETWORKS = {"normal", "slow", "offline", "error"}
 RECOGNITION = {"success", "error", "slow"}
 
 
+def input_stamp(paths):
+    """Local freshness evidence; not a production release fingerprint."""
+    result = []
+    for path in sorted(set(paths)):
+        stat = path.stat()
+        result.append((path, stat.st_mtime_ns, stat.st_size))
+    return result
+
+
+def backend_inputs(root):
+    return input_stamp(
+        [
+            root / "pyproject.toml",
+            root / "uv.lock",
+            root / "webapp/package-lock.json",
+            root / "webapp/package.json",
+        ]
+        + list((root / "nutrium").rglob("*.py"))
+        + list((root / "webapp/lab").glob("*.py"))
+    )
+
+
+def build_status(root, assets, loaded_backend):
+    index = assets / "index.html"
+    built = index.stat()
+    front = root / "webapp"
+    source = front / "src"
+    inputs = input_stamp(
+        [front / "index.html", front / "vite.config.ts", front / "tsconfig.json", source]
+        + [p for p in source.rglob("*") if "tests" not in p.relative_to(source).parts]
+    )
+    return {
+        "revision": hashlib.sha256(index.read_bytes()).hexdigest(),
+        "checkout": str(root),
+        "built_at": datetime.fromtimestamp(built.st_mtime, UTC).isoformat(),
+        "backend_changed": backend_inputs(root) != loaded_backend,
+        "frontend_stale": any(stamp > built.st_mtime_ns for _, stamp, _ in inputs),
+    }
+
+
 class LabSettings(Settings):
     @classmethod
     def settings_customise_sources(
@@ -70,6 +110,7 @@ def signed(chat, token):
 
 
 def make_app(directory):
+    loaded_backend = backend_inputs(ROOT)
     token = "123456:" + secrets.token_urlsafe(32)
     settings = LabSettings(
         database_url=f"sqlite:///{directory}/lab.db",
@@ -267,8 +308,9 @@ def make_app(directory):
     app.router.add_get("/lab", dashboard)
 
     async def revision(_request):
-        digest = hashlib.sha256((ASSETS / "index.html").read_bytes()).hexdigest()
-        return web.json_response({"revision": digest}, headers={"Cache-Control": "no-store"})
+        return web.json_response(
+            build_status(ROOT, ASSETS, loaded_backend), headers={"Cache-Control": "no-store"}
+        )
 
     app.router.add_get("/lab/revision", revision)
     app.router.add_post("/lab/reset", reset)
