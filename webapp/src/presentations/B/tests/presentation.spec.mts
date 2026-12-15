@@ -499,21 +499,41 @@ test('capture scroll, interrupted drag and immediate reopen',async({page},info)=
 
     await page.setViewportSize({width:390,height:510});
     await expect.poll(()=>panel.evaluate(el=>el.scrollHeight-el.clientHeight)).toBeGreaterThan(0);
-    await panel.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+    await panel.evaluate(async el=>{
+        if(el.scrollTop===el.scrollHeight-el.clientHeight)return;
+        const ended=new Promise<void>(resolve=>el.addEventListener('scrollend',()=>resolve(),{once:true}));
+        el.scrollTo({top:el.scrollHeight,behavior:'instant'});
+        await ended;
+    });
     await expect.poll(()=>panel.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
+    const scrollBefore=await panel.evaluate(el=>el.scrollTop);
+    // Observe the actual native scroll, including compositor momentum after
+    // touchEnd. A zero scrollTop alone does not mean the touch scroll is over.
+    await panel.evaluate(el=>{
+        el.removeAttribute('data-test-scroll-ended');
+        el.addEventListener('scrollend',()=>el.setAttribute('data-test-scroll-ended',''),{once:true});
+    });
     y=(await panel.boundingBox())!.y+76;
     await send('touchStart',y);
     for(let offset=16;offset<=112;offset+=16)await send('touchMove',y+offset);
+    await expect.poll(()=>panel.evaluate(el=>el.scrollTop)).toBeLessThan(scrollBefore);
     await send('touchEnd');
+    await expect(panel).toHaveAttribute('data-test-scroll-ended','');
     await expect(capture).toBeVisible();
 
     // End the native scroll before starting the dismissal gesture. The
     // sticky heading supplies a non-editable hit target at the top.
-    await panel.evaluate(el=>el.scrollTo({top:0,behavior:'instant'}));
+    await panel.evaluate(async el=>{
+        if(el.scrollTop===0)return;
+        const ended=new Promise<void>(resolve=>el.addEventListener('scrollend',()=>resolve(),{once:true}));
+        el.scrollTo({top:0,behavior:'instant'});
+        await ended;
+    });
     await expect.poll(()=>panel.evaluate(el=>el.scrollTop)).toBe(0);
     const title=capture.getByRole('heading',{name:'Запись еды',exact:true});
     const titleBox=(await title.boundingBox())!;
     y=titleBox.y+titleBox.height/2;
+    await expect.poll(()=>page.evaluate(y=>document.elementFromPoint(110,y)?.closest('h2')?.textContent,y)).toBe('Запись еды');
     const top=(await panel.boundingBox())!.y;
     await send('touchStart',y);
     for(let offset=16;offset<=112;offset+=16)await send('touchMove',y+offset);
