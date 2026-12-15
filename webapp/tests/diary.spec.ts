@@ -899,6 +899,10 @@ test('Round 03 opt-in history: empty onboarding, historical targets and complete
  await page.getByRole('button',{name:'Подробнее о Nutrium',exact:true}).click();
  await page.getByText('Как Nutrium распознаёт еду',{exact:true}).click();
  await expect(page.getByText(/Опишите еду текстом или голосом/)).toBeVisible();
+ await page.getByText('Как рассчитываются ваши энергетические потребности',{exact:true}).click();
+ await expect(page.getByText(/Категория определяется приблизительно по вашим ответам/)).toBeVisible();
+ await page.getByText('Как Nutrium адаптируется именно под вас',{exact:true}).click();
+ await expect(page.getByText(/Результат зависит от полноты и точности записей/)).toBeVisible();
  await page.getByRole('button',{name:'Назад',exact:true}).click();
  await page.getByRole('button',{name:'Данные и конфиденциальность',exact:true}).click();
  const download=page.waitForEvent('download');

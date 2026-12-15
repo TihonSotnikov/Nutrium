@@ -347,6 +347,12 @@ def test_new_absolute_and_individual_calorie_floors():
     with pytest.raises(RuleError, match="1376"):
         plan(pins={"kcal": 1375})
     assert plan(pins={"kcal": 1376}, synthetic=False)[0].kcal == 1376
+    # Check the implemented shared absolute floor separately from the adult REE guard.
+    # These are policy-boundary regressions, not recommended individual intakes.
+    youth = PROFILE.model_copy(update={"birth": date(2009, 11, 28), "goal": "maintain"})
+    with pytest.raises(RuleError, match="1201"):
+        plan(youth, pins={"kcal": 1200}, synthetic=False)
+    assert plan(youth, pins={"kcal": 1201}, synthetic=False)[0].kcal == 1201
     assert plan(pins={"kcal": 2200, "protein": 160, "fat": 80})[0] == Target(
         kcal=2200, protein=160, fat=80, carbs=210
     )
