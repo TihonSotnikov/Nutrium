@@ -160,9 +160,14 @@ test('ledger, capture, settings, statistics and appearance isolation',async({pag
     await expect(page.locator('.swipe-track.armed')).toHaveCount(0);
     await page.mouse.up();
     await expect(card).toBeVisible();
-    await page.mouse.move(startX,startY);
+    const track=card.locator('xpath=ancestor::div[contains(@class,"swipe-track")]');
+    await expect.poll(()=>track.locator('.swipe-card').evaluate(el=>el.getAnimations().length)).toBe(0);
+    const settledCard=(await card.boundingBox())!;
+    const nextX=settledCard.x+18,nextY=settledCard.y+10;
+    await page.mouse.move(nextX,nextY);
     await page.mouse.down();
-    await page.mouse.move(startX+96,startY,{steps:8});
+    await page.mouse.move(nextX+96,nextY,{steps:8});
+    await expect(track).toHaveClass(/armed/);
     await page.mouse.up();
     await expect(card).toHaveCount(0);
     await button(page,'Записать').click();
@@ -500,10 +505,17 @@ test('capture scroll, interrupted drag and immediate reopen',async({page},info)=
     await send('touchEnd');
     await expect(capture).toBeVisible();
 
-    await panel.evaluate(el=>{el.scrollTop=0;});
-    y=(await panel.boundingBox())!.y+34;
+    // End the native scroll before starting the dismissal gesture. The
+    // sticky heading supplies a non-editable hit target at the top.
+    await panel.evaluate(el=>el.scrollTo({top:0,behavior:'instant'}));
+    await expect.poll(()=>panel.evaluate(el=>el.scrollTop)).toBe(0);
+    const title=capture.getByRole('heading',{name:'Запись еды',exact:true});
+    const titleBox=(await title.boundingBox())!;
+    y=titleBox.y+titleBox.height/2;
+    const top=(await panel.boundingBox())!.y;
     await send('touchStart',y);
     for(let offset=16;offset<=112;offset+=16)await send('touchMove',y+offset);
+    await expect.poll(async()=> (await panel.boundingBox())!.y-top).toBeGreaterThan(80);
     await send('touchEnd');
     await expect(capture).toHaveCount(0);
     await expect(trigger).toBeFocused();
