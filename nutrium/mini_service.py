@@ -950,11 +950,24 @@ def dispatch(app, action, data):
         return {"status": "failed", "error": job.data.get("error", "Не удалось распознать голос.")}
     if action == "abandon_food":
         # Discard transient Mini App work without committing any remaining batch.
+        rows = [r for r in app.open_drafts() if r.kind in ("food", "edit") and r.data.get("mini")]
+        if "groups" in data:
+            refs = data["groups"]
+            current = [
+                {"id": row.id, "version": row.version}
+                for row in rows
+                if row.kind == "food" and not row.data.get("template")
+            ]
+            if (
+                not isinstance(refs, list)
+                or len(refs) != len(current)
+                or any(ref not in refs for ref in current)
+            ):
+                raise RuleError("Черновик устарел. Откройте его снова.")
         if batch := food_batch(app):
             app.db.delete(batch)
-        for row in app.open_drafts():
-            if row.kind in ("food", "edit") and row.data.get("mini"):
-                app.cancel(row)
+        for row in rows:
+            app.cancel(row)
         # A late transcription cannot restore abandoned input or block a new one.
         for job in app.db.scalars(
             select(Job).where(

@@ -63,4 +63,27 @@ test('unsent text and photo, reviewed portions, and lost response survive safely
  await page.reload();
  await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
  await expect(button('Продолжить запись')).toHaveCount(0);
+ // Local edits from an older review must not override a server edit made
+ // after the recovery banner appeared (e.g. in a second window).
+ const [draft]=await api('manual_prepare',{items:[{...food,name:'Гречка'}]});
+ await page.reload();await button('Продолжить запись').click();
+ await page.getByLabel('Количество: Гречка').fill('180');
+ await expect.poll(async()=>JSON.stringify(await stored())).toContain('180');
+ await page.reload();await expect(button('Продолжить запись')).toBeVisible();
+ await api('draft_update',{id:draft.id,version:draft.version,items:[{...food,name:'Гречка',amount:220}]});
+ await button('Продолжить запись').click();
+ await expect(page.getByLabel('Количество: Гречка')).toHaveValue('220');
+ await button('Записать').click();
+ await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
+ expect((await api('diary')).entries.find((e:any)=>e.data.name==='Гречка').data.amount).toBe(220);
+ // When local storage is unavailable, the server draft remains usable.
+ await api('manual_prepare',{items:[{...food,name:'Фасоль'}]});
+ await page.addInitScript(()=>{
+   for(const name of ['indexedDB','localStorage'])Object.defineProperty(window,name,{get(){throw new DOMException('Storage disabled','SecurityError');}});
+ });
+ await page.reload();await button('Продолжить запись').click();
+ await expect(page.getByLabel('Количество: Фасоль')).toHaveValue('100');
+ await button('Записать').click();
+ await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
+ expect((await api('diary')).entries.find((e:any)=>e.data.name==='Фасоль').data.amount).toBe(100);
 });

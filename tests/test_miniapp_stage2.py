@@ -1143,6 +1143,11 @@ def test_atomic_review_receipt_conflict_and_reopen(factory):
     a = c.send("new_food", {"items": [FOOD], "day": today})
     b = c.send("new_food", {"items": [FOOD], "day": yesterday})
     updated = c.send("draft_update", {**refs(b)[0], "items": [{**FOOD, "amount": 125}]})
+    c.send("abandon_food", {"groups": refs(a, b)}, status=400)
+    assert {d["id"]: d["version"] for d in c.send("drafts")} == {
+        a["id"]: a["version"],
+        updated["id"]: updated["version"],
+    }
     c.send("food_review_save", {"groups": refs(a, b), "origin": today}, status=400)
     assert c.send("diary", {"day": today})["total"]["kcal"] == 0
     assert c.send("diary", {"day": yesterday})["total"]["kcal"] == 0

@@ -93,6 +93,15 @@
  }
  function forgetLocalFoodDraft(){const key=storedDraftKey;$recoveryLocal=null;$recoveryGroups=[];draftWrite=draftWrite.then(()=>clearFoodDraft(key));return draftWrite;}
  $: if(recoveryLoaded&&$boot?.profile)saveLocalFoodDraft($screen,$activeDraft,$items,$inputText,$photos,$correction,$captureDay,$mealOverride,manualStarted,$manual,reviewDate,$reviewAmounts,$reviewGroups,$valueEditor,$valueIndex,valueBefore);
+ const recoverableFood=(drafts:Draft[])=>drafts.filter(d=>d.kind==='food'&&d.state==='open'&&!d.template);
+ function compatibleLocalFood(local:LocalFoodDraft,groups:Draft[]){
+   const versions={...local.groupVersions,...(local.group?{[local.group.id]:local.group.version}:{})};
+   return Object.keys(versions).length===groups.length&&groups.every(g=>versions[g.id]===g.version);
+ }
+ async function discardStaleLocalFood(){
+   $recoveryLocal=null;await clearFoodDraft(storedDraftKey);
+   notify('Черновик изменился. Устаревшие локальные изменения не восстановлены.',true);
+ }
  async function loadFoodRecovery(b:Bootstrap,recovered:{committed:boolean;action?:string}|null){
    recoveryLoaded=false;
    storedDraftKey=draftStorageKey();
@@ -100,22 +109,28 @@
    $recoveryLocal=await readFoodDraft(storedDraftKey);
    const drafts=await api<Draft[]>('drafts');
    for(const draft of drafts.filter(d=>d.kind==='food'&&d.state==='open'&&d.template))await api('draft_cancel',{id:draft.id,version:draft.version});
-   $recoveryGroups=drafts.filter(d=>d.kind==='food'&&d.state==='open'&&!d.template);
-   // A saved/abandoned server draft must never be recreated from a stale local copy.
-   if($recoveryLocal?.group&&!$recoveryGroups.some(d=>d.id===$recoveryLocal?.group?.id))$recoveryLocal=null;
+   $recoveryGroups=recoverableFood(drafts);
    if(recovered?.committed&&['food_review_save','confirm_food','abandon_food'].includes(recovered.action||'')&&!$recoveryGroups.length)$recoveryLocal=null;
+   // Never apply local edits or metadata to a newer or already closed server draft.
+   if($recoveryLocal&&!compatibleLocalFood($recoveryLocal,$recoveryGroups))await discardStaleLocalFood();
    if($recoveryLocal?.mode==='review'&&!$recoveryLocal.group&&!$recoveryLocal.manual)$recoveryLocal=null;
    if(!$recoveryLocal&&!$recoveryGroups.length)await clearFoodDraft(storedDraftKey);
    recoveryLoaded=true;
  }
- async function discardRecovery(){await api('abandon_food');await forgetLocalFoodDraft();}
+ async function discardRecovery(){await api('abandon_food',{groups:$recoveryGroups.map(d=>({id:d.id,version:d.version}))});await forgetLocalFoodDraft();}
  async function resumeFoodRecovery(){
-   recoveryLoaded=false;const local=$recoveryLocal;const savedGroups=$recoveryGroups;const group=$recoveryGroups.find(g=>g.id===local?.group?.id)||$recoveryGroups[0];
-   try{$reviewAmounts={};captureRoot='diary';$templateMode=false;$viewedEntry=null;$editingMeal=null;$valueEditor=false;resetCapture();
+   const epoch=sessionVersion();recoveryLoaded=false;let local=$recoveryLocal;let savedGroups=$recoveryGroups;
+   try{
+   savedGroups=$recoveryGroups=recoverableFood(await api<Draft[]>('drafts'));
+   if(local&&!compatibleLocalFood(local,savedGroups)){local=null;await discardStaleLocalFood();}
+   const group=savedGroups.find(g=>g.id===local?.group?.id)||savedGroups[0];
+   if(!group&&!local){await refresh();return;}
+   $reviewAmounts={};captureRoot='diary';$templateMode=false;$viewedEntry=null;$editingMeal=null;$valueEditor=false;resetCapture();
    $captureDay=local?.day||group?.origin_day||group?.day||$currentDay?.id;$mealDay=$captureDay;
    if($captureDay&&$captureDay!==$currentDay?.id)await selectDay($captureDay);
    if(group){
      navigate('diary',true);await showDraft(group);
+     if(local&&!compatibleLocalFood(local,$reviewGroups)){local=null;await discardStaleLocalFood();$captureDay=get(activeDraft)?.origin_day||get(activeDraft)?.day||$currentDay?.id;$mealDay=$captureDay;}
      if(local&&local.group&&local.group.id===get(activeDraft)?.id&&local.group.version===get(activeDraft)?.version&&!get(activeDraft)?.processing){$items=local.items;reviewDate=local.reviewDate;$correction=local.correction;$valueEditor=!!local.editor;$valueIndex=local.editorIndex??0;valueBefore=local.editorBefore??null;}
    }else if(local?.mode==='review'&&local.manual){
      $items=local.items;$manual=true;$valueEditor=!!local.editor||!validItems($items);$valueIndex=local.editorIndex??0;valueBefore=local.editorBefore??null;reviewOrigin=$captureDay;reviewDate=local.reviewDate;$correction=local.correction;navigate('review');
@@ -123,8 +138,8 @@
      [$meals,$recentFoods]=await Promise.all([api<Meal[]>('meals'),api<RecentFood[]>('recent_foods')]);$captureFoodTab='saved';$captureSearch='';navigate('capture');
      $inputText=local.text;$photos=local.photos.map(file=>({file,url:URL.createObjectURL(file)}));
    }
-   if(local?.amounts)$reviewAmounts=Object.fromEntries(Object.entries(local.amounts).filter(([k])=>k.startsWith('local:')&&!group||$recoveryGroups.some(g=>k.startsWith(g.id+':')&&local.groupVersions?.[g.id]===g.version)||$reviewGroups.some(g=>k.startsWith(g.id+':')&&local.groupVersions?.[g.id]===g.version)));
-   $mealOverride=local?.meal||'';manualStarted=local?new Date(local.started):new Date();$recoveryLocal=null;$recoveryGroups=[];}catch(e){++reviewRequest;clearTimeout(pollTimer);resetCapture();activeDraft.set(null);$reviewGroups=[];$recoveryLocal=local;$recoveryGroups=savedGroups;navigate('diary',true);throw e;}finally{recoveryLoaded=true;}
+   if(local?.amounts)$reviewAmounts=Object.fromEntries(Object.entries(local.amounts).filter(([k])=>k.startsWith('local:')&&!group||$recoveryGroups.some(g=>k.startsWith(g.id+':')&&local?.groupVersions?.[g.id]===g.version)||$reviewGroups.some(g=>k.startsWith(g.id+':')&&local?.groupVersions?.[g.id]===g.version)));
+   $mealOverride=local?.meal||'';manualStarted=local?new Date(local.started):new Date();$recoveryLocal=null;$recoveryGroups=[];}catch(e){if(epoch===sessionVersion()){++reviewRequest;clearTimeout(pollTimer);resetCapture();activeDraft.set(null);$reviewGroups=[];$recoveryLocal=local;$recoveryGroups=savedGroups;navigate('diary',true);}throw e;}finally{if(epoch===sessionVersion())recoveryLoaded=true;}
  }
  $: $reviewFoods=$reviewGroups.length?$reviewGroups.flatMap(g=>(g.id===$activeDraft?.id?$items:editableItems(g)).map((f,i)=>displayReviewFood(f,g,i,$reviewAmounts))):$items.map((f,i)=>displayReviewFood(f,null,i,$reviewAmounts));
  $: $invalidAmounts=Object.keys($reviewAmounts).length>0&&!validItems($reviewFoods);
@@ -501,7 +516,7 @@
    if($screen==='capture'){onBack();return;}
    if($recoveryLocal||$recoveryGroups.length){await perform(resumeFoodRecovery);return;}
    await perform(async()=>{
-     await api("abandon_food");$viewedEntry=null;$originalFood=null;$templateMode=false;$valueEditor=false;
+     await api('abandon_food',{groups:[]});$viewedEntry=null;$originalFood=null;$templateMode=false;$valueEditor=false;
      captureRoot=$screen;$captureDay=$screen==='stats'?$currentDay?.today:$currentDay?.id;
      $mealDay=$captureDay;resetCapture();$mealOverride=$mealPlan?.enabled&&$mealPlan.periods.some(p=>p.id===mealId)?mealId:'';manualStarted=new Date();$captureFoodTab='saved';$captureSearch='';
      [$meals,$recentFoods]=await Promise.all([api<Meal[]>('meals'),api<RecentFood[]>('recent_foods')]);
@@ -575,7 +590,10 @@
  }
  async function leaveReview(forceAbandon=false){
    ++reviewRequest;clearTimeout(pollTimer);
-   if(forceAbandon||get(activeDraft)||$reviewGroups.length)await api('abandon_food');
+   if(forceAbandon||get(activeDraft)||$reviewGroups.length){
+     const groups=recoverableFood($reviewGroups);
+     await api('abandon_food',!forceAbandon&&!$templateMode&&groups.length&&!groups.some(d=>d.processing)?{groups:groups.map(d=>({id:d.id,version:d.version}))}:{});
+   }
    if(!$templateMode){recoveryLoaded=false;await forgetLocalFoodDraft();}
    if($templateMode)await refreshMealsInPlace();
    resetCapture();activeDraft.set(null);$items=[];$reviewGroups=[];reviewDate='';$manual=false;$viewedEntry=null;$originalFood=null;$valueEditor=false;valueBefore=null;$reviewLoading=false;ambiguousGroup=null;
