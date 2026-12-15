@@ -2428,6 +2428,23 @@ def test_nodul_balance_counter_topup_reconciliation(factory, monkeypatch):
     b = c.send("admin_balances")["nodul"]
     assert b["source"] == "calculated" and b["topups_pnp"] == 0
     assert b["amount_pnp"] == pytest.approx(11.5)
+    # A rotated key cannot reuse the previous spending baseline.
+    counter.update(key="replacement-key", usage=4.0)
+    b = c.send("admin_balances")["nodul"]
+    assert b["source"] == "estimated" and b["reconcile"]
+    assert b["amount_pnp"] == pytest.approx(11.5)
+    counter.clear()
+    assert c.send("admin_balances")["nodul"]["source"] == "estimated"
+    # Once the local cost history can no longer cover the baseline, the
+    # estimated balance is unavailable rather than an invented amount.
+    from nutrium.storage import ProviderBalanceRecord
+
+    with factory.begin() as db:
+        wallet = db.get(ProviderBalanceRecord, ("admin_nodul_balance", "wallet"))
+        wallet.created = datetime.now(UTC) - timedelta(days=91)
+    b = c.send("admin_balances")["nodul"]
+    assert b["source"] == "unavailable" and b["reconcile"]
+    assert "amount" not in b and "amount_pnp" not in b
 
 
 def test_account_deletion_retains_unattributed_provider_expenses(factory):

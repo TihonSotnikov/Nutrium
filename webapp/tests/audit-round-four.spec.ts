@@ -94,6 +94,28 @@ test('admin panel: Telegram identity, provider filters, feedback and authorizati
  await panel.getByRole('button',{name:'День',exact:true}).click();await expect(total).toContainText('1,25');
  await panel.getByRole('button',{name:'Месяц',exact:true}).click();await expect(total).toContainText('1,25');
  await narrow(page);await screenshot(page,'admin-expenses');
+ // Exercise unknown, estimated-only and genuinely zero costs without live providers.
+ await page.route('**/api',async route=>{
+   const action=route.request().postDataJSON().action;
+   if(!['admin_expenses','admin_provider_stats'].includes(action)){await route.fallback();return;}
+   const response=await route.fetch();const json=await response.json();
+   const unknown={reported:0,estimated:0,unknown:1,estimated_count:0,calls:1,failed:1,pending:0,median_ms:null};
+   const estimated={...unknown,estimated:0.3,estimated_count:1};
+   const zero={...unknown,unknown:0,failed:0};
+   if(action==='admin_expenses'){
+     const sample=json.result.buckets.find((b:any)=>b.date===json.result.today)||json.result.buckets[0];
+     json.result.buckets=[{...sample,provider:'nodul',...unknown},{...sample,provider:'polza',...estimated},{...sample,provider:'routerai',...zero}];
+   }else json.result={nodul:unknown,polza:estimated,routerai:zero};
+   await route.fulfill({response,json});
+ });
+ await panel.getByRole('button',{name:'Обновить',exact:true}).click();
+ await expect(total).toHaveText('Нет данных');
+ await expect(panel.getByText('Без подтверждённой стоимости: 1 · без оценки: 1',{exact:true}).first()).toBeVisible();
+ const providerCard=(name:string)=>panel.locator('.panel.stack').filter({has:page.getByRole('heading',{name,exact:true})});
+ await expect(providerCard('Polza')).toContainText('оценка 0,30 ₽');
+ await expect(providerCard('RouterAI')).toContainText('0,00 ₽');
+ await filters.getByRole('button',{name:'RouterAI',exact:true}).click();
+ await expect(total).toContainText('0,00');
  await panel.getByRole('button',{name:'Состояние',exact:true}).click();
  await expect(panel.getByRole('heading',{name:'Состояние системы'})).toBeVisible();
  await expect(panel.getByText('Нет свежих данных сервера. Состояние компонентов неизвестно.')).toBeVisible();

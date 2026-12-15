@@ -2,7 +2,7 @@
 <script lang="ts">
     import {onDestroy,tick} from 'svelte';
     import {fullDate} from './state';
-    import {groups,costScale,rub,aggregateCosts,providerName,providerColor,type ExpenseDay,type ExpenseGroup as Group} from './expense-model';
+    import {groups,costScale,rub,confirmedText,uncertainText,aggregateCosts,providerName,providerColor,type ExpenseDay,type ExpenseGroup as Group} from './expense-model';
     import {historyChunkSlot,historyChunkCenter,inspectHistoryGroup,historyGesture} from './history-inspection';
     import {monthInitial,periodCount,periods,type Period} from './history-model';
     export let points:ExpenseDay[]=[];
@@ -236,14 +236,14 @@
         {#each availablePeriods as [p,label,full]}<button aria-label={full} aria-pressed={p===period} class:selected={p===period} on:click={()=>changePeriod(p)}>{full}</button>{/each}
     </div>
     <div class="chart-overview" class:selection-active={!!selection}>
-        <small>Всего за период · учтённые расходы</small>
-        <div class="metric big" data-expense-total>{rub(overview.reported)} <small>₽</small></div>
-        {#if overview.unknown}<small>Без подтверждённой стоимости: {overview.unknown} · расчётная стоимость {rub(overview.estimated)} ₽</small>{/if}
+        <small>Подтверждённые расходы за период</small>
+        <div class="metric big" data-expense-total>{confirmedText(overview)}</div>
+        {#if overview.unknown}<small>{uncertainText(overview)}</small>{/if}
     </div>
     {#if visible.length}<small class="chart-range" class:selection-active={!!selection}>{period===365?String(year):range(visible)}</small>{/if}
     {#if chunks.length}
     <div class="history-viewport" bind:this={viewport}>
-        <svg class="history-plot" viewBox={'0 0 '+viewWidth+' '+viewHeight} role="img" aria-label="График расходов, ₽">
+        <svg class="history-plot" viewBox={'0 0 '+viewWidth+' '+viewHeight} role="img" aria-label="График подтверждённых расходов, ₽">
             {#each scale.ticks as value}<line x1={plot.left} x2={plot.right} y1={y(value,scale.low,scale.high)} y2={y(value,scale.low,scale.high)} stroke="var(--line,#aaa5)"/><text x={plot.left-5} text-anchor="end" y={y(value,scale.low,scale.high)+3}>{format(value)}</text>{/each}
         </svg>
         {#if selection}
@@ -253,9 +253,9 @@
                     <span class="selection-line" aria-hidden="true"></span>
                     <div class="chart-selection" aria-live="polite">
                         <strong>{period===365?date(p.date,{month:'long',year:'numeric'}):period===1?fullDate(p.date)+' · '+p.hourLabel:fullDate(p.date)}{period!==365&&p.date!==p.end?' — '+fullDate(p.end):''}</strong>
-                        <div class="selection-value">{rub(p.value)} ₽</div>
-                        {#each enabled as id,i}<small>{providerName(id)}: {rub(p.segments[i])} ₽</small>{/each}
-                        {#if p.unknown}<small>Без точной цены: {p.unknown} · оценка {rub(p.estimated)} ₽</small>{/if}
+                        <div class="selection-value">{confirmedText({...p,reported:p.value})}</div>
+                        {#each enabled as id,i}<small>{providerName(id)}: {confirmedText(p.costs[i])}</small>{/each}
+                        {#if p.unknown}<small>{uncertainText(p)}</small>{/if}
                     </div>
                 </div>
             {/key}
@@ -284,7 +284,7 @@
                                             {@const px=x(p.index,column,chunk.start)}
                                             {@const barWidth=column*.66}
                                             <g data-index={p.index} data-date={p.date} data-value={p.value}>
-                                                <title>{p.hourLabel||fullDate(p.date)}: {rub(p.value)} ₽</title>
+                                                <title>{p.hourLabel||fullDate(p.date)}: {confirmedText({...p,reported:p.value})}</title>
                                                 {#each p.segments as segment,j}
                                                     {@const base=p.segments.slice(0,j).reduce((a,b)=>a+b,0)}
                                                     {#if segment>0}<rect x={px-barWidth/2} y={y(base+segment,scale.low,scale.high)} width={barWidth} height={y(base,scale.low,scale.high)-y(base+segment,scale.low,scale.high)} fill={colors[j]}/>{/if}
@@ -302,7 +302,7 @@
     </div>
     {/if}
     <div class="row wrap chart-legend expense-filters">{#each providers as id}<button type="button" aria-pressed={enabled.includes(id)} class:selected={enabled.includes(id)} on:click={()=>onToggle(id)}><span class="legend-swatch" style:background={providerColor(id)}></span>{providerName(id)}</button>{/each}</div>
-    <small>Суммы в рублях. История до 90 дней; крайний день может быть неполным. Nodul: 1 PnP = 100 ₽, без комиссий пополнения.</small>
+    <small>График показывает только подтверждённые суммы в рублях. История до 90 дней; крайний день может быть неполным. Nodul: 1 PnP = 100 ₽, без комиссий пополнения.</small>
     {:else}<p class="muted">Пока нет данных.</p>{/if}
 </div>
 

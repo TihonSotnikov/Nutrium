@@ -4,7 +4,7 @@
  import AdminExpenseChart from './AdminExpenseChart.svelte';
  import AdminFeedbackDetails from './AdminFeedbackDetails.svelte';
  import AdminSystemStatus from './AdminSystemStatus.svelte';
- import {expenseDays,aggregateCosts,providerName,providerColor,rub,type Expenses,type Cost} from './expense-model';
+ import {expenseDays,aggregateCosts,providerName,providerColor,rub,confirmedText,uncertainText,type Expenses,type Cost} from './expense-model';
  import {applicableQuestions,rowsFor,type SurveyQuestion,type SurveyAnswers} from './weekly-survey';
  import type {Period} from './history-model';
  type Tester={id:string;chat:string;created:string;enrolled:string|null;last_open:string|null;opened_today:boolean;active_days:number;design:string|null;food_count:number;logging_days:number;survey:string;costs:Record<string,Cost>};
@@ -15,7 +15,7 @@
  let members:{chat:string;admin:boolean;registered:boolean}[]=[],newTester='',testerMessage='';
  let tab:'expenses'|'testers'|'feedback'|'surveys'|'system'='expenses';
  let expenses:Expenses|null=null,enabled:string[]=[],period:Period=7,rangeStart='',rangeEnd='';
- let providerStats:Record<string,Cost>={},balances:Record<string,Balance>={},balanceInput:Record<string,string>={},balanceEditing='',balanceBusy=false,balanceError='';
+ let providerStats:Record<string,Cost>|null=null,balances:Record<string,Balance>={},balanceInput:Record<string,string>={},balanceEditing='',balanceBusy=false,balanceError='';
  let balanceMode:'set'|'topup'='set';
  const balanceOperations=new Map<string,string>();
  const pnp=(value:number)=>value.toLocaleString('ru-RU',{maximumFractionDigits:6});
@@ -38,12 +38,12 @@
  $: ranking=responses.filter(r=>Array.isArray(r.answers.visual_preference)&&r.answers.visual_preference.length===4);
  $: ranks=['A','B','C','D'].map(id=>({id,first:ranking.filter(r=>r.answers.visual_preference[0]===id).length,last:ranking.filter(r=>r.answers.visual_preference[3]===id).length,mean:ranking.length?ranking.reduce((sum,r)=>sum+r.answers.visual_preference.indexOf(id)+1,0)/ranking.length:null})).sort((a,b)=>(a.mean??5)-(b.mean??5));
  let system:import('./AdminSystemStatus.svelte').SystemStatus|null=null;
- function clear(){unlocked=false;expenses=null;providerStats={};balances={};testers=[];feedback=[];feedbackTruncated=false;survey=null;system=null;selectedFeedback=null;selectedTester='';selectedSurvey='';members=[];newTester='';testerMessage='';rangeRevision++;clearTimeout(rangeTimer);}
+ function clear(){unlocked=false;expenses=null;providerStats=null;balances={};testers=[];feedback=[];feedbackTruncated=false;survey=null;system=null;selectedFeedback=null;selectedTester='';selectedSurvey='';members=[];newTester='';testerMessage='';rangeRevision++;clearTimeout(rangeTimer);}
  async function handle(fn:()=>Promise<void>){loading=true;error='';try{await fn();}catch(e){if(!alive)return;error=e instanceof Error?e.message:'Не удалось загрузить данные.';if(error==='Админ-панель недоступна.')clear();}finally{if(alive)loading=false;}}
  async function status(){const result=await api<{unlocked:boolean}>('admin_status');if(!alive)return;if(!result.unlocked)clear();else{unlocked=true;await loadTab();}}
  async function addTester(){const chat=newTester.trim();await handle(async()=>{const result=await api<{chat:string;added:boolean}>('admin_add_tester',{chat});if(!alive)return;newTester='';testerMessage=result.added?'Доступ предоставлен: '+result.chat:'Доступ уже предоставлен: '+result.chat;await loadTab();});}
- function setRange(start:string,end:string){if(rangeStart===start&&rangeEnd===end)return;rangeStart=start;rangeEnd=end;clearTimeout(rangeTimer);rangeTimer=setTimeout(()=>void loadStats(),180);}
- async function loadStats(){if(!unlocked||!rangeStart||!rangeEnd)return;const rev=++rangeRevision;try{const data=await api<Record<string,Cost>>('admin_provider_stats',{start:rangeStart,end:rangeEnd});if(alive&&rev===rangeRevision&&unlocked)providerStats=data;}catch(e){if(alive&&rev===rangeRevision){error=e instanceof Error?e.message:'Не удалось загрузить расходы.';if(error==='Админ-панель недоступна.')clear();}}}
+ function setRange(start:string,end:string){if(rangeStart===start&&rangeEnd===end)return;rangeStart=start;rangeEnd=end;providerStats=null;rangeRevision++;clearTimeout(rangeTimer);rangeTimer=setTimeout(()=>void loadStats(),180);}
+ async function loadStats(){if(!unlocked||!rangeStart||!rangeEnd)return;const rev=++rangeRevision;providerStats=null;try{const data=await api<Record<string,Cost>>('admin_provider_stats',{start:rangeStart,end:rangeEnd});if(alive&&rev===rangeRevision&&unlocked)providerStats=data;}catch(e){if(alive&&rev===rangeRevision){error=e instanceof Error?e.message:'Не удалось загрузить расходы.';if(error==='Админ-панель недоступна.')clear();}}}
  async function refreshBalances(){balanceBusy=true;balanceError='';try{const result=await api<Record<string,Balance>>('admin_balances');if(alive&&unlocked)balances=result;}catch(e){if(alive){balanceError=e instanceof Error?e.message:'Не удалось обновить баланс.';if(balanceError==='Админ-панель недоступна.')clear();}}finally{balanceBusy=false;}}
  function editBalance(id:string,mode:'set'|'topup'='set'){balanceEditing=id;balanceMode=mode;balanceInput[id]=mode==='topup'?'':id==='nodul'?(balances[id]?.amount_pnp==null?'':String(Math.max(0,balances[id].amount_pnp!))):(balances[id]?.amount==null?'':String(balances[id].amount));balanceError='';}
  async function saveBalance(id:string){const raw=(balanceInput[id]||'').trim();const amount=Number(raw.replace(',','.'));if(!raw||!Number.isFinite(amount)||amount<0||(balanceMode==='topup'&&amount===0)){balanceError=id==='nodul'?'Введите количество PnP.':'Введите сумму в рублях.';return;}await handle(async()=>{if(id==='nodul'){const action=balanceMode==='topup'?'admin_nodul_topup':'admin_nodul_set';const key=JSON.stringify([action,amount]);const operation=balanceOperations.get(key)||crypto.randomUUID();balanceOperations.set(key,operation);await api(action,{amount_pnp:amount,operation});balanceOperations.delete(key);}else await api('admin_balance_set',{provider:id,amount});balanceEditing='';await refreshBalances();});}
@@ -81,20 +81,21 @@
    <div class="row spread"><h2>Провайдеры</h2><button class="quiet" disabled={balanceBusy} on:click={refreshBalances}>Обновить баланс</button></div>
    {#if balanceError}<p class="error" role="alert">{balanceError}</p>{/if}
    {#each expenses.providers as id (id)}
-    {@const s=providerStats[id]}
+    {@const s=providerStats?.[id]}
     {@const b=balances[id]}
     <div class="panel stack">
      <h3><span class="swatch" style:background={providerColor(id)}></span> {providerName(id)}</h3>
-     <div class="admin-grid"><div><small>Баланс</small><strong>{b?.amount!=null?rub(b.amount)+' ₽':balanceBusy?'Загрузка…':'Недоступен'}</strong></div><div><small>Расходы за период</small><strong>{s?rub(s.reported)+' ₽':rangeStart?'0,00 ₽':'—'}</strong></div><div><small>Запросы</small><strong>{s?.calls||0}</strong></div><div><small>Ошибки</small><strong>{s?.failed||0}{s?.calls?' · '+Math.round(s.failed/s.calls*100)+'%':''}</strong></div></div>
+     <div class="admin-grid"><div><small>Баланс</small><strong>{b?.amount!=null?rub(b.amount)+' ₽':balanceBusy?'Загрузка…':'Недоступен'}</strong></div><div><small>Подтверждённые расходы за период</small><strong>{s?confirmedText(s):providerStats?'0,00 ₽':'—'}</strong></div><div><small>Попытки</small><strong>{providerStats?s?.calls||0:'—'}</strong></div><div><small>Ошибки</small><strong>{providerStats?s?.failed||0:'—'}{s?.calls?' · '+Math.round(s.failed/s.calls*100)+'%':''}</strong></div></div>
+     {#if s?.pending}<small>Не завершены: {s.pending}</small>{/if}
      {#if s?.median_ms!=null}<small>Медианное время ответа: {(s.median_ms/1000).toLocaleString('ru-RU',{maximumFractionDigits:2})} с</small>{/if}
-     {#if s?.unknown}<small>Без подтверждённой стоимости: {s.unknown}; расчётная стоимость {rub(s.estimated)} ₽ ({s.estimated_count} запросов).</small>{/if}
+     {#if s?.unknown}<small>{uncertainText(s)}</small>{/if}
      {#if b?.amount!=null}<small>{b.source==='live'?'Из API':b.source==='stale'?'Последний успешный ответ API':b.source==='calculated'?'Расчёт по расходам ключа':b.source==='estimated'?'Приблизительный расчёт по журналу Nutrium':'Указан вручную'} · {time(b.at)}</small>{/if}
      {#if b?.available!=null}<small>Доступно к трате: {rub(b.available)} ₽</small>{/if}
      {#if id==='nodul'}
       {#if b?.amount_pnp!=null}<strong>{pnp(b.amount_pnp)} PnP</strong>{/if}
       {#if b?.confirmed_pnp!=null}<small>Последний подтверждённый вручную баланс: {pnp(b.confirmed_pnp)} PnP · {time(b.confirmed_at)}</small><small>Пополнения после сверки: {pnp(b.topups_pnp||0)} PnP{b.spent_pnp!=null?' · Расход: '+pnp(b.spent_pnp)+' PnP':''}</small>{/if}
       <small>1 PnP = 100 ₽ в номинальном эквиваленте, без НДС. API не показывает кошелёк; расход по другим ключам и бонусы могут влиять на остаток.</small>
-      {#if b?.reconcile}<small>Нужна сверка с личным кабинетом: счётчик недоступен или его период изменился.{b.unknown?' Запросов без подтверждённой стоимости: '+b.unknown+'.':''}</small>{/if}
+      {#if b?.reconcile}<small>Нужна сверка с личным кабинетом: счётчик недоступен или его период изменился.{b.unknown?' Попыток без подтверждённой стоимости: '+b.unknown+'.':''}</small>{/if}
       {#if balanceEditing===id}<label>{balanceMode==='topup'?'Пополнение, PnP':'Текущий баланс, PnP'}<input inputmode="decimal" bind:value={balanceInput[id]}/></label><button disabled={loading} on:click={()=>saveBalance(id)}>{balanceMode==='topup'?'Учесть пополнение':'Сохранить баланс'}</button><button disabled={loading} on:click={()=>balanceEditing=''}>Отменить</button>{:else}<button disabled={loading} on:click={()=>editBalance(id)}>Указать текущий баланс</button><button disabled={loading||b?.confirmed_pnp==null} on:click={()=>editBalance(id,'topup')}>Добавить пополнение</button>{/if}
      {:else if ['polza','routerai'].includes(id)&&b?.source!=='live'}{#if balanceEditing===id}<label>Баланс, ₽<input inputmode="decimal" bind:value={balanceInput[id]}/></label><button disabled={loading} on:click={()=>saveBalance(id)}>Сохранить баланс</button><button on:click={()=>balanceEditing=''}>Отменить</button>{:else}<button on:click={()=>editBalance(id)}>Указать баланс вручную</button>{/if}{/if}
     </div>
@@ -102,7 +103,7 @@
   {:else if tab==='testers'}
    {#if tester}
     <button class="quiet" on:click={()=>selectedTester=''}>К списку тестировщиков</button>
-    <div class="panel stack"><h2>{name(tester.id)}</h2><p>Регистрация: {time(tester.created)}</p><p>Начало тестирования: {time(tester.enrolled)}</p><p>Последнее открытие (UTC): {time(tester.last_open)}</p><p>Оформление: {tester.design||'—'}</p><p>Сохранённых записей еды: {tester.food_count} · дней с внесением записей за 7 дней (UTC): {tester.logging_days}</p><p>Опрос: {statuses[tester.survey]}</p><h3>Расходы по провайдерам</h3>{#each Object.entries(tester.costs) as [id,s]}<div class="row spread"><span>{providerName(id)} · {s.calls} запр.</span><strong>{rub(s.reported)} ₽</strong></div>{#if s.unknown}<small>Без подтверждённой цены: {s.unknown}; оценка {rub(s.estimated)} ₽</small>{/if}{/each}<button on:click={()=>openTesterFeedback(tester!.id)}>Отзывы тестировщика</button><button on:click={()=>openTesterSurvey(tester!.id)}>Анкета тестировщика</button></div>
+    <div class="panel stack"><h2>{name(tester.id)}</h2><p>Регистрация: {time(tester.created)}</p><p>Начало тестирования: {time(tester.enrolled)}</p><p>Последнее открытие (UTC): {time(tester.last_open)}</p><p>Оформление: {tester.design||'—'}</p><p>Сохранённых записей еды: {tester.food_count} · дней с внесением записей за 7 дней (UTC): {tester.logging_days}</p><p>Опрос: {statuses[tester.survey]}</p><h3>Подтверждённые расходы по провайдерам</h3>{#each Object.entries(tester.costs) as [id,s]}<div class="row spread"><span>{providerName(id)} · {s.calls} попыток</span><strong>{confirmedText(s)}</strong></div>{#if s.unknown}<small>{uncertainText(s)}</small>{/if}{/each}<button on:click={()=>openTesterFeedback(tester!.id)}>Отзывы тестировщика</button><button on:click={()=>openTesterSurvey(tester!.id)}>Анкета тестировщика</button></div>
    {:else}
     <form class="panel stack" on:submit|preventDefault={addTester}>
      <h2>Добавить тестировщика</h2><label>Telegram ID<input type="text" inputmode="numeric" autocomplete="off" bind:value={newTester} disabled={loading}/></label><button class="primary" disabled={loading||!newTester.trim()}>Добавить</button>
@@ -111,9 +112,9 @@
     <p>Допущены: {members.length} · Администраторы: {members.filter(m=>m.admin).length}</p>
     {#if members.some(m=>!m.registered)}<div class="panel stack"><h3>Ещё не зарегистрированы</h3>{#each members.filter(m=>!m.registered) as m}<div>ID {m.chat}{m.admin?' · Администратор':''}</div>{/each}</div>{/if}
     <div class="panel admin-grid"><div><small>Начали тестирование</small><strong>{testers.filter(t=>t.enrolled).length}</strong></div><div><small>Открывали сегодня</small><strong>{testers.filter(t=>t.opened_today).length}</strong></div><div><small>За 7 дней</small><strong>{testers.filter(t=>t.active_days>0).length}</strong></div></div>
-    <small>Активность — открытие приложения за 7 календарных дней, включая сегодня (UTC). Сведения до обновления отсутствуют. Расходы: {rangeStart||'доступная история'} — {rangeEnd||'сегодня'}.</small>
-    <label>Сортировка<select bind:value={sort}><option value="active">Последняя активность</option><option value="cost">Расходы</option><option value="created">Регистрация</option></select></label>
-    {#each visibleTesters as t}<button class="panel admin-list" on:click={()=>selectedTester=t.id}><strong>{name(t.id)}{members.some(m=>m.chat===t.chat&&m.admin)?' · Администратор':''} · {rub(cost(t).reported)} ₽</strong><small>{t.design||'—'} · {t.food_count} записей · {statuses[t.survey]}</small><small>Последнее открытие (UTC): {time(t.last_open)}</small></button>{:else}<p>Тестировщиков пока нет.</p>{/each}
+    <small>Активность — открытие приложения за 7 календарных дней, включая сегодня (UTC). Сведения до обновления отсутствуют. Подтверждённые расходы: {rangeStart||'доступная история'} — {rangeEnd||'сегодня'}.</small>
+    <label>Сортировка<select bind:value={sort}><option value="active">Последняя активность</option><option value="cost">Подтверждённые расходы</option><option value="created">Регистрация</option></select></label>
+    {#each visibleTesters as t}<button class="panel admin-list" on:click={()=>selectedTester=t.id}><strong>{name(t.id)}{members.some(m=>m.chat===t.chat&&m.admin)?' · Администратор':''} · {confirmedText(cost(t))}</strong>{#if cost(t).unknown}<small>{uncertainText(cost(t))}</small>{/if}<small>{t.design||'—'} · {t.food_count} записей · {statuses[t.survey]}</small><small>Последнее открытие (UTC): {time(t.last_open)}</small></button>{:else}<p>Тестировщиков пока нет.</p>{/each}
    {/if}
   {:else if tab==='feedback'}
    {#if selectedFeedback}
