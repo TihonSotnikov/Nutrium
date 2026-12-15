@@ -25,7 +25,7 @@
  import DiaryOverview from './DiaryOverview.svelte';
  import Icon from './Icon.svelte';
  import {onDestroy,tick} from 'svelte';
- import {round, nutritionDisplay, fullDate, number, type Draft, type Entry, type Food, type Meal, type RecentFood} from '../../runtime/state';
+ import {privacyOnly,round, nutritionDisplay, fullDate, number, type Draft, type Entry, type Food, type Meal, type RecentFood} from '../../runtime/state';
  import {goals, labels, metrics, survey, units} from '../../runtime/copy';
  import {dateLabel, mealGroup} from '../../runtime/diary-model';
  import {calorieBudgets, clockText, orderedPeriods} from '../../runtime/meal-plan';
@@ -129,7 +129,7 @@
 <svelte:document on:focusin={rememberDialogTrigger} on:pointerdown|capture={rememberDialogTrigger} on:keydown={handleDialogKeydown}/>
 
 {#snippet dialogFeedback()}
-  <button class="quiet dialog-feedback" on:click={showFeedback}><Icon name="feedback" size={17}/> Обратная связь</button>
+{#if $boot?.access!=='blocked'}  <button class="quiet dialog-feedback" on:click={showFeedback}><Icon name="feedback" size={17}/> Обратная связь</button>{/if}
 {/snippet}
 {#snippet chooseMeal()}
   {#if $mealPlan?.enabled}<label class="meal-picker">Приём пищи<select aria-label="Приём пищи" value={$selection} on:change={e=>$mealOverride=e.currentTarget.value}>{#if !$selection}<option value="" disabled>Без приёма пищи</option>{/if}{#each orderedPeriods($mealPlan.periods,$currentDay?.boundary_minute??240) as period (period.id)}<option value={period.id}>{period.name}</option>{/each}</select></label>{/if}
@@ -207,7 +207,7 @@
 <main data-nutrium-surface="screen" data-nutrium-screen={$displayScreen} data-nutrium-day={$displayScreen==='diary'?$currentDay?.id:undefined} use:screenMotion={$displayScreen+':'+($displayScreen==='settings'?$settingsPage:$displayScreen==='profile'||$displayScreen==='onboarding'?$step:$displayScreen==='report'?($report?'detail':'list'):$displayScreen==='review'?String($valueEditor):'')} on:pointerdown={dayStart} on:pointermove={dayMove} on:pointerup={dayEnd} on:pointercancel={e=>{if(e.pointerType!=='touch')cancelGesture();}} on:lostpointercapture={e=>{if(e.pointerType!=='touch'&&e.target===e.currentTarget)cancelGesture();}} class:welcome-layout={$screen==='welcome'} class:diary-layout={$displayScreen==='diary'} class:report-empty-layout={$displayScreen==='report'&&$reportStatus==='insufficient'&&!$reports.length&&!$report}>
  <header class="app-header" class:root-header={$rootNav}>
    <div class="heading-line" class:meal-create-heading={$displayScreen==='capture'&&$templateMode}>
-     {#if !$rootNav&&($stack.length||$screen!=='welcome'&&$boot?.access!=='expired'||$settingsSubpage)}
+     {#if !$rootNav&&($stack.length||$screen!=='welcome'&&!privacyOnly($boot?.access)||$settingsSubpage)}
        <button class="icon-button" aria-label="Назад" on:click={onBack}><Icon name="back"/></button>
      {:else if $rootNav||$screen==='welcome'&&$pilotIntro}
        <BrandLogo size={38}/>
@@ -220,7 +220,7 @@
      {#if $rootNav}
        <button class="icon-button" data-nutrium-action="settings.open" data-nutrium-focus="settings.open" aria-label="Настройки" disabled={!!$destinationLoading} on:click={openSettings}><Icon name="tune"/></button>
      {/if}
-     <button class="icon-button feedback-trigger" data-nutrium-focus="feedback.open" use:movableFeedback={$screen==='review'} aria-label="Обратная связь" on:click={showFeedback}><Icon name="feedback" size={19}/></button>
+{#if $boot?.access!=='blocked'}     <button class="icon-button feedback-trigger" data-nutrium-focus="feedback.open" use:movableFeedback={$screen==='review'} aria-label="Обратная связь" on:click={showFeedback}><Icon name="feedback" size={19}/></button>{/if}
    </div>
    {#if ($screen==='onboarding'||$screen==='profile')&&(!$editProfile||$ageSetup)&&!$reviewEdit}
      <div class="progress onboarding-progress" aria-label="Заполнение анкеты" role="progressbar"
@@ -526,20 +526,20 @@
    {#if $reports.length}<div class="panel report-list"><h2>История</h2><div class="stack">{#each $reports as r}<button disabled={$busy||$report?.id===r.id} on:click={()=>perform(()=>showReport(r.id))}><span>{reportRange(r)}<small style="display:block">{r.period===14?'За две недели':r.period===7?'За неделю':'За период'} · {r.source==='automatic'?'Автоматический':'Создан вручную'}</small></span><span aria-hidden="true">›</span></button>{/each}</div></div>{:else if $reportStatus!=='insufficient'}<p class="muted">Нет сохранённых отчётов.</p>{/if}{/if}
  {:else if $screen==='about'}<About personal={$boot.personal_available} weight={$boot.weight_recording}/>
  {:else if $screen==='privacy'}
-    {#if $boot.access==='expired'}<p>Доступ истёк. Вы можете скачать свои данные или удалить аккаунт.</p>{/if}
+    {#if $boot.access==='blocked'}<p>Доступ к тестированию закрыт. Вы можете скачать свои данные или удалить аккаунт.</p>{:else if $boot.access==='expired'}<p>Доступ истёк. Вы можете скачать свои данные или удалить аккаунт.</p>{/if}
     <SettingsGroup title="Мои данные">
       <SettingsRow label="Скачать свои данные" indicator="download" disabled={$busy} action={()=>perform(exportData)}/>
       {#each Object.entries($boot.legal_links) as [label,url]}<a class="settings-row" href={url} target="_blank" rel="noreferrer">{label}<span aria-hidden="true">↗</span></a>{:else}<div class="settings-row"><small>Документы готовятся.</small></div>{/each}
     </SettingsGroup>
     <p class="settings-note">Для распознавания нужные фрагменты текста, фото и голосовые сообщения передаются поставщикам моделей. У Telegram и поставщиков могут действовать собственные сроки хранения.</p>
     <SettingsGroup title="Управление аккаунтом">
-      {#if $boot.profile&&!$boot.profile_review_required&&$boot.access!=='expired'}<SettingsRow label="Очистить дневник" indicator="none" danger={true} action={askClearDiary}/>{/if}
+      {#if $boot.profile&&!$boot.profile_review_required&&!privacyOnly($boot.access)}<SettingsRow label="Очистить дневник" indicator="none" danger={true} action={askClearDiary}/>{/if}
       <SettingsRow label="Удалить аккаунт" indicator="none" danger={true} action={askDeleteAccount}/>
     </SettingsGroup>
  {:else if $screen==='survey'}<WeeklySurvey {runtime}/>
  {/if}
 </main>
-{#if $rootNav&&$boot?.profile&&$boot.access!=='expired'&&!$destinationLoading}
+{#if $rootNav&&$boot?.profile&&!privacyOnly($boot.access)&&!$destinationLoading}
   <nav class="nav" aria-label="Основная навигация">
     <div class="nav-inner">
       <button class:active={$displayScreen==='diary'} aria-current={$displayScreen==='diary'?'page':undefined} on:click={()=>{if($displayScreen!=='diary')openDiary();}}><span><Icon name="diary"/></span>Дневник</button>
@@ -556,7 +556,7 @@
     <div data-nutrium-surface="capture" data-nutrium-return-focus={captureReturnFocus} class="capture-panel stack" bind:this={$capturePanel} use:dismissCaptureGesture use:captureResize={String(!!$activeDraft?.processing)+":"+String($connectionWaiting)} style:bottom={$keyboardInset?$keyboardInset+8+"px":undefined} use:dialogFocus={onBack} role="dialog" aria-modal="true" aria-label="Запись еды">
         <div class="row spread sheet-title"><h2>Запись еды</h2>
           <div class="row sheet-tools">
-            <button class="icon-button" aria-label="Обратная связь" on:click={showFeedback}><Icon name="feedback" size={19}/></button>
+{#if $boot?.access!=='blocked'}            <button class="icon-button" aria-label="Обратная связь" on:click={showFeedback}><Icon name="feedback" size={19}/></button>{/if}
             <button class="icon-button" aria-label="Закрыть" disabled={$busy} on:click={onBack}><Icon name="close"/></button>
           </div>
         </div>

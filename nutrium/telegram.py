@@ -57,7 +57,7 @@ def launch_markup(settings, destination=""):
 
 
 async def run(settings):
-    from nutrium.pilot_access import admitted
+    from nutrium.pilot_access import admitted, has_account
     from nutrium.storage import sessions
 
     settings.check_deployment()
@@ -66,12 +66,21 @@ async def run(settings):
 
     def has_access(chat):
         with factory() as db:
-            return admitted(db, settings, chat)
+            if admitted(db, settings, chat):
+                return "admitted"
+            return "former" if has_account(db, chat) else "denied"
 
     @router.message(F.chat.type == "private")
     async def launch(message):
-        if not await asyncio.to_thread(has_access, message.chat.id):
+        access = await asyncio.to_thread(has_access, message.chat.id)
+        if access == "denied":
             await message.answer("Доступ к тестированию не предоставлен.")
+            return
+        if access == "former":
+            await message.answer(
+                "Доступ к тестированию закрыт. В Nutrium можно скачать свои данные или удалить аккаунт.",
+                reply_markup=launch_markup(settings),
+            )
             return
         command = (message.text or "").split(maxsplit=1)
         text = (

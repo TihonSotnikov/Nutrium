@@ -25,7 +25,7 @@
  import BrandLogo from '../../runtime/BrandLogo.svelte';
  import {tick} from 'svelte';
  import {get} from 'svelte/store';
- import {round, nutritionDisplay, fullDate, number, total, type Draft, type Entry, type Food, type Meal} from '../../runtime/state';
+ import {privacyOnly,round, nutritionDisplay, fullDate, number, total, type Draft, type Entry, type Food, type Meal} from '../../runtime/state';
  import {goals,labels,metrics,survey,units} from '../../runtime/copy';
  import {dateLabel} from '../../runtime/diary-model';
  import {calorieBudgets, clockText, orderedPeriods} from '../../runtime/meal-plan';
@@ -170,7 +170,7 @@
      </div>
    {:else}
    <div class="header-toolbar">
-     {#if (!$rootNav&&($stack.length||($screen!=='welcome'&&$boot?.access!=='expired')))||$settingsSubpage}
+     {#if (!$rootNav&&($stack.length||($screen!=='welcome'&&!privacyOnly($boot?.access))))||$settingsSubpage}
        <button class="quiet icon-control back-control" aria-label="Назад" on:click={onBack}><Icon name="back"/></button>
      {:else if $rootNav||$screen==='welcome'&&$pilotIntro}
        <BrandLogo size={32}/>
@@ -179,7 +179,7 @@
      {#if $displayScreen==='diary'||$displayScreen==='stats'}
        <button class="quiet icon-control header-icon" data-nutrium-action="settings.open" data-nutrium-focus="settings.open" aria-label="Настройки" disabled={!!$destinationLoading} on:click={openSettings}><Icon name="settings"/></button>
      {/if}
-     {#if $screen!=='capture'&&!$hasDialog}
+     {#if $boot?.access!=='blocked'&&$screen!=='capture'&&!$hasDialog}
        <button class="quiet icon-control header-feedback" data-nutrium-focus="feedback.open" use:movableFeedback={$screen==='review'} aria-label="Обратная связь" on:click={showFeedback}><Icon name="feedback" size={20}/></button>
      {/if}
    </div>
@@ -528,20 +528,20 @@
    {#if $reports.length}<div class="panel report-list"><h2>История</h2><div class="stack">{#each $reports as r}<button disabled={$busy||$report?.id===r.id} on:click={()=>perform(()=>showReport(r.id))}><span>{reportRange(r)}<small style="display:block">{r.period===14?'За две недели':r.period===7?'За неделю':'За период'} · {r.source==='automatic'?'Автоматический':'Создан вручную'}</small></span><span aria-hidden="true">›</span></button>{/each}</div></div>{:else if $reportStatus!=='insufficient'}<p class="muted">Нет сохранённых отчётов.</p>{/if}{/if}
  {:else if $screen==='about'}<About personal={$boot.personal_available} weight={$boot.weight_recording}/>
  {:else if $screen==='privacy'}
-    {#if $boot.access==='expired'}<p>Доступ истёк. Вы можете скачать свои данные или удалить аккаунт.</p>{/if}
+    {#if $boot.access==='blocked'}<p>Доступ к тестированию закрыт. Вы можете скачать свои данные или удалить аккаунт.</p>{:else if $boot.access==='expired'}<p>Доступ истёк. Вы можете скачать свои данные или удалить аккаунт.</p>{/if}
     <SettingsGroup title="Мои данные">
       <SettingsRow label="Скачать свои данные" indicator="download" disabled={$busy} action={()=>perform(exportData)}/>
       {#each Object.entries($boot.legal_links) as [label,url]}<a class="settings-row" href={url} target="_blank" rel="noreferrer">{label}<span aria-hidden="true">↗</span></a>{:else}<div class="settings-row"><small>Документы готовятся.</small></div>{/each}
     </SettingsGroup>
     <p class="settings-note">Для распознавания нужные фрагменты текста, фото и голосовые сообщения передаются поставщикам моделей. У Telegram и поставщиков могут действовать собственные сроки хранения.</p>
     <SettingsGroup title="Управление аккаунтом">
-      {#if $boot.profile&&!$boot.profile_review_required&&$boot.access!=='expired'}<SettingsRow label="Очистить дневник" indicator="none" danger={true} action={askClearDiary}/>{/if}
+      {#if $boot.profile&&!$boot.profile_review_required&&!privacyOnly($boot.access)}<SettingsRow label="Очистить дневник" indicator="none" danger={true} action={askClearDiary}/>{/if}
       <SettingsRow label="Удалить аккаунт" indicator="none" danger={true} action={askDeleteAccount}/>
     </SettingsGroup>
  {:else if $screen==='survey'}<WeeklySurvey {runtime}/>
  {/if}
 </main>
-{#if $rootNav&&$boot?.profile&&$boot.access!=='expired'&&!$destinationLoading}
+{#if $rootNav&&$boot?.profile&&!privacyOnly($boot.access)&&!$destinationLoading}
   <nav inert={$hasDialog||$screen==='capture'&&!$templateMode} class="nav" aria-label="Основная навигация">
     <button class:active={$displayScreen==='diary'} aria-current={$displayScreen==='diary'?'page':undefined} on:click={openDiary}><span class="nav-symbol"><Icon name="diary" size={21}/></span><span>Дневник</span></button>
     <button class="plus" data-nutrium-action="capture.open" data-nutrium-focus="capture.open" aria-label="Записать еду" on:click={()=>openCapture()}><Icon name="plus" size={26}/></button>
@@ -564,7 +564,7 @@
 {#if $recognitionInterrupted}
 <div class="overlay" transition:dialogFade><div data-nutrium-surface="sheet" class="sheet stack" use:sheetFocus={onBack} role="dialog" aria-modal="true" aria-label="Ожидание остановлено"><h2>Ожидание остановлено</h2><p>Введённые данные сохранены. Если запрос уже принят сервером, распознавание могло продолжиться.</p>{#if $failure}<p class="error" role="alert">{$failure}</p>{/if}{#if $busy}<p role="status">Проверяем состояние записи…</p>{/if}{#if $pausedRecognition}<button class="primary" disabled={$busy} on:click={()=>perform($pausedRecognition!)}>Продолжить распознавание</button>{/if}<button disabled={$busy} on:click={()=>perform(discardPausedRecognition)}>Отменить запись</button><small>Для подтверждения отмены на сервере необходимо соединение.</small></div></div>
 {/if}
-{#if $boot&&!$feedback&&($screen==='capture'&&!$templateMode||$hasDialog)}<div data-nutrium-gesture-exclude class="feedback-fab"><button use:movableFeedback aria-label="Обратная связь" on:click={showFeedback}><Icon name="feedback" size={20}/></button>{#if $screen==='welcome'&&$pilotIntro}<span class="feedback-hint">Оставить отзыв можно здесь <span aria-hidden="true">↑</span></span>{/if}</div>{/if}
+{#if $boot&&$boot.access!=='blocked'&&!$feedback&&($screen==='capture'&&!$templateMode||$hasDialog)}<div data-nutrium-gesture-exclude class="feedback-fab"><button use:movableFeedback aria-label="Обратная связь" on:click={showFeedback}><Icon name="feedback" size={20}/></button>{#if $screen==='welcome'&&$pilotIntro}<span class="feedback-hint">Оставить отзыв можно здесь <span aria-hidden="true">↑</span></span>{/if}</div>{/if}
 {#if $showUpdate}<div class="overlay update-overlay" transition:dialogFade><div data-nutrium-surface="sheet" class="sheet stack" use:sheetFocus={onBack} role="dialog" aria-modal="true" aria-label="Что нового в Nutrium"><h2>Что нового в Nutrium</h2><p>Обновили приложение по вашим отзывам.</p><ul class="update-changes"><li>В дневнике можно записывать блюда на будущие дни.</li><li>В окне записи еды появились последние блюда для быстрого повторения.</li><li>Удобнее выбирать даты на графиках веса и питания: касанием или удержанием пальца.</li><li>Улучшили распознавание порций, этикеток и штрихкодов, а также уточнение нескольких блюд. При временной ошибке распознавание повторяется автоматически.</li><li>Добавили выбор камеры или галереи, экран загрузки и понятные уведомления.</li></ul><ApplicabilityNotice/><button class="primary" disabled={$busy} on:click={()=>perform(dismissUpdate)}>Понятно</button></div></div>{/if}
 {#if $boot&&$weightDialog}<div class="overlay weight-overlay"><button class="weight-backdrop" tabindex="-1" aria-label="Закрыть окно веса" disabled={$busy} on:click={onBack}></button><div data-nutrium-surface="sheet" class="sheet stack" use:dismissCaptureGesture={'weight'} use:sheetFocus={onBack} role="dialog" aria-modal="true" aria-label="Запись веса">{@render sheetGrip()}<h2>Вес</h2>{#if $currentDay?.id!==$currentDay?.today}<small>Дата записи: {fullDate($currentDay?.date)}</small>{/if}<input aria-label="Вес, кг" inputmode="decimal" placeholder="Вес, кг" bind:value={$entryWeight}/><button class="primary" disabled={!$entryWeight||$busy} on:click={submitWeight}>Записать</button><button on:click={onBack}>Отменить</button></div></div>{/if}
 {#if $boot&&$entry}<div class="overlay weight-overlay"><button class="weight-backdrop" tabindex="-1" aria-label="Закрыть окно веса" disabled={$busy} on:click={onBack}></button><div data-nutrium-surface="sheet" class="sheet stack" use:dismissCaptureGesture={'weight'} use:sheetFocus={onBack} role="dialog" aria-modal="true" aria-label="Запись">{@render sheetGrip()}<div class="row spread"><h2>{$entry.kind==='food'?$entry.data.name:'Вес'}</h2><button class="quiet" aria-label="Закрыть" on:click={onBack}><Icon name="close" size={19}/></button></div>{#if $boot?.can_weigh}{#if $currentDay?.id!==$currentDay?.today}<small>Дата записи: {fullDate($currentDay?.date)}</small>{/if}<label class="row spread">Новый вес, кг<input class="weight-input" inputmode="decimal" bind:value={$entryWeight}/></label>{#if Number.isFinite(Number($entryWeight.replace(',','.'))) && Number($entryWeight.replace(',','.'))>0 && Number($entryWeight.replace(',','.'))!==Number($entry.data.value)}<button class="primary" disabled={$busy} on:click={submitWeightEdit}>Изменить вес</button>{/if}{/if}<button class="danger" on:click={()=>perform(()=>doEntry('entry_delete'))}>Удалить</button></div></div>{/if}

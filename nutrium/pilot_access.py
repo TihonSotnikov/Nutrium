@@ -2,7 +2,7 @@
 
 from sqlalchemy import func, select
 
-from nutrium.storage import PilotTester
+from nutrium.storage import PilotTester, TelegramSession
 
 
 def admitted(db, settings, chat):
@@ -13,6 +13,10 @@ def admitted(db, settings, chat):
         or (settings.synthetic and chat in settings.legacy_tester_ids)
         or db.get(PilotTester, chat) is not None
     )
+
+
+def has_account(db, chat):
+    return db.scalar(select(TelegramSession.owner).where(TelegramSession.chat == chat)) is not None
 
 
 def admitted_ids(db, settings):

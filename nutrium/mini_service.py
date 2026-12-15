@@ -384,6 +384,35 @@ def quota_status(app):
 def bootstrap(app, *, offer_prompt=True):
     from nutrium.admin_panel import available
 
+    if app.access() == "blocked":
+        # A former tester may manage their data, but must not receive diary,
+        # profile, survey, quota or administrative state on ordinary startup.
+        design = app.account.settings.get("appearance")
+        return {
+            "access": "blocked",
+            "pilot": app.settings.pilot,
+            "design": design if design in DESIGNS else DESIGNS[0],
+            "profile": None,
+            "profile_review_required": False,
+            "profile_version": app.account.profile_version,
+            "scope_version": SCOPE_VERSION,
+            "personal_available": False,
+            "can_weigh": False,
+            "weight_recording": False,
+            "settings": {},
+            "meal_plan": meal_plan({}),
+            "questionnaire": None,
+            "legal_version": app.settings.published_legal_version,
+            "legal_links": app.settings.legal_links if app.settings.published_legal_version else {},
+            "recognition": False,
+            "voice": False,
+            "survey": None,
+            "admin": False,
+            "age_review": None,
+            "height_check": None,
+            "quota": {"limit": 0, "remaining": 0, "hours": 0, "next": None},
+        }
+
     design = app.account.settings.get("appearance")
     if design not in DESIGNS:
         design = choice(DESIGNS)

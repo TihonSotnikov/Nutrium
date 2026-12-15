@@ -2429,6 +2429,66 @@ def test_admin_adds_tester_without_creating_account_or_granting_admin(factory, m
     assert not new.send("bootstrap")["admin"]
 
 
+def test_former_tester_can_manage_only_existing_account_data(factory, monkeypatch):
+    from nutrium.storage import PilotTester, TelegramSession
+    from nutrium.worker import eligible
+
+    monkeypatch.setattr(SETTINGS, "allowlist", "")
+    admin = Client(factory, OTHER)
+    admin.send("bootstrap")
+    admin.send("admin_add_tester", {"chat": str(OWNER)})
+    client = Client(factory)
+    client.enroll()
+    draft = client.send("new_food", {"items": [FOOD]})
+    client.send("confirm", refs(draft)[0])
+    client.send("feedback", {"text": "Synthetic retained feedback", "diagnostics": None})
+    original = client.send("export")
+    generation = client.generation
+    with factory.begin() as db:
+        app = TelegramDiary.for_chat(db, SETTINGS, OWNER, datetime.now(UTC))
+        job = app.job("reminder", "synthetic", {"kind": "weight"})
+        assert eligible(app, job)
+        db.delete(db.get(PilotTester, OWNER))
+        db.flush()
+        assert app.access() == "blocked"
+        assert not eligible(app, job)
+    blocked = client.send("bootstrap")
+    assert blocked["access"] == "blocked" and blocked["profile"] is None
+    assert not blocked["admin"] and not blocked["recognition"] and not blocked["voice"]
+    assert not blocked.get("diary") and not blocked.get("drafts") and not blocked["survey"]
+    assert client.generation == generation
+    assert client.send("export") == original
+    for action, data in (
+        ("diary", {}),
+        ("history", {}),
+        ("drafts", {}),
+        ("new_food", {"items": [FOOD]}),
+        ("settings", {"weight_gap": False}),
+        ("clear", {"confirm": True}),
+        ("feedback", {"text": "Not permitted"}),
+        ("pilot_open", {}),
+        ("admin_members", {}),
+        ("survey_get", {}),
+        ("receipt_resolve", {"id": uuid4().hex}),
+    ):
+        client.send(action, data, status=403)
+    client.send("delete_account", {"confirm": False}, status=400)
+    client.generation = uuid4().hex
+    client.send("export", status=409)
+    client.send("bootstrap")
+    assert client.generation == generation
+    assert admin.send("admin_add_tester", {"chat": str(OWNER)})["added"]
+    assert client.send("bootstrap")["access"] == "paid"
+    assert client.send("export") == original
+    with factory.begin() as db:
+        db.delete(db.get(PilotTester, OWNER))
+    client.send("delete_account", {"confirm": True})
+    client.send("bootstrap", status=403)
+    with factory() as db:
+        assert db.scalar(select(TelegramSession).where(TelegramSession.chat == OWNER)) is None
+        assert not db.scalars(select(Record).where(Record.kind == "feedback")).all()
+
+
 def test_nodul_balance_counter_topup_reconciliation(factory, monkeypatch):
     monkeypatch.setattr(SETTINGS, "admin_ids", f"{OWNER},{OTHER}")
     from nutrium import admin_panel

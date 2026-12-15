@@ -266,6 +266,35 @@ test('expired access: loading, export retry, cancellation and deletion',async({p
  expect((await api('bootstrap')).profile).toBeNull();
 });
 
+test('former tester: privacy only, export and deletion after admission revocation',async({page})=>{
+ const {api,request}=await launch(page,70173,'food');
+ const actions:string[]=[];
+ await page.route('**/api',async route=>{actions.push(route.request().postDataJSON().action);await route.continue();});
+ // Cover the shared neutral renderer and a production assigned appearance.
+ for(const path of ['/','/?renderer=assigned']){
+   await page.goto(path);
+   await expect(page.getByText(/Доступ к тестированию закрыт/)).toBeVisible();
+   await expect(button(page,'Скачать свои данные')).toBeVisible();
+   await expect(button(page,'Удалить аккаунт')).toBeVisible();
+   for(const name of ['Назад','Очистить дневник','Настройки','Записать еду','Обратная связь'])await expect(button(page,name)).toHaveCount(0);
+   expect(actions.every(a=>a==='bootstrap')).toBe(true);
+ }
+ await api('bootstrap');
+ expect((await request('diary')).status).toBe(403);
+ expect((await request('admin_members')).status).toBe(403);
+ const download=page.waitForEvent('download');
+ await button(page,'Скачать свои данные').click();
+ expect(JSON.parse(await readFile((await (await download).path())!,'utf8')).profile).not.toBeNull();
+ await button(page,'Удалить аккаунт').click();
+ await expect(page.getByRole('button',{name:'Обратная связь'})).toHaveCount(0);
+ await dialog(page).getByRole('button',{name:'Отмена',exact:true}).click();
+ expect((await api('bootstrap')).access).toBe('blocked');
+ await button(page,'Удалить аккаунт').click();
+ await dialog(page).getByRole('button',{name:'Удалить',exact:true}).click();
+ await expect(page.getByText('Аккаунт в Nutrium удалён.')).toBeVisible();
+ expect((await request('bootstrap')).status).toBe(403);
+});
+
 test('weekly survey: conditional branches, ordered autosave, retry, resume and completion',async({page})=>{
  const {api}=await launch(page,70126,undefined,'android');
  await page.goto('/');

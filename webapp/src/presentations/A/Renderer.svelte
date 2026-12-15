@@ -20,7 +20,7 @@
     import Meter from './Meter.svelte';
     import './styles.css';
     import { tick } from 'svelte';
-    import { round, nutritionDisplay, fullDate, type Draft, type Food, type Meal } from '../../runtime/state';
+    import { privacyOnly, round, nutritionDisplay, fullDate, type Draft, type Food, type Meal } from '../../runtime/state';
     import { labels, metrics, survey, units } from '../../runtime/copy';
     import { clockText, orderedPeriods } from '../../runtime/meal-plan';
     import { profileRows } from '../../runtime/profile-flow';
@@ -313,9 +313,11 @@
     )}
 {/snippet}
 {#snippet feedbackButton(extraClass = '')}
+    {#if $boot?.access!=='blocked'}
     <button class={'icon-button ' + extraClass} use:movableFeedback={$screen==='review'&&extraClass==='header-feedback'} aria-label="Обратная связь" on:click={showFeedback}
         ><Icon name="feedback" /></button
     >
+    {/if}
 {/snippet}
 {#snippet sheetHeading(title: string)}
     <div class="sheet-heading">
@@ -522,7 +524,7 @@
                 <h1>{labels[$displayScreen]}</h1>
             {:else}
                 <div class="subpage-line">
-                    {#if $stack.length || (!$rootNav && $screen !== 'welcome' && $boot?.access !== 'expired') || $settingsSubpage}
+                    {#if $stack.length || (!$rootNav && $screen !== 'welcome' && !privacyOnly($boot?.access)) || $settingsSubpage}
                         <button class="icon-button" aria-label="Назад" on:click={onBack}
                             ><Icon name="back" /></button
                         >
@@ -1353,7 +1355,7 @@
                 weight={$boot.weight_recording}
             />
         {:else if $screen === 'privacy'}
-            {#if $boot.access === 'expired'}<p>
+            {#if $boot.access === 'blocked'}<p>Доступ к тестированию закрыт. Вы можете скачать свои данные или удалить аккаунт.</p>{:else if $boot.access === 'expired'}<p>
                     Доступ истёк. Вы можете скачать свои данные или удалить аккаунт.
                 </p>{/if}
             <SettingsGroup title="Мои данные">
@@ -1375,7 +1377,7 @@
                 моделей. У Telegram и поставщиков могут действовать собственные сроки хранения.
             </p>
             <SettingsGroup title="Управление аккаунтом">
-                {#if $boot.profile && !$boot.profile_review_required && $boot.access !== 'expired'}<SettingsRow
+                {#if $boot.profile && !$boot.profile_review_required && !privacyOnly($boot.access)}<SettingsRow
                         label="Очистить дневник"
                         indicator="none"
                         danger={true}
@@ -1391,7 +1393,7 @@
         {:else if $screen === 'survey'}<WeeklySurvey {runtime} />
         {/if}
     </main>
-    {#if $rootNav && $boot?.profile && $boot.access !== 'expired' && !$destinationLoading}
+    {#if $rootNav && $boot?.profile && !privacyOnly($boot.access) && !$destinationLoading}
         <nav inert={modalVisible} class="nav" aria-label="Основная навигация">
             <button
                 class:active={$displayScreen === 'diary'}

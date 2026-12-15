@@ -14,6 +14,7 @@ DEFER = 70130
 PROPOSAL_CANCEL = 70131
 UPDATE_NOTICE = 70138
 WEIGHT_PROMPT = 70141
+FORMER_TESTER = 70173
 CANCEL_ID = "c" * 32
 PROPOSAL_ID = "a" * 32
 STALE_ID = "b" * 32
@@ -42,11 +43,17 @@ def seed_audit(factory, settings):
         PROPOSAL_CANCEL,
         UPDATE_NOTICE,
         WEIGHT_PROMPT,
+        FORMER_TESTER,
     ):
         active_settings = (
             settings.model_copy(update={"pilot": False}) if chat == EXPIRED else settings
         )
         with factory.begin() as db:
+            if chat == FORMER_TESTER:
+                from nutrium.storage import PilotTester
+
+                db.add(PilotTester(chat=chat))
+                db.flush()
             app = TelegramDiary.for_chat(db, active_settings, chat, now, create=True)
             preview = dispatch(app, "profile_preview", {"profile": profile})
             dispatch(
@@ -102,6 +109,9 @@ def seed_audit(factory, settings):
             if chat == EXPIRED:
                 app.account.trial_until = now - timedelta(days=1)
                 app.account.paid_until = None
+            if chat == FORMER_TESTER:
+                app.account.settings = {**app.account.settings, "appearance": "D"}
+                db.delete(db.get(PilotTester, chat))
             if chat == WEIGHT_PROMPT:
                 for entry in app.entries(app.day_at(now)):
                     if entry.kind == "weight":

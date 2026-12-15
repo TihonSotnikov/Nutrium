@@ -25,7 +25,7 @@
  import Capture from './Capture.svelte';
  import FoodRow from './FoodRow.svelte';
  import {tick} from 'svelte';
- import {round,nutritionDisplay,fullDate,number,total,canonicalBasis,blankFood,type Draft,type Food} from '../../runtime/state';
+ import {privacyOnly,round,nutritionDisplay,fullDate,number,total,canonicalBasis,blankFood,type Draft,type Food} from '../../runtime/state';
  import {goals,labels,metrics,survey,units} from '../../runtime/copy';
  import {clockText,orderedPeriods,type MealPlan} from '../../runtime/meal-plan';
  import {age,validZone,profileRows} from '../../runtime/profile-flow';
@@ -71,7 +71,7 @@
     {:else}<p role="alert">{$initializationError}</p><button class="primary" on:click={init}>Повторить</button>{/if}
   </div>
 {:else}
-<main data-nutrium-surface="screen" data-nutrium-screen={$displayScreen} data-nutrium-day={$displayScreen==='diary'?$currentDay?.id:undefined} use:screenMotion={$displayScreen+':'+($displayScreen==='settings'?$settingsPage:$displayScreen==='profile'||$displayScreen==='onboarding'?$step:$displayScreen==='report'?($report?'detail':'list'):$displayScreen==='review'?String($valueEditor):'')} on:pointerdown={dayStart} on:pointermove={dayMove} on:pointerup={dayEnd} on:pointercancel={e=>{if(e.pointerType!=='touch')cancelGesture();}} on:lostpointercapture={e=>{if(e.pointerType!=='touch'&&e.target===e.currentTarget)cancelGesture();}} class:welcome-layout={$screen==='welcome'} class:diary-layout={$displayScreen==='diary'} class:with-nav={$rootNav&&$boot?.profile&&$boot.access!=='expired'&&!$destinationLoading} class:report-empty-layout={$displayScreen==='report'&&$reportStatus==='insufficient'&&!$reports.length&&!$report} inert={!!($hasDialog||captureOverlayOpen)}>
+<main data-nutrium-surface="screen" data-nutrium-screen={$displayScreen} data-nutrium-day={$displayScreen==='diary'?$currentDay?.id:undefined} use:screenMotion={$displayScreen+':'+($displayScreen==='settings'?$settingsPage:$displayScreen==='profile'||$displayScreen==='onboarding'?$step:$displayScreen==='report'?($report?'detail':'list'):$displayScreen==='review'?String($valueEditor):'')} on:pointerdown={dayStart} on:pointermove={dayMove} on:pointerup={dayEnd} on:pointercancel={e=>{if(e.pointerType!=='touch')cancelGesture();}} on:lostpointercapture={e=>{if(e.pointerType!=='touch'&&e.target===e.currentTarget)cancelGesture();}} class:welcome-layout={$screen==='welcome'} class:diary-layout={$displayScreen==='diary'} class:with-nav={$rootNav&&$boot?.profile&&!privacyOnly($boot.access)&&!$destinationLoading} class:report-empty-layout={$displayScreen==='report'&&$reportStatus==='insufficient'&&!$reports.length&&!$report} inert={!!($hasDialog||captureOverlayOpen)}>
  <header class="masthead">
     {#if $displayScreen==='capture'&&$templateMode}
       <div class="masthead-top meal-create-heading">
@@ -81,7 +81,7 @@
       </div>
     {:else}
     <div class="masthead-top">
-      {#if !backgroundRoot&&($stack.length||!$rootNav&&$screen!=='welcome'&&$boot?.access!=='expired'||$settingsSubpage)}
+      {#if !backgroundRoot&&($stack.length||!$rootNav&&$screen!=='welcome'&&!privacyOnly($boot?.access)||$settingsSubpage)}
         <button class="icon-button" aria-label="Назад" on:click={onBack}><Icon name="back"/></button>
       {/if}
       <span class="wordmark"><BrandLogo size={25}/><span>Nutrium</span></span>
@@ -89,7 +89,7 @@
         {#if $displayScreen==='diary'||$displayScreen==='stats'}
           <button class="icon-button" data-nutrium-action="settings.open" data-nutrium-focus="settings.open" aria-label="Настройки" disabled={!!$destinationLoading} on:click={openSettings}><Icon name="settings"/></button>
         {/if}
-        {#if ($screen!=='capture'||backgroundRoot)&&!$hasDialog}
+        {#if $boot?.access!=='blocked'&&($screen!=='capture'||backgroundRoot)&&!$hasDialog}
           <button class="icon-button" use:movableFeedback={$screen==='review'} aria-label="Обратная связь" on:click={showFeedback}><Icon name="feedback"/></button>
         {/if}
       </div>
@@ -313,20 +313,20 @@
    {#if $reports.length}<div class="panel report-list"><h2>История</h2><div class="stack">{#each $reports as r}<button disabled={$busy||$report?.id===r.id} on:click={()=>perform(()=>showReport(r.id))}><span>{reportRange(r)}<small style="display:block">{r.period===14?'За две недели':r.period===7?'За неделю':'За период'} · {r.source==='automatic'?'Автоматический':'Создан вручную'}</small></span><span aria-hidden="true">›</span></button>{/each}</div></div>{:else if $reportStatus!=='insufficient'}<p class="muted">Нет сохранённых отчётов.</p>{/if}{/if}
  {:else if $screen==='about'}<About personal={$boot.personal_available} weight={$boot.weight_recording}/>
  {:else if $screen==='privacy'}
-    {#if $boot.access==='expired'}<p>Доступ истёк. Вы можете скачать свои данные или удалить аккаунт.</p>{/if}
+    {#if $boot.access==='blocked'}<p>Доступ к тестированию закрыт. Вы можете скачать свои данные или удалить аккаунт.</p>{:else if $boot.access==='expired'}<p>Доступ истёк. Вы можете скачать свои данные или удалить аккаунт.</p>{/if}
     <SettingsGroup title="Мои данные">
       <SettingsRow label="Скачать свои данные" indicator="download" disabled={$busy} action={()=>perform(exportData)}/>
       {#each Object.entries($boot.legal_links) as [label,url]}<a class="settings-row" href={url} target="_blank" rel="noreferrer">{label}<span aria-hidden="true">↗</span></a>{:else}<div class="settings-row"><small>Документы готовятся.</small></div>{/each}
     </SettingsGroup>
     <p class="settings-note">Для распознавания нужные фрагменты текста, фото и голосовые сообщения передаются поставщикам моделей. У Telegram и поставщиков могут действовать собственные сроки хранения.</p>
     <SettingsGroup title="Управление аккаунтом">
-      {#if $boot.profile&&!$boot.profile_review_required&&$boot.access!=='expired'}<SettingsRow label="Очистить дневник" indicator="none" danger={true} action={askClearDiary}/>{/if}
+      {#if $boot.profile&&!$boot.profile_review_required&&!privacyOnly($boot.access)}<SettingsRow label="Очистить дневник" indicator="none" danger={true} action={askClearDiary}/>{/if}
       <SettingsRow label="Удалить аккаунт" indicator="none" danger={true} action={askDeleteAccount}/>
     </SettingsGroup>
  {:else if $screen==='survey'}<WeeklySurvey {runtime}/>
  {/if}
 </main>
-{#if $rootNav&&$boot?.profile&&$boot.access!=='expired'&&!$destinationLoading}
+{#if $rootNav&&$boot?.profile&&!privacyOnly($boot.access)&&!$destinationLoading}
   <nav class="nav" inert={!!($hasDialog||$screen==='capture')} aria-label="Основная навигация">
     <button aria-current={$displayScreen==='diary'?'page':undefined} disabled={$busy} on:click={openDiary}><Icon name="diary" size={20}/>Дневник</button>
     <button class="primary nav-add" data-nutrium-action="capture.open" data-nutrium-focus="capture.open" aria-label="Записать еду" disabled={$busy} on:click={()=>openCapture()}><Icon name="plus" size={20}/><span>Записать</span></button>
@@ -350,7 +350,7 @@
 {#if $recognitionInterrupted}
 <div class="overlay" transition:dialogFade><div data-nutrium-surface="sheet" class="sheet stack" use:dialogFocus role="dialog" aria-modal="true" aria-label="Ожидание остановлено"><h2>Ожидание остановлено</h2><p>Введённые данные сохранены. Если запрос уже принят сервером, распознавание могло продолжиться.</p>{#if $failure}<p class="error" role="alert">{$failure}</p>{/if}{#if $busy}<p role="status">Проверяем состояние записи…</p>{/if}{#if $pausedRecognition}<button class="primary" disabled={$busy} on:click={()=>perform($pausedRecognition!)}>Продолжить распознавание</button>{/if}<button disabled={$busy} on:click={()=>perform(discardPausedRecognition)}>Отменить запись</button><small>Для подтверждения отмены на сервере необходимо соединение.</small></div></div>
 {/if}
-{#if $boot&&!$feedback&&($hasDialog&&!$showUpdate&&$screen!=='capture')}<div data-nutrium-gesture-exclude class="feedback-fab" class:welcome-hint={$screen==='welcome'&&$pilotIntro} class:hint-left={$feedbackPosition&&$feedbackPosition.x<65} class:hint-above={$feedbackPosition&&$feedbackPosition.y>$visibleBottom-105} style:--feedback-x={$feedbackPosition?$feedbackPosition.x+'px':undefined} style:--feedback-y={$feedbackPosition?$feedbackPosition.y+'px':undefined}><button use:movableFeedback aria-label="Обратная связь" on:click={showFeedback}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 5H4v12h5l4 4v-4h7zM7 9h10M7 13h7"/></svg></button>{#if $screen==='welcome'&&$pilotIntro}<span class="feedback-hint">Оставить отзыв можно здесь <span aria-hidden="true">{$feedbackPosition&&$feedbackPosition.y>$visibleBottom-105?'↓':'↑'}</span></span>{/if}</div>{/if}
+{#if $boot&&$boot.access!=='blocked'&&!$feedback&&($hasDialog&&!$showUpdate&&$screen!=='capture')}<div data-nutrium-gesture-exclude class="feedback-fab" class:welcome-hint={$screen==='welcome'&&$pilotIntro} class:hint-left={$feedbackPosition&&$feedbackPosition.x<65} class:hint-above={$feedbackPosition&&$feedbackPosition.y>$visibleBottom-105} style:--feedback-x={$feedbackPosition?$feedbackPosition.x+'px':undefined} style:--feedback-y={$feedbackPosition?$feedbackPosition.y+'px':undefined}><button use:movableFeedback aria-label="Обратная связь" on:click={showFeedback}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 5H4v12h5l4 4v-4h7zM7 9h10M7 13h7"/></svg></button>{#if $screen==='welcome'&&$pilotIntro}<span class="feedback-hint">Оставить отзыв можно здесь <span aria-hidden="true">{$feedbackPosition&&$feedbackPosition.y>$visibleBottom-105?'↓':'↑'}</span></span>{/if}</div>{/if}
 {#if $boot&&$feedback}<div class="overlay" transition:dialogFade><div data-nutrium-surface="sheet" class="sheet stack" use:dialogFocus role="dialog" aria-modal="true" aria-label="Обратная связь"><div class="row spread"><h2>Обратная связь</h2><button class="icon-button" aria-label="Закрыть" disabled={$feedbackBusy} on:click={()=>$feedback=false}><Icon name="close"/></button></div><label>Что вы хотите сообщить?<textarea use:autosize={$feedbackText} bind:value={$feedbackText} disabled={$feedbackBusy} maxlength="4000"></textarea></label><div class="feedback-attachment">
     <small>Снимки экрана (необязательно)</small>
     <input type="file" accept="image/*" multiple hidden bind:this={feedbackPicker} on:change={addFeedbackImages}/>

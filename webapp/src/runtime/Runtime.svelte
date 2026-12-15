@@ -8,7 +8,7 @@
  import Neutral from '../presentations/neutral/Renderer.svelte';
  import {beforeUpdate,onMount,tick} from 'svelte';
  import {get, writable, readonly} from 'svelte/store';
- import {activeDraft,ambiguous,api,connectionWaiting,recognitionWaiting,recognitionInterrupted,stopRecognitionWaiting,draftStorageKey,sessionEpoch,sessionVersion,checkSession,UncertainOperationError,recoverOperation,back,blankFood,canonicalBasis,boot,busy,currentDay,failure,fileBase64,navigate,number,perform,refresh,round,nutritionDisplay,fullDate,screen,selectDay,stack,telegram,total,type Bootstrap,type Diary,type Day,type Draft,type Entry,type Food,type HistoryPoint,type Meal,type Screen} from './state';
+ import {privacyOnly,activeDraft,ambiguous,api,connectionWaiting,recognitionWaiting,recognitionInterrupted,stopRecognitionWaiting,draftStorageKey,sessionEpoch,sessionVersion,checkSession,UncertainOperationError,recoverOperation,back,blankFood,canonicalBasis,boot,busy,currentDay,failure,fileBase64,navigate,number,perform,refresh,round,nutritionDisplay,fullDate,screen,selectDay,stack,telegram,total,type Bootstrap,type Diary,type Day,type Draft,type Entry,type Food,type HistoryPoint,type Meal,type Screen} from './state';
  import {goals,labels,metrics,survey,units} from './copy';
  import {SURVEY_CONFLICT} from './weekly-survey';
  import {captureDiagnostics,technicalEvent,telegramDeviceDetails,type FeedbackDiagnostics} from './diagnostics';
@@ -255,19 +255,19 @@
  }
  async function init(){if(get(busy))return;$accountDeleted=false;$initializing=true;$initializationError='';try{await perform(async()=>{
  let b=await refresh(undefined,true);
- if(b.pilot)void api('pilot_open').catch(()=>{});
+ if(b.pilot&&b.access!=='blocked')void api('pilot_open').catch(()=>{});
  if(useAssignedAppearance()){
    startingAppearance=true;
    try{const result=await appearanceHost.switchTo(b.design);if(result!=='switched'&&result!=='unchanged')throw new Error('Не удалось загрузить оформление. Повторите попытку.');}
    finally{startingAppearance=false;}
  }
- const recovered=await recoverOperation();
+ const recovered=b.access==='blocked'?null:await recoverOperation();
  if(recovered!==null){b=await refresh();notify(recovered.committed?'Предыдущая операция сохранена. Проверьте результат.':'Предыдущая операция не была сохранена. Можно продолжить.');}
  profileBase=b.profile_version;
  // Even when diary recovery is unavailable, scope local data to the
  // authenticated generation so account deletion can remove it.
- if(b.access==='expired'||b.profile_review_required||!b.profile){storedDraftKey=draftStorageKey();await pruneFoodDrafts(storedDraftKey);}
- if(b.access==='expired'){navigate('privacy',true);return;}
+ if(privacyOnly(b.access)||b.profile_review_required||!b.profile){storedDraftKey=draftStorageKey();await pruneFoodDrafts(storedDraftKey);}
+ if(privacyOnly(b.access)){navigate('privacy',true);return;}
  if(b.profile)b=await syncClock(b);
  profileBase=b.profile_version;
  const saved=b.drafts?.find(d=>d.kind==='mini_profile');
@@ -915,6 +915,7 @@
  function clockParts(value:string){const [hour,minute]=value.split(':').map(Number);return {hour,minute};}
  async function exportData(){const data=await api('export');const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='nutrium-data.json';a.click();window.setTimeout(()=>URL.revokeObjectURL(url),2000);}
  function showFeedback(){
+   if($boot?.access==='blocked')return;
    if($feedback)return;
    const overlay=$recognitionInterrupted?'recognition':$cameraOpen?'camera':$photoMenu?'photo_source':$showUpdate?'update':$confirmation||$confirmAction?'confirmation':$duplicateMeal?'duplicate_meal':$weightDialog||$entry?'weight':$targetEditor?'target':$screen==='capture'?'capture':'none';
    $feedbackDiagnostics=captureDiagnostics({design:rendererId,screen:$screen,overlay,settings_page:$screen==='settings'?$settingsPage:'',grouped_meals:$mealPlan?.enabled,telegram,keyboard_inset:$keyboardInset});
@@ -1054,7 +1055,7 @@
  function chooseDay(day:string){if(gestureSettling&&!gestureCommitting)dayAnimation?.cancel();return perform(async()=>{if(get(screen)==='review'){if(ambiguousGroup){await changeReviewDay(ambiguousGroup,day);}else{reviewDate=day;await persistReview(true);}return;}if($entry){entryDay=day;return;}await selectDay(day);$dateValue=$currentDay?.date||'';});}
  function edgeBack(x:number){
    const ios=telegram?.platform?telegram.platform==='ios':/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-   return ios&&x<=gestureThresholds.edge&&!!($stack.length||$screen==='review'||$screen==='capture'||$settingsSubpage||$hasDialog||(!$rootNav&&$screen!=='welcome'&&$boot?.access!=='expired'&&$boot));
+   return ios&&x<=gestureThresholds.edge&&!!($stack.length||$screen==='review'||$screen==='capture'||$settingsSubpage||$hasDialog||(!$rootNav&&$screen!=='welcome'&&!privacyOnly($boot?.access)&&$boot));
  }
  // Cache only recently rendered pages in memory for the interactive back/day preview.
  const motionPages=new Map<string,{node:HTMLElement;top:number}>();
