@@ -161,6 +161,21 @@ def test_future_entries_survive_clock_changes_and_enter_history_on_their_day(fac
         app = Diary.open(db, PILOT, OWNER, NOW)
         current = app.day_at(NOW)
         app.measure(current, "weight", 75)
+        earlier = app.adjacent(current, -1)
+        app.set_intake_status(earlier.id, "complete")
+        earlier_id = earlier.id
+        confirmed = app.new_food([FOOD], day=current.id)
+        current_entry = app.confirm(confirmed.id, confirmed.version)["ids"][0]
+        historical_start = current.start
+        target = app.set_target(TARGET, {"kcal": TARGET.kcal}, "manual")
+        target_id = target.id
+        saved = app.apply_meal({"items": [FOOD.snapshot()]})
+        saved_data = dict(saved.data)
+        saved_id = saved.id
+        app.apply_settings(
+            {"schedule": ["report", {"period": 7, "weekday": 6, "hour": 19, "minute": 0}]}
+        )
+        original_due = next_report(app)
         future = app.adjacent(current, 1)
         later = app.adjacent(future, 1)
         draft = app.new_food([FOOD], day=future.id)
@@ -171,8 +186,12 @@ def test_future_entries_survive_clock_changes_and_enter_history_on_their_day(fac
         assert app.latest_weight() == 75
         assert history_series(app)[-1].day == current.id
         assert all(point.day != future.id for point in history_series(app))
-        app.set_clock("America/Los_Angeles", 240)
-        app.set_clock("Europe/Moscow", 360)
+        app.apply_settings({"clock": ["America/Los_Angeles", 240]})
+        shifted_due = next_report(app)
+        assert shifted_due == original_due + timedelta(hours=11)
+        app.apply_settings({"clock": ["Europe/Berlin", 360]})
+        final_due = next_report(app)
+        assert final_due == original_due + timedelta(hours=2)
         assert app.resolve_day(future.label).id == future.id
         assert app.resolve_day(later.label).id == later.id
         assert app.owned(Entry, entry_id).day == future.id
@@ -181,12 +200,42 @@ def test_future_entries_survive_clock_changes_and_enter_history_on_their_day(fac
         future_id = future.id
     with factory.begin() as db:
         app = Diary.open(db, PILOT, OWNER, start)
+        from nutrium.storage import SavedMeal
+
         assert app.day_at(start).id == future_id
+        prior = app.owned(type(current), current.id)
+        assert prior.start == historical_start
+        assert app.owned(Entry, current_entry).day == prior.id
+        assert app.close_day(prior).historical_target["id"] == target_id
+        assert app.owned(type(current), earlier_id).status == "complete"
+        app.set_intake_status(prior.id, "complete")
+        assert prior.status == "complete"
+        assert app.target().id == target_id
+        assert app.owned(SavedMeal, saved_id).data == saved_data
         assert app.latest_weight() == 77
         point = history_series(app)[-1]
         assert point.day == future_id
         assert point.actual["kcal"] == 52
         assert point.actual["weight"] == 77
+    # The new local recurrence is actually used, and a planned entry after
+    # the report cutoff cannot enter the completed-period snapshot.
+    with factory.begin() as db:
+        app = Diary.open(db, PILOT, OWNER, final_due - timedelta(days=1))
+        logged = app.new_food([FOOD])
+        app.confirm(logged.id, logged.version)
+        future = app.new_food(
+            [FOOD.change(name="Future meal")], day=app.day_at(final_due + timedelta(days=1)).id
+        )
+        app.confirm(future.id, future.version)
+    with factory.begin() as db:
+        app = Diary.open(db, PILOT, OWNER, final_due)
+        queue_due(app)
+        queue_due(app)
+        (job,) = db.scalars(select(Job).where(Job.kind == "report")).all()
+        assert datetime.fromisoformat(job.data["scheduled"]) == final_due
+        assert job.data["clock"] == app.config_at(final_due).id
+        report = db.get(Record, job.data["id"])
+        assert report.data["frequent_foods"] == [[FOOD.name, 1]]
 
 
 def test_low_intake_requires_completion_and_response_is_idempotent(factory):
