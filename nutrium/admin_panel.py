@@ -3,7 +3,7 @@
 import hashlib
 import math
 from collections import defaultdict
-from datetime import timedelta
+from datetime import UTC, timedelta
 from statistics import median
 from threading import Lock
 from uuid import UUID
@@ -22,7 +22,7 @@ from nutrium.storage import (
     Record,
     TelegramSession,
 )
-from nutrium.weekly_survey import QUESTIONS, SECTIONS
+from nutrium.weekly_survey import QUESTIONS, SECTIONS, VERSION
 
 _balance_cache = {}
 _balance_lock = Lock()
@@ -151,80 +151,103 @@ def period_rows(app, data):
     return [r for r in rows if start <= r.created.astimezone(tz).date() <= end]
 
 
-def testers(app, data):
-    db = app.db
-    enrollments = {
-        r.owner: r
-        for r in db.scalars(
-            select(Record).where(Record.kind == "mini_test", Record.key == "enrolled")
+def registered_testers(app):
+    allowed = admitted_ids(app.db, app.settings)
+    return list(
+        app.db.execute(
+            select(Account, TelegramSession.chat)
+            .join(TelegramSession, TelegramSession.owner == Account.id)
+            .where(TelegramSession.chat.in_(allowed))
+        )
+    )
+
+
+def survey_progress(app, accounts):
+    from nutrium.telegram_identity import TelegramDiary
+
+    owners = [account.id for account, _ in accounts]
+    records = {
+        (r.owner, r.kind, r.key): r
+        for r in app.db.scalars(
+            select(Record).where(
+                Record.owner.in_(owners),
+                Record.kind.in_(("mini_test", "mini_survey")),
+            )
         )
     }
+    result = {}
+    for account, _ in accounts:
+        enrolled = records.get((account.id, "mini_test", "enrolled"))
+        completed = records.get((account.id, "mini_survey", "completed"))
+        draft = records.get((account.id, "mini_survey", "draft_v2"))
+        if not enrolled:
+            status = "not_enrolled"
+        elif enrolled.created + timedelta(hours=168) > app.now:
+            status = "not_due"
+        elif completed:
+            status = (
+                "completed" if completed.data.get("_version") == VERSION else "completed_legacy"
+            )
+        elif (
+            not account.profile
+            or TelegramDiary(app.db, app.settings, account, app.now).profile_review_required
+        ):
+            status = "unavailable"
+        else:
+            status = "started" if draft else "awaiting"
+        result[account.id] = (status, enrolled, completed)
+    return result
+
+
+def testers(app, data):
+    db = app.db
+    accounts = registered_testers(app)
+    progress = survey_progress(app, accounts)
+    now = app.now.astimezone(UTC)
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    cutoff = today - timedelta(days=6)
     opened = {
         r.owner: r.created
-        for r in db.scalars(select(Record).where(Record.kind == "pilot_open", Record.key == "last"))
+        for r in db.scalars(
+            select(Record).where(
+                Record.kind == "pilot_open", Record.key == "last", Record.created <= now
+            )
+        )
     }
     days = defaultdict(set)
     for row in db.scalars(
         select(Record).where(
-            Record.kind == "pilot_open_day", Record.created >= app.now - timedelta(days=7)
+            Record.kind == "pilot_open_day", Record.created >= cutoff, Record.created <= now
         )
     ):
         days[row.owner].add(row.key)
-    completions = {
-        r.owner: r
-        for r in db.scalars(
-            select(Record).where(Record.kind == "mini_survey", Record.key == "completed")
-        )
-    }
-    drafts = {
-        r.owner
-        for r in db.scalars(
-            select(Record).where(Record.kind == "mini_survey", Record.key == "draft_v2")
-        )
-    }
     food_counts = dict(
         db.execute(
             select(Entry.owner, func.count()).where(Entry.kind == "food").group_by(Entry.owner)
         ).all()
     )
     logging = defaultdict(set)
-    for owner, day in db.execute(
-        select(Entry.owner, Entry.day).where(
-            Entry.kind == "food", Entry.confirmed >= app.now - timedelta(days=7)
+    for owner, confirmed in db.execute(
+        select(Entry.owner, Entry.confirmed).where(
+            Entry.kind == "food", Entry.confirmed >= cutoff, Entry.confirmed <= now
         )
     ):
-        logging[owner].add(day)
+        logging[owner].add(confirmed.astimezone(UTC).date())
     costs = defaultdict(list)
     for row in period_rows(app, data):
         costs[row.owner].append(row)
     result = []
-    allowed = admitted_ids(db, app.settings)
-    for account, chat in db.execute(
-        select(Account, TelegramSession.chat).join(
-            TelegramSession, TelegramSession.owner == Account.id
-        )
-    ):
-        if chat not in allowed:
-            continue
-        enrolled = enrollments.get(account.id)
-        status = (
-            "not_enrolled"
-            if not enrolled
-            else "completed"
-            if account.id in completions
-            else "started"
-            if account.id in drafts
-            else "awaiting"
-            if enrolled.created + timedelta(days=7) <= app.now
-            else "not_due"
-        )
+    for account, chat in accounts:
+        status, enrolled, _ = progress[account.id]
+        last_open = opened.get(account.id)
         result.append(
             {
                 "id": str(account.id),
                 "chat": str(chat),
                 "created": account.created.isoformat(),
                 "enrolled": enrolled.created.isoformat() if enrolled else None,
-                "last_open": opened[account.id].isoformat() if account.id in opened else None,
+                "last_open": last_open.isoformat() if last_open else None,
+                "opened_today": last_open is not None and last_open >= today,
                 "active_days": len(days[account.id]),
                 "design": account.settings.get("appearance"),
                 "food_count": food_counts.get(account.id, 0),
@@ -246,14 +269,21 @@ def members(app):
 
 
 def surveys(app):
-    rows = app.db.scalars(
-        select(Record)
-        .where(Record.kind == "mini_survey", Record.key == "completed")
-        .order_by(Record.created.desc())
-    ).all()
+    accounts = registered_testers(app)
+    progress = survey_progress(app, accounts)
+    rows = sorted(
+        (completed for _, _, completed in progress.values() if completed is not None),
+        key=lambda r: r.created,
+        reverse=True,
+    )
     return {
+        "version": VERSION,
         "sections": SECTIONS,
         "questions": QUESTIONS,
+        "participants": [
+            {"id": str(account.id), "chat": str(chat), "survey": progress[account.id][0]}
+            for account, chat in accounts
+        ],
         "responses": [
             {"owner": str(r.owner), "created": r.created.isoformat(), "answers": r.data}
             for r in rows

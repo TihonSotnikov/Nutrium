@@ -109,7 +109,24 @@ test('admin panel: Telegram identity, provider filters, feedback and authorizati
  await expect(panel.getByRole('heading',{name:'Ресурсы сервера'})).toBeVisible();
  await narrow(page);await screenshot(page,'admin-system-status');
  await panel.getByRole('button',{name:'Тестировщики',exact:true}).click();await expect(panel.getByText('Начали тестирование',{exact:true})).toBeVisible();
+ await expect(panel.getByText(/7 календарных дней, включая сегодня \(UTC\)/)).toBeVisible();
+ // Keep the real API schema but exercise the mixed-version presentation.
+ await page.route('**/api',async route=>{
+   if(route.request().postDataJSON().action!=='admin_surveys'){await route.fallback();return;}
+   const response=await route.fetch();const json=await response.json();const created=new Date().toISOString();
+   json.result.participants=[{id:'current',chat:'70200',survey:'completed'},{id:'started',chat:'70201',survey:'started'},{id:'legacy',chat:'70202',survey:'completed_legacy'},{id:'early',chat:'70203',survey:'not_due'}];
+   const answers={_version:2,previous_tracking:'never',visual_preference:['A','B','C','D'],feature_awareness:{stats:'known'},unused_reason:{}};
+   json.result.responses=[{owner:'current',created,answers},{owner:'legacy',created,answers:{...answers,_version:1}}];
+   await route.fulfill({response,json});
+ });
  await panel.getByRole('button',{name:'Опросы',exact:true}).click();await expect(panel.getByText('Рейтинг оформлений',{exact:true})).toBeVisible();
+ await expect(panel.getByText('1 из 2 завершили',{exact:true})).toBeVisible();
+ await expect(panel.getByText('Завершили предыдущую версию: 1',{exact:true})).toBeVisible();
+ await expect(panel.getByText('По 1 полным визуальным ранжированиям, без оценки удобства.',{exact:true})).toBeVisible();
+ await expect(panel.getByText('Вели ли вы дневник питания до Nutrium? · 1/1',{exact:true})).toBeVisible();
+ await expect(panel.getByText('Почему вы не пользовались известными вам функциями? · 0/1',{exact:true})).toBeVisible();
+ await panel.getByRole('button',{name:'ID 70202 · Предыдущая версия',exact:true}).click();
+ await expect(panel.getByText('Ответы предыдущей версии анкеты',{exact:true})).toBeVisible();
  await panel.getByRole('button',{name:'Отзывы',exact:true}).click();await expect(panel.getByText('Отзывов пока нет.')).toBeVisible();
  const long='Длинный синтетический отзыв. '.repeat(60)+'Конец отзыва.';
  await api('feedback',{text:long,images:['iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yQAAAAASUVORK5CYII='],diagnostics:null});

@@ -2187,6 +2187,89 @@ def test_admin_identity_gates_all_operations_and_costs(factory, monkeypatch):
     assert other.send("admin_expenses")
 
 
+def test_pilot_statistics_use_current_cohort_and_utc_calendar_dates(factory, monkeypatch):
+    from nutrium import admin_panel
+
+    legacy, removed, not_due, unavailable, started, unopened, unregistered = range(70200, 70207)
+    chats = (OWNER, OTHER, legacy, removed, not_due, unavailable, started, unopened, unregistered)
+    monkeypatch.setattr(SETTINGS, "allowlist", ",".join(map(str, chats)))
+    for chat in chats[:-2]:
+        Client(factory, chat).enroll()
+    Client(factory, unopened).send("bootstrap")
+    now = datetime.now(UTC).replace(hour=12, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    today = now.replace(hour=0)
+    with factory.begin() as db:
+        for chat in chats[:-2]:
+            app = TelegramDiary.for_chat(db, SETTINGS, chat, now)
+            enrollment = app.record("mini_test", "enrolled")
+            enrollment.created = now - timedelta(days=8 if chat != not_due else 6)
+            if chat in (OWNER, removed, legacy):
+                app.record("mini_survey", "completed", {"_version": 1 if chat == legacy else 2})
+            if chat == started:
+                app.record("mini_survey", "draft_v2", {"answers": {"_version": 2}})
+            if chat == unavailable:
+                app.account.settings = {**app.account.settings, "mini_age_band": "under14"}
+        app = TelegramDiary.for_chat(db, SETTINGS, OWNER, now)
+        for offset in range(8):
+            at = today - timedelta(days=offset) + timedelta(hours=11)
+            app.record("pilot_open_day", at.date().isoformat(), {}).created = at
+        app.record("pilot_open", "last", {}).created = today + timedelta(minutes=1)
+        # Multiple diary dates entered on one UTC day count as one active day.
+        for confirmed, diary_date in (
+            (today - timedelta(days=7), now),
+            (today - timedelta(days=6), now),
+            (today, now - timedelta(days=2)),
+            (today + timedelta(hours=1), now + timedelta(days=2)),
+            (today + timedelta(days=1), now),
+        ):
+            day = app.day_at(diary_date)
+            db.add(
+                Entry(
+                    id=uuid4().hex,
+                    owner=app.owner,
+                    day=day.id,
+                    config=day.config,
+                    kind="food",
+                    confirmed=confirmed,
+                    data=FOOD,
+                )
+            )
+
+    monkeypatch.setattr(
+        SETTINGS, "allowlist", ",".join(str(chat) for chat in chats if chat != removed)
+    )
+    with factory.begin() as db:
+        admin = TelegramDiary.for_chat(db, SETTINGS, OTHER, now)
+        testers = {int(t["chat"]): t for t in admin_panel.testers(admin, {})}
+        survey = admin_panel.surveys(admin)
+        participants = {int(t["chat"]): t for t in survey["participants"]}
+        assert set(testers) == set(participants) == set(chats) - {removed, unregistered}
+        expected = {
+            OWNER: "completed",
+            OTHER: "awaiting",
+            legacy: "completed_legacy",
+            not_due: "not_due",
+            unavailable: "unavailable",
+            started: "started",
+            unopened: "not_enrolled",
+        }
+        assert {k: t["survey"] for k, t in testers.items()} == expected
+        assert {k: t["survey"] for k, t in participants.items()} == expected
+        assert survey["version"] == 2
+        assert {r["owner"]: r["answers"]["_version"] for r in survey["responses"]} == {
+            testers[OWNER]["id"]: 2,
+            testers[legacy]["id"]: 1,
+        }
+        assert testers[OWNER]["opened_today"]
+        assert testers[OWNER]["active_days"] == 7
+        assert testers[OWNER]["logging_days"] == 2
+        assert testers[OWNER]["food_count"] == 5
+        assert not testers[OTHER]["opened_today"]
+        # Excluding a former tester is a reporting rule, not deletion.
+        former = TelegramDiary.for_chat(db, SETTINGS, removed, now)
+        assert former.record("mini_survey", "completed").data == {"_version": 2}
+
+
 def test_admin_adds_tester_without_creating_account_or_granting_admin(factory, monkeypatch):
     from nutrium.storage import PilotTester, TelegramSession
 

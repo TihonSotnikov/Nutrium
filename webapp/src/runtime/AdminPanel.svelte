@@ -7,9 +7,9 @@
  import {expenseDays,aggregateCosts,providerName,providerColor,rub,type Expenses,type Cost} from './expense-model';
  import {applicableQuestions,rowsFor,type SurveyQuestion,type SurveyAnswers} from './weekly-survey';
  import type {Period} from './history-model';
- type Tester={id:string;chat:string;created:string;enrolled:string|null;last_open:string|null;active_days:number;design:string|null;food_count:number;logging_days:number;survey:string;costs:Record<string,Cost>};
+ type Tester={id:string;chat:string;created:string;enrolled:string|null;last_open:string|null;opened_today:boolean;active_days:number;design:string|null;food_count:number;logging_days:number;survey:string;costs:Record<string,Cost>};
  type Feedback={id:string;owner:string;created:string;data:Record<string,any>;attachments:number};
- type Survey={sections:string[];questions:SurveyQuestion[];responses:{owner:string;created:string;answers:SurveyAnswers}[]};
+ type Survey={version:number;participants:{id:string;chat:string;survey:string}[];sections:string[];questions:SurveyQuestion[];responses:{owner:string;created:string;answers:SurveyAnswers}[]};
  type Balance={amount?:number;available?:number;source:string;at?:string;error?:boolean;amount_pnp?:number;confirmed_pnp?:number;confirmed_at?:string;topups_pnp?:number;spent_pnp?:number;method?:'key'|'local';unknown?:number;reconcile?:boolean};
  let unlocked=false,loading=true,error='',alive=true;
  let members:{chat:string;admin:boolean;registered:boolean}[]=[],newTester='',testerMessage='';
@@ -23,17 +23,18 @@
  let selectedTester='',selectedFeedback:Feedback|null=null,selectedSurvey='',sort='active',filterOwner='',filterDesign='',deleteConfirm=false;
  let rangeRevision=0,rangeTimer:ReturnType<typeof setTimeout>,expiryTimer:ReturnType<typeof setInterval>;
  const tabs=[['expenses','Расходы'],['testers','Тестировщики'],['feedback','Отзывы'],['surveys','Опросы'],['system','Состояние']] as const;
- const statuses:Record<string,string>={not_enrolled:'Не начал тестирование',not_due:'Срок ещё не наступил',awaiting:'Ожидает прохождения',started:'Начат',completed:'Завершён'};
- const time=(v:string|null|undefined)=>v?new Date(v).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:expenses?.zone||'UTC'}):'Нет данных';
+ const statuses:Record<string,string>={not_enrolled:'Не начал тестирование',not_due:'Срок ещё не наступил',awaiting:'Ожидает прохождения',started:'Начат',completed:'Завершён',completed_legacy:'Завершён (предыдущая версия)',unavailable:'Временно недоступен'};
+ const time=(v:string|null|undefined)=>v?new Date(v).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:tab==='testers'||tab==='surveys'?'UTC':expenses?.zone||'UTC'}):'Нет данных';
  const cost=(t:Tester)=>aggregateCosts(Object.values(t.costs));
- const name=(id:string)=>{const t=testers.find(t=>t.id===id);return t?'ID '+t.chat:'ID '+id;};
+ const name=(id:string)=>{const t=(tab==='surveys'?survey?.participants:testers)?.find(t=>t.id===id);return t?'ID '+t.chat:'ID '+id;};
  $: days=expenses?expenseDays(expenses):[];
  $: visibleTesters=[...testers].sort((a,b)=>sort==='cost'?cost(b).reported-cost(a).reported:sort==='created'?b.created.localeCompare(a.created):(b.last_open||'').localeCompare(a.last_open||''));
  $: tester=testers.find(t=>t.id===selectedTester);
  $: visibleFeedback=feedback.filter(f=>(!filterOwner||f.owner===filterOwner)&&(!filterDesign||f.data.design===filterDesign));
- $: eligible=testers.filter(t=>['awaiting','started','completed'].includes(t.survey));
+ $: eligible=(survey?.participants||[]).filter(t=>['awaiting','started','completed'].includes(t.survey));
  $: done=eligible.filter(t=>t.survey==='completed').length;
- $: responses=(survey?.responses||[]).filter(r=>r.answers._version===2);
+ $: individual=(survey?.participants||[]).filter(t=>survey?.responses.some(r=>r.owner===t.id));
+ $: responses=(survey?.responses||[]).filter(r=>r.answers._version===survey?.version&&eligible.some(t=>t.id===r.owner&&t.survey==='completed'));
  $: ranking=responses.filter(r=>Array.isArray(r.answers.visual_preference)&&r.answers.visual_preference.length===4);
  $: ranks=['A','B','C','D'].map(id=>({id,first:ranking.filter(r=>r.answers.visual_preference[0]===id).length,last:ranking.filter(r=>r.answers.visual_preference[3]===id).length,mean:ranking.length?ranking.reduce((sum,r)=>sum+r.answers.visual_preference.indexOf(id)+1,0)/ranking.length:null})).sort((a,b)=>(a.mean??5)-(b.mean??5));
  let system:import('./AdminSystemStatus.svelte').SystemStatus|null=null;
@@ -50,7 +51,7 @@
   if(tab==='expenses'){const result=await api<Expenses>('admin_expenses');if(!alive)return;const previous=expenses;expenses=result;enabled=previous?enabled.filter(id=>result.providers.includes(id)):result.providers.slice();void refreshBalances();if(rangeStart&&rangeEnd)void loadStats();}
   else if(tab==='testers'){[testers,members]=await Promise.all([api<Tester[]>('admin_testers',{start:rangeStart||undefined,end:rangeEnd||undefined}),api<typeof members>('admin_members')]);}
   else if(tab==='feedback'){[testers,feedback]=await Promise.all([api<Tester[]>('admin_testers'),api<Feedback[]>('admin_feedback')]);}
-  else if(tab==='surveys'){[testers,survey]=await Promise.all([api<Tester[]>('admin_testers'),api<Survey>('admin_surveys')]);}
+  else if(tab==='surveys'){survey=await api<Survey>('admin_surveys');}
   else if(tab==='system'){system=null;system=await api<import('./AdminSystemStatus.svelte').SystemStatus>('admin_system_status');}
  }
  function chooseTab(next:typeof tab){tab=next;selectedTester='';selectedFeedback=null;selectedSurvey='';filterOwner='';filterDesign='';deleteConfirm=false;void handle(loadTab);}
@@ -62,7 +63,7 @@
  function responseQuestions(a:SurveyAnswers){return applicableQuestions(survey?.questions||[],a);}
  function optionLabel(q:SurveyQuestion,v:string){return [...q.options,...q.extra_options].find(o=>o.id===v)?.label||({unknown:'Затрудняюсь ответить'} as Record<string,string>)[v]||v;}
  function responseText(q:SurveyQuestion,a:SurveyAnswers){const v=a[q.id];if(v==null)return 'Нет ответа';if(q.kind==='matrix')return Object.entries(v).map(([row,value])=>(q.rows.find(r=>r.id===row)?.label||row)+': '+optionLabel(q,String(value))).join('\n');if(q.kind==='rank')return v[0]==='unknown'?'Затрудняюсь ответить':v.map((id:string,i:number)=>`${i+1}. ${optionLabel(q,id)}`).join(' · ');if(Array.isArray(v))return v.map(id=>optionLabel(q,id)).join(', ');return q.kind==='text'?v:optionLabel(q,v);}
- function summary(q:SurveyQuestion,rows:Survey['responses']){const applicable=rows.filter(r=>responseQuestions(r.answers).some(x=>x.id===q.id));const answered=applicable.filter(r=>r.answers[q.id]!=null&&r.answers[q.id]!==''&&(!Array.isArray(r.answers[q.id])||r.answers[q.id].length>0));const counts:Record<string,number>={};for(const r of answered){const v=r.answers[q.id];if(q.kind==='matrix'){for(const [row,value] of Object.entries(v)){const label=(q.rows.find(o=>o.id===row)?.label||row)+': '+optionLabel(q,String(value));counts[label]=(counts[label]||0)+1;}}else if(q.kind==='text'||q.kind==='rank')continue;else for(const id of Array.isArray(v)?v:[v]){const label=optionLabel(q,id);counts[label]=(counts[label]||0)+1;}}return {eligible:applicable.length,answered:answered.length,counts:Object.entries(counts),comments:answered.flatMap(r=>[...(q.kind==='text'?[r.answers[q.id]]:[]),...(r.answers.details?.[q.id]?[r.answers.details[q.id]]:[])])};}
+ function summary(q:SurveyQuestion,rows:Survey['responses']){const applicable=rows.filter(r=>responseQuestions(r.answers).some(x=>x.id===q.id));const answered=applicable.filter(r=>{const v=r.answers[q.id];return typeof v==='string'?!!v.trim():Array.isArray(v)?v.length>0:v!=null&&Object.keys(v).length>0;});const counts:Record<string,number>={};for(const r of answered){const v=r.answers[q.id];if(q.kind==='matrix'){for(const [row,value] of Object.entries(v)){const label=(q.rows.find(o=>o.id===row)?.label||row)+': '+optionLabel(q,String(value));counts[label]=(counts[label]||0)+1;}}else if(q.kind==='text'||q.kind==='rank')continue;else for(const id of Array.isArray(v)?v:[v]){const label=optionLabel(q,id);counts[label]=(counts[label]||0)+1;}}return {eligible:applicable.length,answered:answered.length,counts:Object.entries(counts),comments:answered.flatMap(r=>[...(q.kind==='text'?[r.answers[q.id]]:[]),...(r.answers.details?.[q.id]?[r.answers.details[q.id]]:[])])};}
  onMount(()=>{void handle(status);expiryTimer=setInterval(async()=>{if(!unlocked)return;try{if(!(await api('admin_status')).unlocked&&alive)clear();}catch{}},60000);});
  onDestroy(()=>{alive=false;clearTimeout(rangeTimer);clearInterval(expiryTimer);});
 </script>
@@ -101,7 +102,7 @@
   {:else if tab==='testers'}
    {#if tester}
     <button class="quiet" on:click={()=>selectedTester=''}>К списку тестировщиков</button>
-    <div class="panel stack"><h2>{name(tester.id)}</h2><p>Регистрация: {time(tester.created)}</p><p>Начало тестирования: {time(tester.enrolled)}</p><p>Последнее открытие: {time(tester.last_open)}</p><p>Оформление: {tester.design||'—'}</p><p>Записей: {tester.food_count} · дней с записью за неделю: {tester.logging_days}</p><p>Опрос: {statuses[tester.survey]}</p><h3>Расходы по провайдерам</h3>{#each Object.entries(tester.costs) as [id,s]}<div class="row spread"><span>{providerName(id)} · {s.calls} запр.</span><strong>{rub(s.reported)} ₽</strong></div>{#if s.unknown}<small>Без подтверждённой цены: {s.unknown}; оценка {rub(s.estimated)} ₽</small>{/if}{/each}<button on:click={()=>openTesterFeedback(tester!.id)}>Отзывы тестировщика</button><button on:click={()=>openTesterSurvey(tester!.id)}>Анкета тестировщика</button></div>
+    <div class="panel stack"><h2>{name(tester.id)}</h2><p>Регистрация: {time(tester.created)}</p><p>Начало тестирования: {time(tester.enrolled)}</p><p>Последнее открытие (UTC): {time(tester.last_open)}</p><p>Оформление: {tester.design||'—'}</p><p>Сохранённых записей еды: {tester.food_count} · дней с внесением записей за 7 дней (UTC): {tester.logging_days}</p><p>Опрос: {statuses[tester.survey]}</p><h3>Расходы по провайдерам</h3>{#each Object.entries(tester.costs) as [id,s]}<div class="row spread"><span>{providerName(id)} · {s.calls} запр.</span><strong>{rub(s.reported)} ₽</strong></div>{#if s.unknown}<small>Без подтверждённой цены: {s.unknown}; оценка {rub(s.estimated)} ₽</small>{/if}{/each}<button on:click={()=>openTesterFeedback(tester!.id)}>Отзывы тестировщика</button><button on:click={()=>openTesterSurvey(tester!.id)}>Анкета тестировщика</button></div>
    {:else}
     <form class="panel stack" on:submit|preventDefault={addTester}>
      <h2>Добавить тестировщика</h2><label>Telegram ID<input type="text" inputmode="numeric" autocomplete="off" bind:value={newTester} disabled={loading}/></label><button class="primary" disabled={loading||!newTester.trim()}>Добавить</button>
@@ -109,10 +110,10 @@
     </form>
     <p>Допущены: {members.length} · Администраторы: {members.filter(m=>m.admin).length}</p>
     {#if members.some(m=>!m.registered)}<div class="panel stack"><h3>Ещё не зарегистрированы</h3>{#each members.filter(m=>!m.registered) as m}<div>ID {m.chat}{m.admin?' · Администратор':''}</div>{/each}</div>{/if}
-    <div class="panel admin-grid"><div><small>Начали тестирование</small><strong>{testers.filter(t=>t.enrolled).length}</strong></div><div><small>Открывали сегодня</small><strong>{testers.filter(t=>t.last_open&&new Date(t.last_open).toLocaleDateString('sv-SE',{timeZone:expenses?.zone||'UTC'})===new Date().toLocaleDateString('sv-SE',{timeZone:expenses?.zone||'UTC'})).length}</strong></div><div><small>За 7 дней</small><strong>{testers.filter(t=>t.active_days>0).length}</strong></div></div>
-    <small>Активность — открытие приложения. Сведения до обновления отсутствуют. Расходы: {rangeStart||'доступная история'} — {rangeEnd||'сегодня'}.</small>
+    <div class="panel admin-grid"><div><small>Начали тестирование</small><strong>{testers.filter(t=>t.enrolled).length}</strong></div><div><small>Открывали сегодня</small><strong>{testers.filter(t=>t.opened_today).length}</strong></div><div><small>За 7 дней</small><strong>{testers.filter(t=>t.active_days>0).length}</strong></div></div>
+    <small>Активность — открытие приложения за 7 календарных дней, включая сегодня (UTC). Сведения до обновления отсутствуют. Расходы: {rangeStart||'доступная история'} — {rangeEnd||'сегодня'}.</small>
     <label>Сортировка<select bind:value={sort}><option value="active">Последняя активность</option><option value="cost">Расходы</option><option value="created">Регистрация</option></select></label>
-    {#each visibleTesters as t}<button class="panel admin-list" on:click={()=>selectedTester=t.id}><strong>{name(t.id)}{members.some(m=>m.chat===t.chat&&m.admin)?' · Администратор':''} · {rub(cost(t).reported)} ₽</strong><small>{t.design||'—'} · {t.food_count} записей · {statuses[t.survey]}</small><small>Последнее открытие: {time(t.last_open)}</small></button>{:else}<p>Тестировщиков пока нет.</p>{/each}
+    {#each visibleTesters as t}<button class="panel admin-list" on:click={()=>selectedTester=t.id}><strong>{name(t.id)}{members.some(m=>m.chat===t.chat&&m.admin)?' · Администратор':''} · {rub(cost(t).reported)} ₽</strong><small>{t.design||'—'} · {t.food_count} записей · {statuses[t.survey]}</small><small>Последнее открытие (UTC): {time(t.last_open)}</small></button>{:else}<p>Тестировщиков пока нет.</p>{/each}
    {/if}
   {:else if tab==='feedback'}
    {#if selectedFeedback}
@@ -126,11 +127,11 @@
    {#if selectedSurvey}
     <button class="quiet" on:click={()=>selectedSurvey=''}>К результатам опросов</button>
     <h2>{name(selectedSurvey)}</h2>
-    {#each survey.responses.filter(r=>r.owner===selectedSurvey) as r}<div class="panel stack"><small>{time(r.created)}</small>{#if r.answers._version===2}{#each responseQuestions(r.answers) as q}<strong>{q.prompt}</strong><p class="admin-long">{responseText(q,r.answers)}</p>{#if r.answers.details?.[q.id]}<small class="admin-long">{r.answers.details[q.id]}</small>{/if}{/each}{:else}<p>Ответы предыдущей версии анкеты</p><pre class="admin-long">{JSON.stringify(r.answers,null,2)}</pre>{/if}</div>{:else}<p>Анкета пока не отправлена.</p>{/each}
+    {#each survey.responses.filter(r=>r.owner===selectedSurvey) as r}<div class="panel stack"><small>{time(r.created)} (UTC)</small>{#if r.answers._version===survey.version}{#each responseQuestions(r.answers) as q}<strong>{q.prompt}</strong><p class="admin-long">{responseText(q,r.answers)}</p>{#if r.answers.details?.[q.id]}<small class="admin-long">{r.answers.details[q.id]}</small>{/if}{/each}{:else}<p>Ответы предыдущей версии анкеты</p><pre class="admin-long">{JSON.stringify(r.answers,null,2)}</pre>{/if}</div>{:else}<p>Анкета пока не отправлена.</p>{/each}
    {:else}
-    <div class="panel stack"><h2>Опрос первой недели</h2><strong>{done} из {eligible.length} завершили</strong><progress max={Math.max(1,eligible.length)} value={done}></progress><small>Начали, но не завершили: {eligible.filter(t=>t.survey==='started').length}</small></div>
+    <div class="panel stack"><h2>Опрос первой недели</h2><strong>{done} из {eligible.length} завершили</strong><progress max={Math.max(1,eligible.length)} value={done}></progress><small>Среди допущенных участников, которые завершили текущую анкету или уже могут её пройти. Начали, но не завершили: {eligible.filter(t=>t.survey==='started').length}</small>{#if survey.participants.some(t=>t.survey==='completed_legacy')}<small>Завершили предыдущую версию: {survey.participants.filter(t=>t.survey==='completed_legacy').length}</small>{/if}</div>
     <div class="panel stack"><h3>Рейтинг оформлений</h3><small>По {ranking.length} полным визуальным ранжированиям, без оценки удобства.</small>{#each ranks as r}<div class="row spread"><strong>{r.id}</strong><span>1-е: {r.first} · 4-е: {r.last}</span><strong>{r.mean==null?'—':r.mean.toLocaleString('ru-RU',{maximumFractionDigits:2})}</strong></div>{/each}</div>
-    <h3>Индивидуальные анкеты</h3>{#each testers.filter(t=>t.survey==='completed') as t}<button class="panel admin-list" on:click={()=>selectedSurvey=t.id}>{name(t.id)}</button>{:else}<p>Завершённых анкет пока нет.</p>{/each}
+    <h3>Индивидуальные анкеты</h3>{#each individual as t}<button class="panel admin-list" on:click={()=>selectedSurvey=t.id}>{name(t.id)}{t.survey==='completed_legacy'?' · Предыдущая версия':''}</button>{:else}<p>Завершённых анкет пока нет.</p>{/each}
     <h3>Ответы по вопросам</h3>{#each survey.questions as q}{@const s=summary(q,responses)}<details class="panel"><summary>{q.prompt} · {s.answered}/{s.eligible}</summary>{#each s.counts as [label,count]}<div class="row spread"><span>{label}</span><strong>{count}</strong></div>{/each}{#each s.comments as comment}<p class="admin-long">{comment}</p>{/each}{#if !s.counts.length&&!s.comments.length}<small>Нет отдельных ответов для сводки.</small>{/if}</details>{/each}
    {/if}
   {/if}
