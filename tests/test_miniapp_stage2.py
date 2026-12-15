@@ -304,6 +304,7 @@ def test_recent_foods_repeat_without_recognition(factory):
     quota = b["quota"]["remaining"]
     plan = b["meal_plan"]
     c.send("settings", {"meal_plan": {**plan, "enabled": True}})
+    assert c.send("export")["settings"]["meal_plan"] == {**plan, "enabled": True}
     draft = c.send("new_food", {"items": [FOOD], "day": today})
     original_id = c.send("confirm", {"id": draft["id"], "version": draft["version"]})["ids"][0]
     original = c.send("recent_foods")[0]
@@ -1796,6 +1797,19 @@ def test_feedback_keeps_multiple_screenshots_and_legacy_requests(factory):
     assert counts == {"Несколько снимков": 2, "Старый клиент": 1}
 
 
+@pytest.mark.parametrize("pilot", [True, False])
+def test_feedback_remains_available_without_beta_tools(factory, monkeypatch, pilot):
+    monkeypatch.setattr(SETTINGS, "beta_tools", False)
+    monkeypatch.setattr(SETTINGS, "pilot", pilot)
+    c = Client(factory)
+    c.send("bootstrap")
+    c.send("feedback", {"text": "Synthetic feedback"})
+    with factory() as db:
+        feedback = db.scalar(select(Record).where(Record.kind == "feedback"))
+        assert feedback.data["audience"] == ("beta" if pilot else "ordinary")
+        assert feedback.data["context"] is None
+
+
 def test_feedback_list_reports_truncation_and_projects_only_metadata(factory):
     c, admin = Client(factory), Client(factory, OTHER)
     c.send("bootstrap")
@@ -2434,12 +2448,22 @@ def test_pilot_statistics_use_current_cohort_and_utc_calendar_dates(factory, mon
         assert former.record("mini_survey", "completed").data == {"_version": 2}
 
 
-def test_admin_adds_tester_without_creating_account_or_granting_admin(factory, monkeypatch):
+def test_admin_adds_tester_without_creating_account_or_granting_admin(
+    factory, monkeypatch, tmp_path
+):
+    from pydantic import SecretStr
+
     from nutrium.storage import PilotTester, TelegramSession
 
     # Exercise the production policy: only ADMIN_IDS plus database grants.
     # All requests are locally signed, and no Telegram/provider requests are made.
-    monkeypatch.setattr(SETTINGS, "allowlist", "")
+    monkeypatch.setattr(SETTINGS, "synthetic", False)
+    monkeypatch.setattr(SETTINGS, "telegram_token", SETTINGS.test_telegram_token)
+    monkeypatch.setattr(SETTINGS, "allowlist", str(OWNER + 99))
+    journal = tmp_path / "deletions.jsonl"
+    journal.touch()
+    monkeypatch.setattr(SETTINGS, "deletion_secret", SecretStr("fixture-only-secret-" * 2))
+    monkeypatch.setattr(SETTINGS, "deletion_journal", str(journal))
     admin = Client(factory, OTHER)
     assert admin.send("bootstrap")["admin"]
     chat = OWNER + 99
@@ -2466,11 +2490,19 @@ def test_admin_adds_tester_without_creating_account_or_granting_admin(factory, m
     assert not new.send("bootstrap")["admin"]
 
 
-def test_former_tester_can_manage_only_existing_account_data(factory, monkeypatch):
+def test_former_tester_can_manage_only_existing_account_data(factory, monkeypatch, tmp_path):
+    from pydantic import SecretStr
+
     from nutrium.storage import PilotTester, TelegramSession
     from nutrium.worker import eligible
 
-    monkeypatch.setattr(SETTINGS, "allowlist", "")
+    journal = tmp_path / "deletions.jsonl"
+    journal.touch()
+    monkeypatch.setattr(SETTINGS, "synthetic", False)
+    monkeypatch.setattr(SETTINGS, "telegram_token", SETTINGS.test_telegram_token)
+    monkeypatch.setattr(SETTINGS, "deletion_secret", SecretStr("fixture-only-secret-" * 2))
+    monkeypatch.setattr(SETTINGS, "deletion_journal", str(journal))
+    monkeypatch.setattr(SETTINGS, "allowlist", str(OWNER))
     admin = Client(factory, OTHER)
     admin.send("bootstrap")
     admin.send("admin_add_tester", {"chat": str(OWNER)})

@@ -319,10 +319,15 @@ Check that scheduled backups succeed, the archives remain within the disk budget
 Keep the source and Git history recoverable separately from the VPS. Preserve a protected copy of the active deployment configuration and recovery key outside the VPS, refreshing it when they change. For the current pilot, the owner's Mac login Keychain holds a configuration archive; [backup-config-macos.swift](ops/backup-config-macos.swift) refreshes and verifies it over SSH without writing plaintext credentials to disk or printing them. Run `swift ops/backup-config-macos.swift <verified-ssh-target>` on the Mac after a relevant configuration/key change. The generic password item is named `Nutrium recovery configuration`, with the SSH target as its account. Its value is a base64-encoded compressed tar archive protected by the Keychain. Recover it only into a private directory when needed, using `security find-generic-password -s 'Nutrium recovery configuration' -a '<verified-ssh-target>' -w | base64 -D` with its output directed to a private file or extractor, never a terminal or log. It does not contain the database or deletion journal. This is independent of the VPS, not a guarantee against simultaneous loss of both machines.
 
 Restore only from a backup covered by the intact current journal and original HMAC
-secret. Do not expose restored data when the required journal or secret is missing or its continuity is uncertain. Keep the bot, worker and Mini App stopped until restore, migration, replay and
+secret. Real-mode replay rejects missing or short secrets and invalid journal records;
+this cannot establish that the supplied secret and journal are the original ones.
+Do not expose restored data when the required journal or secret is missing or its continuity is uncertain. Keep the bot, worker and Mini App stopped until restore, migration, replay and
 health checks finish. Start only PostgreSQL on the restore target with an empty
 Nutrium database. Decrypt to a private working file on a filesystem with sufficient
 space. A successful age verification must complete before importing.
+When restoring a pre-`0006` archive, supply the protected historical effective
+allowlist to the migration service so it can reproduce the original admission set.
+The macOS configuration backup includes the retained migration seed when present.
 
 ```sh
 umask 077

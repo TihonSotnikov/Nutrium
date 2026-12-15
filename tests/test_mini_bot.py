@@ -33,4 +33,6 @@ def test_versioned_launch_preserves_destination(monkeypatch):
     settings = SimpleNamespace(miniapp_url="https://example.test/")
     assert launch_url(settings) == f"https://example.test?release={release}"
     button = launch_markup(settings, "report_example").inline_keyboard[0][0]
-    assert button.web_app.url == f"https://example.test?release={release}&destination=report_example"
+    assert (
+        button.web_app.url == f"https://example.test?release={release}&destination=report_example"
+    )

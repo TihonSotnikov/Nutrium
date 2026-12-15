@@ -48,6 +48,7 @@ jobs:
           NUTRIUM_TEST_POSTGRES: postgresql+psycopg://nutrium_test:disposable-test-password@127.0.0.1:5432/nutrium_test
         run: |
           uv run --locked ruff check .
+          uv run --locked ruff format --check .
           uv run --locked pytest -q
       - name: Frontend build and browser tests
         working-directory: webapp
@@ -58,3 +59,9 @@ jobs:
           npx playwright install --with-deps chromium
           npm run test:browser
           npm run test:lab
+      - name: Appearance-specific browser regression suites
+        working-directory: webapp
+        run: |
+          for config in src/presentations/{A,B,C}/tests/playwright.config.mts src/presentations/D/tests/playwright.config.mjs; do
+            npx playwright test --config "$config"
+          done

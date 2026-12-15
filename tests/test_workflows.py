@@ -286,6 +286,45 @@ def test_delete_replay_restored_snapshot(factory, tmp_path):
         assert db.get(Account, OWNER) is None
 
 
+@pytest.mark.parametrize("secret", ["", "too-short"])
+def test_real_recovery_requires_deletion_secret(factory, tmp_path, secret):
+    from pydantic import SecretStr
+
+    from nutrium.application import account_key
+    from nutrium.ops import write_deletion
+
+    enroll(factory)
+    journal = tmp_path / "deletions.jsonl"
+    original = "synthetic-recovery-fixture-secret-32-characters"
+    cutoff = NOW + timedelta(hours=1)
+    write_deletion(journal, account_key(OWNER, original), cutoff)
+    config = Settings(
+        _env_file=None,
+        synthetic=False,
+        deletion_secret=SecretStr(secret),
+        deletion_journal=str(journal),
+    )
+    with pytest.raises(RuntimeError, match="deletion secret"):
+        replay(factory, config, journal, cutoff)
+    with factory() as db:
+        assert db.get(Account, OWNER) is not None
+    valid = config.model_copy(update={"deletion_secret": SecretStr(original)})
+    assert replay(factory, valid, journal, cutoff) == 1
+
+
+def test_recovery_rejects_unrecognized_journal_operation(factory, tmp_path):
+    from nutrium.application import account_key
+    from nutrium.ops import write_deletion
+
+    enroll(factory)
+    journal = tmp_path / "deletions.jsonl"
+    write_deletion(journal, account_key(OWNER, "synthetic-ledger"), NOW, "unrecognized")
+    with pytest.raises(RuntimeError, match="Invalid deletion journal"):
+        replay(factory, PILOT, journal, NOW)
+    with factory() as db:
+        assert db.get(Account, OWNER) is not None
+
+
 @pytest.mark.parametrize("age", [16, 30])
 def test_observation_proposal_activation_and_correction(factory, age):
     from nutrium.analytics import energy_status

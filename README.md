@@ -62,6 +62,7 @@ From the repository root:
 ```bash
 uv sync --locked
 uv run --locked ruff check .
+uv run --locked ruff format --check .
 uv run --locked pytest -q
 cd webapp
 npm ci
@@ -71,4 +72,4 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-The [Checks workflow](.github/workflows/checks.yml) runs the Python suite against disposable PostgreSQL, builds the frontend, and runs shared browser and Lab tests on GitHub Actions. Run the Lab regression separately with `npm run test:lab` in `webapp`. For focused renderer checks use `npm run test:contract` or `NUTRIUM_TEST_RENDERER=A npm run test:design` (select the required appearance). The appearance-specific suites under `src/presentations/{A,B,C,D}/tests` have separate Playwright configurations and are not collected by `test:browser`; run the relevant config after `npm run build:test`. Browser tests use synthetic data and mocked integrations. An optional PostgreSQL browser fixture requires a fresh, isolated, empty test database; never use a real tester database. Physical Telegram clients and live provider behavior require separate verification.
+The [Checks workflow](.github/workflows/checks.yml) runs Python lint, formatting and tests against disposable PostgreSQL, builds the frontend, and runs shared browser, Lab and all four appearance-specific suites on GitHub Actions. Run the Lab regression separately with `npm run test:lab` in `webapp`. For focused renderer checks use `npm run test:contract` or `NUTRIUM_TEST_RENDERER=A npm run test:design` (select the required appearance). The appearance-specific suites under `src/presentations/{A,B,C,D}/tests` have separate Playwright configurations and are not collected by `test:browser`; run the relevant config after `npm run build:test`. Browser tests use synthetic data and mocked integrations. An optional PostgreSQL browser fixture requires a fresh, isolated, empty test database; never use a real tester database. Physical Telegram clients and live provider behavior require separate verification.

@@ -18,12 +18,18 @@ let files = [
     "etc/nutrium-https/Caddyfile", "etc/systemd/system/nutrium-https.service",
     "etc/systemd/system/nutrium-backup.service", "etc/systemd/system/nutrium-backup.timer",
 ]
+// Retain the migration seed in the protected configuration archive after the
+// obsolete runtime allowlist has been removed. Older installations lack it.
+let seed = "var/lib/nutrium/recovery/allowlist-before-0006"
+let remote = "set -- " + files.joined(separator: " ")
+    + "; if test -f /" + seed + "; then set -- \"$@\" " + seed
+    + "; fi; tar -C / -czf - \"$@\""
 let ssh = Process()
 let output = Pipe()
 ssh.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
 ssh.arguments = ["-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
                  "-o", "ConnectTimeout=10", target,
-                 "tar -C / -czf - " + files.joined(separator: " ")]
+                 remote]
 ssh.standardOutput = output
 do { try ssh.run() } catch { fail("Unable to start SSH: \(error)") }
 let archive = output.fileHandleForReading.readDataToEndOfFile()

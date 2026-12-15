@@ -4,6 +4,7 @@ import argparse
 import fcntl
 import json
 import os
+import re
 from collections import Counter
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -60,34 +61,56 @@ def write_deletion(path, key, cutoff, operation="account", *, require_existing=F
             os.close(directory)
 
 
-def read_journal(journal):
+def read_journal(journal, *, required=False):
     file = Path(journal)
     if not file.exists():
+        if required:
+            raise RuntimeError(
+                "The current persistent deletion journal is required for restoration."
+            )
         return []
     records = []
     with file.open() as stream:
         for line in stream:
-            row = json.loads(line)
-            cutoff = datetime.fromisoformat(row["cutoff"])
-            records.append((row["account_key"], cutoff, row.get("operation", "account")))
+            try:
+                row = json.loads(line)
+                key = row["account_key"]
+                cutoff = datetime.fromisoformat(row["cutoff"])
+                operation = row.get("operation", "account")
+                if (
+                    not isinstance(key, str)
+                    or not re.fullmatch(r"[0-9a-f]{64}", key)
+                    or cutoff.utcoffset() is None
+                    or operation not in ("account", "diary")
+                ):
+                    raise ValueError
+            except (ValueError, TypeError, KeyError, AttributeError):
+                raise RuntimeError("Invalid deletion journal record.") from None
+            records.append((key, cutoff, operation))
     return records
 
 
 def replay(factory, settings, journal, now):
-    if not settings.synthetic and (not journal or not Path(journal).is_file()):
-        raise RuntimeError("The current persistent deletion journal is required for restoration.")
+    secret = settings.deletion_secret.get_secret_value()
+    if not settings.synthetic:
+        if len(secret) < 32:
+            raise RuntimeError("The original deletion secret is required for restoration.")
+        if not journal or not Path(journal).is_file() or Path(journal).is_symlink():
+            raise RuntimeError(
+                "The current persistent deletion journal is required for restoration."
+            )
     external = []
     if journal:
         with journal_lock(journal):
-            external = read_journal(journal)
+            external = read_journal(journal, required=not settings.synthetic)
     with factory.begin() as db:
         recorded = {
             (row.account_key, row.cutoff, row.operation) for row in db.scalars(select(Deletion))
         }
         recent = sorted(set(external) | recorded, key=lambda item: item[1], reverse=True)
-        secret = settings.deletion_secret.get_secret_value() or "synthetic-ledger"
         owners = {
-            account_key(account.id, secret): account for account in db.scalars(select(Account))
+            account_key(account.id, secret or "synthetic-ledger"): account
+            for account in db.scalars(select(Account))
         }
         removed = 0
         cleared = set()
@@ -110,8 +133,13 @@ def quarantine_pending(factory, instant):
     """A restored database cannot know whether a pre-restore send reached Telegram."""
     with factory.begin() as db:
         for job in db.scalars(select(Job).where(Job.status.in_(("ready", "running", "sending")))):
-            report = db.get(Record, job.data["id"]) if job.kind == "report" else None
-            if report:
+            record_id = job.data.get("id")
+            report = (
+                db.get(Record, record_id)
+                if job.kind == "report" and isinstance(record_id, str) and record_id
+                else None
+            )
+            if report and report.kind == "report" and report.owner == job.owner:
                 report.data = {**report.data, "delivery": "uncertain", "delivered": False}
             job.status, job.data = "uncertain", {}
         for account in db.scalars(select(Account)):

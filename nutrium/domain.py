@@ -215,9 +215,7 @@ class ProfileData(StrictModel):
             return None
         if self.everyday_routine is None:
             return self.activity
-        return classify(
-            self.everyday_routine, self.training, self.training_duration, age
-        )
+        return classify(self.everyday_routine, self.training, self.training_duration, age)
 
     @property
     def endurance_training(self) -> bool:

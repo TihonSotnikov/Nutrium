@@ -90,28 +90,34 @@ anchors = list(map(F, ["1.40", "1.60", "1.75", "2.05"]))
 hours = list(map(F, ["0", "1", "3.5", "7.5", "12"]))
 cuts = list(map(F, ["1.53", "1.68", "1.85"]))
 
+
 def grid(k=F(".20"), delta=F(0), h=hours):
     return [
-        "ILAV"[sum(a + delta + k * t / 7 >= cut for cut in cuts)]
-        for a, t in product(anchors, h)
+        "ILAV"[sum(a + delta + k * t / 7 >= cut for cut in cuts)] for a, t in product(anchors, h)
     ]
+
 
 nominal = grid()
 for result in (
-    grid(F(".10")), grid(F(".30")),
-    grid(delta=F("-.05")), grid(delta=F(".05")),
+    grid(F(".10")),
+    grid(F(".30")),
+    grid(delta=F("-.05")),
+    grid(delta=F(".05")),
     grid(h=list(map(F, ["0", "0", "2", "5", "10"]))),
     grid(h=list(map(F, ["0", "2", "5", "10", "16"]))),
-    grid(F(".10"), F("-.05")), grid(F(".30"), F(".05")),
+    grid(F(".10"), F("-.05")),
+    grid(F(".30"), F(".05")),
 ):
-    print(sum(a != b for a, b in zip(nominal, result)),
-          ["".join(result[i:i+5]) for i in range(0, 20, 5)])
+    print(
+        sum(a != b for a, b in zip(nominal, result)),
+        ["".join(result[i : i + 5]) for i in range(0, 20, 5)],
+    )
 
-variants = [grid(k, delta) for k, delta in product(
-    map(F, [".10", ".20", ".30"]), map(F, ["-.05", "0", ".05"])
-)]
-reachable = ["".join(c for c in "ILAV" if c in s)
-             for s in map(set, zip(*variants))]
+variants = [
+    grid(k, delta)
+    for k, delta in product(map(F, [".10", ".20", ".30"]), map(F, ["-.05", "0", ".05"]))
+]
+reachable = ["".join(c for c in "ILAV" if c in s) for s in map(set, zip(*variants))]
 assert sum(len(s) == 1 for s in reachable) == 11
 print(reachable)
 ```

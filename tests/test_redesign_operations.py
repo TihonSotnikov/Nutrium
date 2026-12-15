@@ -180,6 +180,10 @@ def test_restored_jobs_are_quarantined_but_history_survives(factory):
         app.confirm(draft.id, draft.version)
         report = app.record("report", "old-period", {"delivery": "queued", "delivered": False})
         job = app.job("report", "pending", {"id": report.id})
+        incomplete_job = app.job("report", "incomplete-payload", {})
+        invalid_job = app.job("report", "invalid-payload", {"id": []})
+        feedback = app.record("feedback", "note", {"text": "Synthetic feedback"})
+        wrong_record_job = app.job("report", "wrong-record", {"id": feedback.id})
         quota = app.reserve_food("reserved")
         generation = app.account.generation
     recovered = NOW + timedelta(days=1)
@@ -190,5 +194,9 @@ def test_restored_jobs_are_quarantined_but_history_survives(factory):
         assert app.identity.message_id is None
         assert db.get(Job, job.id).status == "uncertain"
         assert db.get(Record, report.id).data["delivery"] == "uncertain"
+        assert db.get(Job, incomplete_job.id).status == "uncertain"
+        assert db.get(Job, invalid_job.id).status == "uncertain"
+        assert db.get(Job, wrong_record_job.id).status == "uncertain"
+        assert db.get(Record, feedback.id).data == {"text": "Synthetic feedback"}
         assert db.get(Record, quota.id).data["state"] == "released"
         assert db.scalar(select(func.count()).select_from(Entry).where(Entry.kind == "food")) == 1
