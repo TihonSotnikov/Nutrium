@@ -31,12 +31,12 @@
  import {calorieBudgets, clockText, orderedPeriods} from '../../runtime/meal-plan';
  import {profileRows} from '../../runtime/profile-flow';
  import MealPlanSettings from './MealPlanSettings.svelte';
- import MealLayoutChoice from './MealLayoutChoice.svelte';
+ import MealLayoutChoice from '../shared/MealLayoutChoice.svelte';
  import SettingsGroup from './SettingsGroup.svelte';
  import SettingsRow from './SettingsRow.svelte';
  import SettingsSwitch from './SettingsSwitch.svelte';
- import DayBoundary from './DayBoundary.svelte';
- import FoodFields from './FoodFields.svelte';
+ import DayBoundary from '../shared/DayBoundary.svelte';
+ import FoodFields from '../shared/FoodFields.svelte';
  import ManualFoodFields from '../../runtime/ManualFoodFields.svelte';
  import FoodCamera from './FoodCamera.svelte';
  import SwipeCard from './SwipeCard.svelte';

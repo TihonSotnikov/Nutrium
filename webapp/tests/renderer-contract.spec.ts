@@ -824,6 +824,9 @@ test('day completeness is a single persistent action after the readout in every 
 });
 
 test('template creation aligns title and tools and restores suspended capture in all presentations',async({page},testInfo)=>{
+ // Measure the settled layout, not fractional coordinates during navigation.
+ // Animated gestures and transitions are covered by separate scenarios.
+ await page.emulateMedia({reducedMotion:'reduce'});
  const {api}=await fixture(page,70164,'A');
  const title=page.getByRole('heading',{name:'Создать блюдо',exact:true});
  const header=page.locator('.meal-create-heading');

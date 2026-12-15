@@ -1,5 +1,5 @@
 <script lang="ts">
-    import MealLayoutChoice from './MealLayoutChoice.svelte';
+    import MealLayoutChoice from '../shared/MealLayoutChoice.svelte';
     import SettingsGroup from './SettingsGroup.svelte';
     import SettingsRow from './SettingsRow.svelte';
     import {clockText,calorieBudgets,type MealPlan} from '../../runtime/meal-plan';
