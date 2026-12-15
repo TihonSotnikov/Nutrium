@@ -189,7 +189,7 @@ test('ledger, capture, portion, review and camera stay usable across viewport wi
     const source = page.getByRole('dialog', { name: 'Добавить фотографию' });
     await expect(source).toBeFocused();
     await page.keyboard.press('Shift+Tab');
-    await expect(source.getByRole('button', { name: 'Выбрать из галереи' })).toBeFocused();
+    await expect(source.getByRole('button', { name: 'Встроенная камера' })).toBeFocused();
     await page.keyboard.press('Tab');
     const feedbackButton = source.getByRole('button', { name: 'Обратная связь' });
     await expect(feedbackButton).toBeFocused();
@@ -562,6 +562,7 @@ test('profile, reports, privacy and feedback retain narrow and scaled layouts', 
     await fit(page);
     await picture(page, testInfo, 'clear-confirmation');
     await confirmation.getByRole('button', { name: 'Отмена', exact: true }).click();
+    await expect(confirmation).toHaveCount(0);
 
     await button(page, 'Обратная связь').click();
     const feedback = page.getByRole('dialog', { name: 'Обратная связь' });

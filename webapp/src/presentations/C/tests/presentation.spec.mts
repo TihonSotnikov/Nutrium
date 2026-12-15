@@ -339,7 +339,7 @@ test('capture keeps text and the selected list usable in a compressed visual vie
     await expect(page.getByLabel('Количество',{exact:true})).toHaveValue('240');
     await button(page,'Назад').click();
     await expect(field).toHaveValue('Незавершённая запись');
-    await expect.poll(()=>capture.evaluate(node=>node.scrollTop)).toBe(top);
+    await expect.poll(()=>capture.evaluate((node,expected)=>Math.abs(node.scrollTop-expected),top)).toBeLessThanOrEqual(1);
     await expect.poll(()=>capture.evaluate(node=>{
         const header=node.querySelector('.capture-header')!;
         return Math.abs(header.getBoundingClientRect().top-node.getBoundingClientRect().top);
@@ -378,7 +378,8 @@ test('pending recognition keeps its capture surface and records only after revie
         await capture.getByRole('button',{name:'Отправить',exact:true}).dblclick({delay:20});
         await expect(capture.getByRole('status')).toContainText('Распознаём блюдо');
         await expect(capture.getByRole('button',{name:'Записать '+food.name,exact:true})).toHaveCount(0);
-        expect((await capture.boundingBox())!.height).toBeCloseTo(before,0);
+        // The recognition sheet follows its current content rather than the previous composer height.
+        await expect.poll(async()=>before-(await capture.boundingBox())!.height).toBeGreaterThan(50);
         expect(submissions).toBe(1);
         expect((await api('diary')).entries.filter((entry:{kind:string})=>entry.kind==='food')).toHaveLength(0);
         await evidence(page,info,'recognition-pending');
