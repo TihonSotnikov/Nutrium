@@ -1946,6 +1946,40 @@ def test_weekly_survey_reminders_local_time_dedup_and_completion(factory):
     assert len(jobs()) == 3
 
 
+@pytest.mark.parametrize("completed", [False, True])
+def test_survey_notice_retention_preserves_initial_invitation_and_answers(factory, completed):
+    from nutrium.scheduling import sweep
+    from nutrium.storage import Job
+
+    Client(factory).enroll()
+    settings = SETTINGS.model_copy(update={"miniapp_url": "https://example.test/app"})
+    now = datetime.now(UTC).replace(hour=18, minute=15, second=0, microsecond=0) + timedelta(days=1)
+    with factory.begin() as db:
+        app = TelegramDiary.for_chat(db, settings, OWNER, now)
+        enrollment = app.record("mini_test", "enrolled")
+        enrollment.created = now - timedelta(days=60)
+        initial = f"{enrollment.id}:initial"
+        old = f"{enrollment.id}:{(now - timedelta(days=30)).date()}"
+        recent = f"{enrollment.id}:{(now - timedelta(days=29)).date()}"
+        today = f"{enrollment.id}:{now.date()}"
+        for key, age in ((initial, 53), (old, 30), (recent, 29)):
+            at = now - timedelta(days=age)
+            app.record("mini_survey_notice", key, {"scheduled": at.isoformat()}).created = at
+        answer_key = "completed" if completed else "draft_v2"
+        answers = {"_version": 2} if completed else {"answers": {"_version": 2}, "revision": 1}
+        app.record("mini_survey", answer_key, answers).created = now - timedelta(days=45)
+
+    for instant in (now, now + timedelta(minutes=5)):
+        sweep(factory, settings, instant, open_diary=TelegramDiary.open)
+    with factory.begin() as db:
+        app = TelegramDiary.for_chat(db, settings, OWNER, now)
+        expected = {initial, recent} if completed else {initial, recent, today}
+        assert {r.key for r in db.scalars(app.records("mini_survey_notice"))} == expected
+        assert app.record("mini_survey", answer_key).data == answers
+        jobs = list(db.scalars(select(Job).where(Job.kind == "mini_survey_notice")))
+        assert [j.key for j in jobs] == ([] if completed else [today])
+
+
 @pytest.mark.parametrize("restoration,claimed", [(False, False), (False, True), (True, False)])
 def test_clear_diary_preserves_only_unsent_survey_notices(
     factory, monkeypatch, restoration, claimed

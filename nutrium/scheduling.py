@@ -420,6 +420,15 @@ def sweep(factory, settings, now, *, open_diary=Diary.open):
             db.execute(
                 delete(Record).where(Record.kind == kind, Record.created <= now - days * DAY)
             )
+        # Keep the first invitation marker for the lifetime of the enrollment.
+        # Daily markers only suppress duplicates within recent local dates.
+        db.execute(
+            delete(Record).where(
+                Record.kind == "mini_survey_notice",
+                ~Record.key.endswith(":initial"),
+                Record.created <= now - 30 * DAY,
+            )
+        )
         db.execute(delete(Draft).where(Draft.state != "open", Draft.updated <= now - DAY))
         db.execute(
             delete(Job).where(
