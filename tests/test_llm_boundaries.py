@@ -162,7 +162,7 @@ def test_failed_journal_write_does_not_delete_the_account(factory, tmp_path, cap
     assert "Deletion journal write failed" in caplog.text
 
 
-def test_photo_recognition_has_its_own_output_budget(tmp_path):
+def test_text_and_photo_recognition_share_the_output_budget(tmp_path):
     settings = real_settings(False, tmp_path)
     budgets = []
 
@@ -175,6 +175,6 @@ def test_photo_recognition_has_its_own_output_budget(tmp_path):
         settings, "mini_food", {"text": "Перенеси все блюда"}, b"image", transport=transport
     )
     text = polza(settings, "mini_food", {"text": "Яблоко"}, transport=transport)
-    assert budgets == [6144, 1600]
+    assert budgets == [6144, 6144]
     assert image.value is text.value is None
     assert image.metrics["result"] == text.metrics["result"] == "output_limit"

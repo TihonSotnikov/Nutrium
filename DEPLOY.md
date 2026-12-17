@@ -50,6 +50,12 @@ recognition**, without changing the model prompt, schema, output budgets or user
 quota. Voice transcription uses Polza. Model IDs: `openai/gpt-6-luna` (Polza/RouterAI), and
 `global-1/openai/gpt-6-luna` (Nodul, explicitly requesting `provider.zdr=true`).
 
+Each food recognition call has the same output ceiling of 6,144 tokens regardless
+of input format. The ceiling leaves room for a complete structured result: in a
+synthetic comparison, a 25-food list was truncated by Polza at 3,072 tokens and
+completed at 3,325 tokens with the higher ceiling. This is a per-call bound.
+Review truncation rates, token usage and latency before changing it.
+
 Keep keys only in the private environment file; never paste them into logs, Git,
 or shell command arguments. Set the new route weights to zero while preparing
 credentials. Before setting `NODUL_HISTORY_VERIFIED=true` or

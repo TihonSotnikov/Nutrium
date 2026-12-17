@@ -18,8 +18,7 @@ from nutrium.recognition import Label, MiniFoodRecognition, parse_mini_food
 
 PROMPT_VERSION = "nutrium-17"
 TIMEOUT = 40
-OUTPUT_BUDGET = 1600
-MINI_FOOD_IMAGE_OUTPUT_BUDGET = 6144
+MINI_FOOD_OUTPUT_BUDGET = 6144
 INPUT_LIMIT = 12000
 FALLBACK = "Не удалось распознать еду. Попробуйте ещё раз или запишите её вручную."
 PROMPTS = {}
@@ -206,9 +205,6 @@ def polza(settings, category, payload, image=None, *, transport=None, model=MODE
 def chat_completion(route, category, payload, image=None, *, transport=None):
     """One HTTP request, one billing outcome. Retry policy belongs to the job."""
     started = monotonic()
-    output_budget = (
-        MINI_FOOD_IMAGE_OUTPUT_BUDGET if category == "mini_food" and image else OUTPUT_BUDGET
-    )
     metrics = {
         "category": category,
         "model": route.model,
@@ -216,7 +212,7 @@ def chat_completion(route, category, payload, image=None, *, transport=None):
         "prompt": PROMPT_VERSION,
         "result": "error",
         "input_limit": INPUT_LIMIT,
-        "output_budget": output_budget,
+        "output_budget": MINI_FOOD_OUTPUT_BUDGET,
         "timeout": TIMEOUT,
         "cost_rub": None,
         "cost_source": "unknown",
@@ -253,7 +249,7 @@ def chat_completion(route, category, payload, image=None, *, transport=None):
                     "model": route.model,
                     **({"provider": {"zdr": True}} if route.zdr else {}),
                     "response_format": {"type": "json_object"},
-                    "max_completion_tokens": output_budget,
+                    "max_completion_tokens": MINI_FOOD_OUTPUT_BUDGET,
                     "messages": [
                         {
                             "role": "system",
