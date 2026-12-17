@@ -796,10 +796,19 @@ test('Round 03 opt-in history: empty onboarding, historical targets and complete
      if(period===365)visible=points.filter(p=>p.date.startsWith(String(previousYear)));
      const groups=period===1?hourlyData(points.at(-1)!,metric):chartData(visible,visible.length,period===365?'month':'day',metric,period);
      const slotFor=(i:number)=>period===365?Number(groups[i].date.slice(5,7))-1:i;
-     const pointAt=async(i:number)=>{
-       const bounds=(await scroller.boundingBox())!;
-       return {x:bounds.x+bounds.width*(slotFor(i)+.5)/count,y:bounds.y+bounds.height*.45};
-     };
+     const pointAt=(i:number)=>scroller.evaluate((el,{slot,count,fromStart})=>{
+       // The rendered track can end at a fractional offset from the scroll viewport.
+       const chunks=el.querySelectorAll('.history-chunk');
+       const first=chunks[0].getBoundingClientRect();
+       const last=chunks[chunks.length-1].getBoundingClientRect();
+       const lastCount=Math.round(last.width/first.width*count);
+       const slotInLast=slot-(count-lastCount);
+       const inLast=!fromStart&&slotInLast>=0;
+       const chunk=fromStart?first:inLast?last:chunks[chunks.length-2].getBoundingClientRect();
+       const slotInChunk=fromStart?slot:inLast?slotInLast:count+slotInLast;
+       const bounds=el.getBoundingClientRect();
+       return {x:chunk.x+chunk.width*(slotInChunk+.5)/(inLast?lastCount:count),y:bounds.y+bounds.height*.45};
+     },{slot:slotFor(i),count,fromStart:period===365});
      const lookAt=async(i:number)=>{
        const group=groups[i];
        const position=await pointAt(i);
@@ -813,7 +822,8 @@ test('Round 03 opt-in history: empty onboarding, historical targets and complete
          await expect(inspection.getByText('Б '+nutritionDisplay(protein)+' · Ж '+nutritionDisplay(fat)+' · У '+nutritionDisplay(carbs)+' г',{exact:true})).toBeVisible();
        }
        const guide=(await inspection.locator('.selection-line').boundingBox())!;
-       expect(Math.abs(guide.x-position.x)).toBeLessThan(1.5);
+       // Allow the one-pixel stroke and subpixel rounding of its CSS position.
+       expect(Math.abs(guide.x+guide.width/2-position.x)).toBeLessThanOrEqual(1);
      };
      const last=period===1?groups.findIndex(group=>group.value!==null):period===365?groups.findIndex(group=>group.date.slice(5,7)==='11'):groups.length-1;
      const adjacent=last===0?1:last-1;
