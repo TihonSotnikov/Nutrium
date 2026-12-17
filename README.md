@@ -57,7 +57,7 @@ A Python application core owns nutrition policy, diary operations, persistence a
 
 ## Testing
 
-From the repository root:
+For local diagnosis, run the relevant commands from the repository root:
 
 ```bash
 uv sync --locked

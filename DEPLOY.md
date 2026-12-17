@@ -104,19 +104,17 @@ retroactively given a primary/fallback label.
 Before enabling a new route, run explicitly authorized synthetic text, image,
 label, multi-food and correction fixtures through the real Mini App prompt and
 validate the resulting foods, not just HTTP success. Do not send tester diary data
-to an unverified route. If an emergency release is explicitly authorized, select
-the scoped candidate and follow the release workflow.
+to an unverified route.
 
 ### Pilot administration and diagnostics
 
-Only identities in the private `ADMIN_IDS` setting have administrator access, verified
-on every protected request with signed Telegram initialization and the current account
-generation. No separate password or legacy password grant confers authority. In the
-Testers section, administrators add positive Telegram IDs; repeated additions are
-idempotent. Admission does not create an account or grant administrative privileges.
-The list includes admitted users who have not registered. Pilot participants can submit feedback.
-Provider attempt counts include unknown costs separately. Existing database quota
+Manage pilot admission in the Testers section. See the [product requirements](docs/product.md#closed-beta-and-feedback)
+for administrator access, admission and feedback behavior. Existing database quota
 overrides remain effective when pilot beta tools are enabled.
+
+Pilot admission is separate from payment and trial entitlements. `PILOT_PAID_UNTIL`
+is a legacy setting. Real-mode `ALLOWLIST` is only a [migration seed](#migration-compatibility).
+Synthetic fixtures may use an isolated `ALLOWLIST`.
 
 The operator command also reports queue health and provider outcomes.
 
@@ -132,16 +130,14 @@ The provider caps are operational pilot guardrails, not a financial spending cei
 them using measured attempt rates and billed costs before adding more participants.
 See the [food quota requirements](docs/product.md#food-capture-and-saved-meals).
 
-Mini App feedback offers a previewable diagnostic snapshot, enabled by default with
-an explicit opt-out. Missing or null attachments do not acquire server-side context;
-obsolete client telemetry calls are acknowledged without collecting events.
-Its bounded schema contains release and renderer, screen/overlay, supported Telegram
+The [feedback requirements](docs/product.md#closed-beta-and-feedback) govern when diagnostics
+are attached. Obsolete client telemetry calls are acknowledged without collecting events.
+The bounded schema contains release and renderer, screen/overlay, supported Telegram
 and viewport geometry, selected non-sensitive preferences, and at most 20 recent
 allowlisted technical events (15 minutes). Device details are limited to Telegram's
 [documented Android user-agent suffix](https://core.telegram.org/bots/webapps#additional-data-in-user-agent)
-when available. No raw user agent, diary content, credentials, or request/provider
-bodies are included. User-selected screenshots are separate. Admin report copying
-includes the text and diagnostic context. Feedback retention is 30 days; previously stored feedback remains readable. Historical integration evidence is retained privately.
+when available. Previously stored feedback remains readable within its retention window.
+Admin report copying includes the text and diagnostic context.
 
 ### Legal links and launch preparation
 
@@ -162,15 +158,6 @@ Independent recovery storage and complete-server-loss recovery are deferred.
 `INDEPENDENT_RECOVERY_LOCATION` is reserved for a future independently verified destination
 and stays empty for this pilot. `Settings.commercial_launch_gaps()` reports configuration gaps
 separately. Real startup remains restricted to the allowlisted deployment.
-
-### Current pilot entitlement
-
-Admitted pilot participants receive free access after onboarding while their admission
-remains effective. Their recognition slots, model routes and core behavior use the same
-policy as ordinary users. `PILOT_PAID_UNTIL` is a legacy setting and is not required for
-pilot access. Admission is independent of account deletion. Real-mode `ALLOWLIST` is
-only a one-time migration seed, not a runtime authority. Synthetic fixtures may use
-an isolated `ALLOWLIST`. Ordinary payment and trial entitlement logic remains separate. See the [closed-beta requirements](docs/product.md#closed-beta-and-feedback).
 
 ### Test isolation
 
@@ -207,13 +194,17 @@ the physical client.
 
 ## Release workflow
 
-Release only at the owner's direction; ordinary development and source publication do not trigger deployment or a version bump. Each successful update of the running product, including a Mini App-only change, corresponds to exactly one GitHub Release, and each GitHub Release corresponds to such an update. An update request authorizes the full release workflow. Keep experimental deployments isolated from the running product. Restoring an unchanged previous release during recovery does not create a new release.
+Release only at the owner's direction. Development and source publication alone do not trigger deployment or a version bump. Each successful rollout of new application code, including a Mini App-only change, corresponds to exactly one GitHub Release, and each GitHub Release corresponds to such a rollout. A request to update the application authorizes the full release workflow. Keep experimental deployments isolated from the running product. Restoring an unchanged previous release during recovery does not create a new release.
 
-1. Select the clean integrated source on `main`, verify its successful GitHub Actions run and complete risk-appropriate additional checks. Review the changes since the previous release and assign the next product version.
+Configuration and infrastructure changes that keep the same application image are server operations without a version bump. Verify the intended result. Get owner approval for changes that affect user-facing behavior, costs or data handling.
+
+1. Select the clean integrated source on `main` for an ordinary release. If an urgent fix needs a separately scoped release, agree on the candidate with the owner. Verify successful GitHub Actions for the selected commit and complete risk-appropriate additional checks. Review the changes since the previous release and assign the next product version.
 2. Create the local version tag on the selected commit. Build one application image for the target architecture from that exact source, outside the resource-constrained VPS. Verify the candidate before transfer; retain its source commit, version, fingerprint and immutable image ID. Do not mix application images or apply ad hoc frontend overlays in an ordinary release.
 3. Inventory the actual target, effective Compose overrides, storage and available space. Confirm a fresh usable backup and assess rollback compatibility and artifact availability, then perform the [existing-instance deployment](#existing-instance-deployment). Do not cut over if a necessary safeguard or check is missing.
 4. Verify the installed image and application behavior, including the affected user journeys, preservation of existing data and [client update](#client-update-verification). If verification fails, investigate and restore service through a compatible application rollback or forward fix; do not silently restore an older database.
 5. After successful deployment and verification, push only the selected version tag and publish the GitHub Release with a concise English summary of meaningful changes. Never push all local tags. Do not report a failed or unverified deployment as a successful release. Retry unchanged candidates as needed; do not reuse a version already published or exposed to users for different source.
+
+Before cutover, record the version, source commit and image ID in the private task note. Update the last confirmed step as the release proceeds. If interrupted, check the installed image and GitHub release state, then resume at the first unconfirmed step.
 
 Keep deployment-specific evidence private; GitHub Releases are the release history. Retain the previous compatible application image when space permits; verify any space or rollback limitations before cutover.
 
@@ -225,16 +216,8 @@ For a tagged release, derive `NUTRIUM_VERSION` in the clean tagged source checko
 
 ### Candidate preparation (non-destructive)
 
-Require successful GitHub Actions checks for the selected source. Run any additional
-checks against disposable environments, never the existing deployment. Build and
-exercise the frontend using the locked package versions:
-
-```sh
-uv sync --locked
-uv run --locked ruff check .
-uv run --locked pytest -q
-(cd webapp && npm ci && npm run check && npm run build && npm run test:browser)
-```
+Use the successful GitHub Actions run for the selected commit as automated verification.
+Run additional checks for risks the workflow does not cover, using disposable environments.
 
 Record the source fingerprint; it includes runtime sources, dependency locks and
 the supplied `NUTRIUM_VERSION`, not secrets. For a tagged release export the
@@ -267,9 +250,11 @@ cache for HTML/API; generated Vite asset names include content hashes.
 
 Verify a fresh launch through Telegram, including a previously issued launch link, and resuming an existing client. Compare the loaded version and, when investigating discrepancies, its diagnostic release fingerprint with `/release`. Verify the served HTML and assets, including a lazy-loaded appearance. A launch URL or healthy server alone does not identify a bundle already loaded on a phone. Preserve unfinished work and check compatibility with the preceding client during the transition; if older assets are needed, retain only the necessary preceding assets within the disk budget. Exercise a real two-build transition and rollback when changing update mechanics. Do not claim physical-device validation without observing it.
 
+### Migration compatibility
+
 Migration `0005` copies the latest effective shared wallet values and operation receipts into `provider_balance_records`, without removing legacy records. Conflicting historical operation IDs stop the migration for review. After new balance writes, an older application would read stale account-scoped balances; use a compatible forward fix rather than downgrading or restoring an older database to roll back the application.
 
-Migration `0006` imports the entire effective legacy `ALLOWLIST` into `pilot_testers`,
+When upgrading an instance from before `0006`, the migration imports the entire effective legacy `ALLOWLIST` into `pilot_testers`,
 including IDs that have never registered. Before cutover, inventory the running bot,
 worker and Mini App's actual effective allowlist (Compose overrides may differ from
 `.env`). Require the same complete list in the candidate migration environment and
@@ -300,9 +285,10 @@ at `/opt/nutrium` (not necessarily a Git checkout). Run the service once to veri
 It triggers daily at 03:15 UTC and catches missed runs. A successful same-day
 run is reused.
 
-For a data-preserving release, run the same backup
-script with `--force` in the backup service's environment and working directory
-to capture a fresh pre-cutover archive even when today's scheduled backup exists.
+Before cutover, confirm that scheduled and pre-release backups use the same
+Compose project and database container as the deployment. Run the backup script
+with `--force` in the backup service's environment and working directory to
+capture a fresh archive even when today's scheduled backup exists.
 
 `ops/backup.sh` retains at most the three most recent successful archives and
 100,000,000 total bytes. It reserves 256 MiB free space in addition to the bounded
@@ -357,7 +343,7 @@ Worker health fails if a ready job is overdue by more than three minutes or a ru
 
 PostgreSQL connection establishment and pool checkout have bounded waits (5 and 10 seconds respectively). Database availability errors at the HTTP boundary return a generic retryable 503 without exposing database error details. This does not impose a deadline on every SQL statement or prove that a failed response did not commit; operation receipts remain authoritative.
 
-On the next authorized deployment, install `ops/status-snapshot.py` and the `nutrium-status.service` and `.timer` units from the selected source. Verify the unit's working directory, Compose project/configuration and backup directory match the actual deployment. Create `/var/lib/nutrium/status` as root-owned, mode 0755, and add this read-only directory mount to the existing private Compose override for `miniapp` (preserve its existing mounts):
+During deployment, verify that the host status collector publishes a fresh snapshot. If the collector is absent, install `ops/status-snapshot.py` and the `nutrium-status.service` and `.timer` units from the selected source. Verify that the unit's working directory, Compose project/configuration and backup directory match the actual deployment. For initial setup, create `/var/lib/nutrium/status` as root-owned, mode 0755, and add this read-only directory mount to the existing private Compose override for `miniapp` (preserve its existing mounts):
 
 ```yaml
 services:
