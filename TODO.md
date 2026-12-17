@@ -5,3 +5,4 @@
 - [ ] Expand the barcode product catalogue, particularly for Russian-market products.
 - [ ] Add optional contextual explanations inspired by Apple Health, covering metrics, their interpretation and relevant onboarding questions.
 - [ ] Conduct a comprehensive legal and regulatory review of Nutrium and its operation, identifying applicable obligations, risks and compliance gaps.
+- [ ] Review warnings and hints across the app as a whole. Example: the food review says nutrition data are insufficient when the only assumption is the estimated weight of two teaspoons of sugar.
