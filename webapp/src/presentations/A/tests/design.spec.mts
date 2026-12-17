@@ -189,7 +189,7 @@ test('ledger, capture, portion, review and camera stay usable across viewport wi
     const source = page.getByRole('dialog', { name: 'Добавить фотографию' });
     await expect(source).toBeFocused();
     await page.keyboard.press('Shift+Tab');
-    await expect(source.getByRole('button', { name: 'Встроенная камера' })).toBeFocused();
+    await expect(source.getByRole('button', { name: 'Выбрать из галереи' })).toBeFocused();
     await page.keyboard.press('Tab');
     const feedbackButton = source.getByRole('button', { name: 'Обратная связь' });
     await expect(feedbackButton).toBeFocused();
@@ -198,7 +198,7 @@ test('ledger, capture, portion, review and camera stay usable across viewport wi
     await page.keyboard.press('Escape');
     await expect(feedbackButton).toBeFocused();
     await picture(page, testInfo, 'photo-choice');
-    await source.getByRole('button', { name: 'Встроенная камера' }).click();
+    await source.getByRole('button', { name: 'Сделать фото' }).click();
     const camera = page.getByRole('dialog', { name: 'Камера' });
     await expect(camera).toBeVisible();
     await expect(camera.getByRole('button', { name: 'Сделать снимок' })).toBeEnabled();

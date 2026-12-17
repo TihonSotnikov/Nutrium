@@ -50,7 +50,7 @@
  import type {RendererRuntime} from '../../runtime/contract';
  export let runtime:RendererRuntime;
  const {
-   accountDeleted, adminRows, ageSetup, backdropPressed, boundary, boundaryRevision, cameraInput, cameraOpen,
+   accountDeleted, adminRows, ageSetup, backdropPressed, boundary, boundaryRevision, cameraOpen,
    captureDay, captureFoodTab, capturePanel, captureSearch, collapsedMeals, confirmAction, confirmation, correction, dateValue, destinationLoading, displayScreen, duplicateMeal,
    editProfile, editingMeal, energy, entry, entryWeight, expenditureHelp, feedback, feedbackBusy,
    feedbackError, feedbackImages, feedbackText, galleryInput, hasDialog, historyLoading, initializationError,
@@ -73,7 +73,7 @@
    askDeleteSavedMeal, askDiscardRecovery, askSettingsConfirm, cancelConfirmation, cancelGesture,
    cancelPendingAction, changeBoundary, changeNotification, changeNotificationTime,
    changeReviewDay, changeWeightDay, changeWeightGap, changeWeightRecording, chooseDay, choosePhoto,
-   chooseSystemPhoto, clockParts, closeApp, confirmDraft, confirmFood, confirmPendingAction, createReport,
+   clockParts, closeApp, confirmDraft, confirmFood, confirmPendingAction, createReport,
    createSavedMeal, dayEnd, dayMove, dayStart, deferSurvey, discardPausedRecognition, dismissCaptureGesture,
    dismissOffer, dismissUpdate, displayReviewFood, doEntry, editField, editMissing, editReviewAnswer,
    editSavedMeal, editValue, editableItems, entryChanged, excludeGroup, excludeValue, exportData,
@@ -119,7 +119,6 @@
     </div>
   {:else if $boot}
     <Composer bind:this={$voiceControl} bind:text={$inputText} bind:recording={$recording} bind:transcribing={$transcribing} disabled={$busy||!$boot.recognition} voice={$boot.voice} photo={openPhotoMenu} photos={$photos} {removePhoto} submit={()=>perform(()=>recognize())} reportError={reportError}/>
-    <input aria-label="Камера" hidden type="file" accept="image/*" capture="environment" bind:this={$cameraInput} on:change={e=>{addPhotos(e.currentTarget.files);e.currentTarget.value='';}}/>
     <input aria-label="Галерея" hidden type="file" accept="image/*" multiple bind:this={$galleryInput} on:change={e=>{addPhotos(e.currentTarget.files);e.currentTarget.value='';}}/>
 
     {#if !$recording&&!$transcribing}
@@ -596,13 +595,13 @@
 {#if $boot&&$screen==='capture'&&$photoMenu}
 <div class="overlay" transition:dialogFade><div data-nutrium-surface="sheet" class="sheet stack photo-source-sheet" use:sheetFocus={onBack} role="dialog" aria-modal="true" aria-label="Добавить фотографию">
   <div class="row spread"><h2>Добавить фотографию</h2><button class="quiet" aria-label="Отмена" on:click={()=>$photoMenu=false}><Icon name="close" size={19}/></button></div>
-  <button class="photo-source-option" on:click={()=>choosePhoto(true)}><span class="photo-source-icon"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg></span><span class="grow">Сделать фото</span><span aria-hidden="true">›</span></button>
-  <button class="photo-source-option" on:click={()=>choosePhoto(false)}><span class="photo-source-icon"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/></svg></span><span class="grow">Выбрать из галереи</span><span aria-hidden="true">›</span></button>
-                <button class="photo-source-option" on:click={()=>choosePhoto('embedded')}><span class="photo-source-icon"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg></span><span class="grow">Встроенная камера</span><span aria-hidden="true">›</span></button>
+  <button class="photo-source-option" on:click={()=>choosePhoto('camera')}><span class="photo-source-icon"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg></span><span class="grow">Сделать фото</span><span aria-hidden="true">›</span></button>
+  <button class="photo-source-option" on:click={()=>choosePhoto('gallery')}><span class="photo-source-icon"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/></svg></span><span class="grow">Выбрать из галереи</span><span aria-hidden="true">›</span></button>
+
 </div></div>
 {/if}
 {#if $boot&&$screen==='capture'&&$cameraOpen}
-  <FoodCamera close={()=>$cameraOpen=false} captured={file=>{addPhotos([file]);$cameraOpen=false;}} nativeCamera={()=>chooseSystemPhoto(true)} gallery={()=>chooseSystemPhoto(false)}/>
+  <FoodCamera close={()=>$cameraOpen=false} captured={file=>addPhotos([file])} canContinue={$photos.length<7} gallery={()=>choosePhoto('gallery')}/>
 {/if}
 {#if $boot&&$feedback}<div class="overlay feedback-overlay" transition:dialogFade><div data-nutrium-surface="sheet" class="sheet stack" use:sheetFocus={() => {if (!$feedbackBusy) $feedback=false;}} role="dialog" aria-modal="true" aria-label="Обратная связь"><div class="row spread"><h2>Обратная связь</h2><button class="quiet" aria-label="Закрыть" disabled={$feedbackBusy} on:click={()=>$feedback=false}><Icon name="close" size={19}/></button></div><label>Что вы хотите сообщить?<textarea use:autosize={$feedbackText} bind:value={$feedbackText} disabled={$feedbackBusy} maxlength="4000"></textarea></label><div class="feedback-attachment stack"><small>Снимки экрана (необязательно)</small><label class="feedback-file-button" class:disabled={$feedbackBusy}>Прикрепить снимки<input aria-label="Снимки экрана (необязательно)" type="file" accept="image/*" multiple disabled={$feedbackBusy} on:change={addFeedbackImages}/></label></div>
 {#if $feedbackImages.length}<div class="thumbs">{#each $feedbackImages as {url},i (url)}<div class="thumb"><img src={url} alt={'Снимок '+(i+1)}/><button disabled={$feedbackBusy} aria-label={'Удалить снимок '+(i+1)} on:click={()=>removeFeedbackImage(url)}>Удалить</button></div>{/each}</div><small>На снимках могут быть личные данные. Проверьте их перед отправкой.</small>{/if}

@@ -221,12 +221,12 @@ test('capture stack, keyboard focus, touch dismissal and reduced motion', async 
     await source.getByRole('button',{name:'Отмена'}).click();
     await expect(capture.getByRole('button',{name:'Добавить фото'})).toBeFocused();
     await capture.getByRole('button',{name:'Добавить фото'}).click();
-    await source.getByRole('button',{name:'Встроенная камера',exact:true}).click();
+    await source.getByRole('button',{name:'Сделать фото',exact:true}).click();
     const camera=page.getByRole('dialog',{name:'Камера',exact:true});
     await expect(camera).toBeFocused();
     const shutter=camera.getByRole('button',{name:'Сделать снимок',exact:true});
     await expect(shutter).toBeEnabled();
-    await camera.getByRole('button',{name:'Открыть системную камеру'}).focus();
+    await camera.getByRole('button').last().focus();
     await page.keyboard.press('Tab');
     await expect(button(page,'Обратная связь')).toBeFocused();
     await page.keyboard.press('Enter');
@@ -234,7 +234,7 @@ test('capture stack, keyboard focus, touch dismissal and reduced motion', async 
     await feedback.getByRole('textbox').fill('Синтетический отзыв');
     await evidence(page,info,'camera-feedback');
     await feedback.getByRole('button',{name:'Закрыть'}).click();
-    await expect(camera.getByRole('button',{name:'Открыть системную камеру'})).toBeFocused();
+    await expect(camera.getByRole('button').last()).toBeFocused();
     await expect(shutter).toBeEnabled();
     await evidence(page,info,'camera');
     await page.setViewportSize({width:844,height:390});

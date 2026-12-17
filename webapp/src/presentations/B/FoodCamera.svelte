@@ -6,7 +6,7 @@
     export let dialogFocus:ReturnType<typeof createDialogFocus>['dialogFocus'];
     export let close:()=>void;
     export let captured:(file:File)=>void;
-    export let nativeCamera:()=>void;
+    export let canContinue: boolean;
     export let gallery:()=>void;
 
     const camera=createCamera();
@@ -41,7 +41,13 @@
     </div>
     <div class="camera-controls">
         {#if photo}
-            <div class="camera-review"><button class="camera-secondary" on:click={retake}>Переснять</button><button class="primary" on:click={()=>{if(photo)captured(photo);}}>Использовать фото</button></div>
+            <div class="camera-review">
+                <button class="camera-secondary" on:click={retake}>Переснять</button>
+                <button class="primary" on:click={() => { if (photo) { captured(photo); close(); } }}>Использовать фото</button>
+            </div>
+            {#if canContinue && ready}
+                <button class="camera-secondary" on:click={() => { if (photo) { captured(photo); retake(); } }}>Добавить и снять ещё</button>
+            {/if}
         {:else}
             {#if ready}
                 <p class="camera-hint">Наведите камеру на блюдо или этикетку</p>
@@ -59,7 +65,6 @@
                     </button>
                 {:else}<span class="camera-icon-spacer"></span>{/if}
             </div>
-            <button class="camera-native" on:click={()=>openExternal(nativeCamera)}>Открыть системную камеру</button>
         {/if}
     </div>
 </div>
@@ -88,10 +93,9 @@
     .camera-zoom{display:flex;flex-direction:row;align-items:center;gap:12px;background:#ffffff0d;border-radius:4px;padding:5px 12px;color:#fff}
     .camera-zoom span{min-width:42px;font-variant-numeric:tabular-nums}
     .camera-zoom input{padding:0;min-height:32px;accent-color:var(--accent);background:transparent;border:0}
-    .camera-secondary,.camera-native{background:transparent;color:#fff;border-color:#ffffff30;font-size:14px}
-    .camera-native{border:0;color:#d4dfd9;min-height:40px;padding:6px}
+    .camera-secondary{background:transparent;color:#fff;border-color:#ffffff30;font-size:14px}
     .camera-review{display:grid;grid-template-columns:1fr 1.5fr;gap:10px}
     @media (hover:hover) {
-        :is(.camera-icon,.camera-secondary,.camera-native,.camera-shutter):not(:disabled):hover{background:#ffffff1a}
+        :is(.camera-icon,.camera-secondary,.camera-shutter):not(:disabled):hover{background:#ffffff1a}
     }
 </style>

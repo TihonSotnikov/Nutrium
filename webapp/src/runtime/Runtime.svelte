@@ -68,7 +68,7 @@
  let profile=writable<Record<string, any>>({zone:deviceZone(),boundary_minute:240});
  let step=writable<number>(0);let preview=writable<Draft | null>(null);let setupLegal=writable<boolean>(false);let pilotIntro=writable<boolean>(false);let editProfile=writable<boolean>(false);let ageSetup=writable<boolean>(false);let profileBase=0;let reviewEdit=writable<boolean>(false);let reviewOriginal:Record<string,any>|null=null;let weightCurrent=writable<boolean>(false);let replaceWeight=writable<boolean>(false);let zoneReturn=0;let viewedEntry=writable<Entry | null>(null);let originalFood=writable<Food | null>(null);let templateMode=writable<boolean>(false);let valueEditor=writable<boolean>(false);let valueIndex=writable<number>(0);let valueBefore:Food|null=null;let reports=writable<any[]>([]);let reportStatus=writable<string>('disabled');let reportPreview=writable<{ start: string; end: string; } | null>(null);let reportListTop=0;
  let weightDialog=writable<boolean>(false);let dateValue=writable<string>('');let entry=writable<Entry | null>(null);let entryDay='';let entryWeight=writable<string>('');let confirmation=writable<Draft | null>(null);
- let inputText=writable<string>('');let photos=writable<{ file: File; url: string; }[]>([]);let cameraInput=writable<HTMLInputElement | undefined>(undefined);let galleryInput=writable<HTMLInputElement | undefined>(undefined);let photoMenu=writable<boolean>(false);let cameraOpen=writable<boolean>(false);let audio:Blob|null=null;let voiceControl=writable<VoiceControlPort | undefined>(undefined);let recording=writable<boolean>(false);let transcribing=writable<boolean>(false);
+ let inputText=writable<string>('');let photos=writable<{ file: File; url: string; }[]>([]);let galleryInput=writable<HTMLInputElement | undefined>(undefined);let photoMenu=writable<boolean>(false);let cameraOpen=writable<boolean>(false);let audio:Blob|null=null;let voiceControl=writable<VoiceControlPort | undefined>(undefined);let recording=writable<boolean>(false);let transcribing=writable<boolean>(false);
  let suspendedCapture:{text:string;photos:typeof $photos;audio:Blob|null;meal:string;started:Date;depth:number}|null=null;
  let items=writable<Food[]>([]);let reviewGroups=writable<Draft[]>([]);let duplicateMeal=writable<Meal | null>(null);let reviewDate='';let correction=writable<string>('');let retrySourceId=writable<string | undefined>(undefined);let manual=writable<boolean>(false);
  let reviewRequest=0;
@@ -536,8 +536,11 @@
    if(platform?.startsWith('android')||(!platform||platform==='unknown'||platform==='web'||platform==='weba'||platform==='webk')&&/Android/i.test(navigator.userAgent))$photoMenu=true;
    else $galleryInput?.click();
  }
- function choosePhoto(source:boolean|'embedded'){$photoMenu=false;if(source==='embedded')$cameraOpen=true;else (source?$cameraInput:$galleryInput)?.click();}
- function chooseSystemPhoto(camera:boolean){$cameraOpen=false;(camera?$cameraInput:$galleryInput)?.click();}
+ function choosePhoto(source:'camera'|'gallery'){
+   $photoMenu=false;
+   $cameraOpen=source==='camera';
+   if(source==='gallery')$galleryInput?.click();
+ }
  function stopRecording(){$voiceControl?.stop();}
  function removePhoto(i:number){URL.revokeObjectURL($photos[i].url);$photos=$photos.filter((_,j)=>i!==j);}
  function entryChanged(values:Food[],original:Food|null){const key=(f:Food)=>JSON.stringify([f.name,f.amount,f.unit,f.basis_amount,f.basis_unit,f.basis.kcal,f.basis.protein,f.basis.fat,f.basis.carbs,f.serving_mass??null,f.density??null,f.item_count??null]);return !original||!values[0]||key(values[0])!==key(original);}
@@ -1577,7 +1580,6 @@
     backdropPressed: backdropPressed,
     boundary: readonly(boundary),
     boundaryRevision: readonly(boundaryRevision),
-    cameraInput: cameraInput,
     cameraOpen: cameraOpen,
     captureDay: readonly(captureDay),
     captureFoodTab: captureFoodTab,
@@ -1707,7 +1709,7 @@
     stack: readonly(stack)
   },
   actions:{
-    acceptValue, addFeedbackImages, addPhotos, ageReview, answerCompleteness, answerHeightReview, answerOffer, applyTargetEditor, askCancel, askClearDiary, askCombineReview, askDeleteAccount, askDeleteEntry, askDeleteSavedMeal, askDiscardRecovery, askSettingsConfirm, cancelConfirmation, cancelGesture, cancelPendingAction, changeBoundary, changeDayStatus, changeNotification, changeNotificationTime, changeReviewDay, changeWeightDay, changeWeightGap, changeWeightRecording, chooseDay, choosePhoto, chooseSystemPhoto, clockParts, closeApp, confirmDraft, confirmFood, confirmPendingAction, createReport, createSavedMeal, dayEnd, dayMove, dayStart, deferSurvey, discardPausedRecognition, dismissCaptureGesture, dismissOffer, dismissUpdate, displayReviewFood, doEntry, editField, editMissing, editReviewAnswer, editSavedMeal, editValue, editableItems, entryChanged, excludeGroup, excludeValue, exportData, finishProfile, finishSurvey, flushSurvey, foodTotal, groupName, init, loadSettings, lockCaptureScroll, logMeal, makePreview, navigate, onBack, openAccess, openAdmin, openCapture, openDiary, openEntry, openGoalField, openManualEntry, openMealPortion, openMeals, openPhotoMenu, openProfile, openProposal, openRecentFood, openReport, openSettings, openSettingsPage, openStats, openTarget, openTargetEditor, openWeight, perform, readyGroup, recognize, removeFeedbackImage, removePhoto, replaceItem, reportError, reportRange, restoreFailedCapture, resumeFoodRecovery, retryRecognition, revealSelectedMeal, reviewAmountKey, saveEditedMeal, saveMeal, saveMealLayout, saveMealSettings, saveStep, screenMotion, movableFeedback, sendFeedback, setSurvey, showFeedback, showReport, startOnboarding, stopRecognitionWaiting, submitWeight, submitWeightEdit, targetPreview, toggleDifficulty, toggleMeal, validItems
+    acceptValue, addFeedbackImages, addPhotos, ageReview, answerCompleteness, answerHeightReview, answerOffer, applyTargetEditor, askCancel, askClearDiary, askCombineReview, askDeleteAccount, askDeleteEntry, askDeleteSavedMeal, askDiscardRecovery, askSettingsConfirm, cancelConfirmation, cancelGesture, cancelPendingAction, changeBoundary, changeDayStatus, changeNotification, changeNotificationTime, changeReviewDay, changeWeightDay, changeWeightGap, changeWeightRecording, chooseDay, choosePhoto, clockParts, closeApp, confirmDraft, confirmFood, confirmPendingAction, createReport, createSavedMeal, dayEnd, dayMove, dayStart, deferSurvey, discardPausedRecognition, dismissCaptureGesture, dismissOffer, dismissUpdate, displayReviewFood, doEntry, editField, editMissing, editReviewAnswer, editSavedMeal, editValue, editableItems, entryChanged, excludeGroup, excludeValue, exportData, finishProfile, finishSurvey, flushSurvey, foodTotal, groupName, init, loadSettings, lockCaptureScroll, logMeal, makePreview, navigate, onBack, openAccess, openAdmin, openCapture, openDiary, openEntry, openGoalField, openManualEntry, openMealPortion, openMeals, openPhotoMenu, openProfile, openProposal, openRecentFood, openReport, openSettings, openSettingsPage, openStats, openTarget, openTargetEditor, openWeight, perform, readyGroup, recognize, removeFeedbackImage, removePhoto, replaceItem, reportError, reportRange, restoreFailedCapture, resumeFoodRecovery, retryRecognition, revealSelectedMeal, reviewAmountKey, saveEditedMeal, saveMeal, saveMealLayout, saveMealSettings, saveStep, screenMotion, movableFeedback, sendFeedback, setSurvey, showFeedback, showReport, startOnboarding, stopRecognitionWaiting, submitWeight, submitWeightEdit, targetPreview, toggleDifficulty, toggleMeal, validItems
   }
  };
 </script>

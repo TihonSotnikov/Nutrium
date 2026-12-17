@@ -7,7 +7,7 @@
     import Icon from './Icon.svelte';
     import type {RendererRuntime} from '../../runtime/contract';
     export let runtime:RendererRuntime;
-    const {cameraInput, captureDay, captureFoodTab, captureSearch, galleryInput, inputText, mealOverride, mealPlan, meals, photos, recentFoods, recording, retrySourceId, selection, templateMode, transcribing, voiceControl, activeDraft, boot, busy, currentDay}=runtime.state;
+    const {captureDay, captureFoodTab, captureSearch, galleryInput, inputText, mealOverride, mealPlan, meals, photos, recentFoods, recording, retrySourceId, selection, templateMode, transcribing, voiceControl, activeDraft, boot, busy, currentDay}=runtime.state;
     const {addPhotos, openManualEntry, openPhotoMenu, openRecentFood, perform, recognize, removePhoto, reportError, revealSelectedMeal, createSavedMeal, editSavedMeal, openMealPortion}=runtime.actions;
 </script>
 {#snippet savedMealRow(meal:Meal)}
@@ -15,7 +15,6 @@
 {/snippet}
 {#if $boot}
         {#if $activeDraft?.processing}<div class="row recognition-progress"><div class="spinner" aria-hidden="true"></div><strong><RecognitionStatus/></strong></div>{:else}{#if $boot.recognition}<Composer bind:this={$voiceControl} bind:text={$inputText} bind:recording={$recording} bind:transcribing={$transcribing} disabled={$busy||!$boot.recognition} voice={$boot.voice} photo={openPhotoMenu} photoHint={$boot.recognition?'Можно прикрепить фото блюда, этикетки или штрихкода.':''} photos={$photos} {removePhoto} submit={()=>perform(()=>recognize())} reportError={reportError}/>{/if}
-        <input aria-label="Камера" hidden type="file" accept="image/*" capture="environment" bind:this={$cameraInput} on:change={e=>{addPhotos(e.currentTarget.files);e.currentTarget.value='';}}/>
         <input aria-label="Галерея" hidden type="file" accept="image/*" multiple bind:this={$galleryInput} on:change={e=>{addPhotos(e.currentTarget.files);e.currentTarget.value='';}}/>
 
         {#if !$boot.recognition}<small>Автоматическое распознавание сейчас недоступно.</small>{/if}{#if !$activeDraft?.processing}<button class="secondary-action" on:click={openManualEntry} disabled={$busy||$recording||$transcribing}>Ввести вручную <Icon name="right" size={16}/></button>{/if}

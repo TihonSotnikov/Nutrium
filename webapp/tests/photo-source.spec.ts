@@ -50,15 +50,10 @@ test('photo source adapts to platform; Android camera, preview, fallback and gal
  await open();await page.evaluate(()=>(window as any).testBack());
  await expect(menu).toHaveCount(0);await expect(input).toHaveValue('Сыр 100 г');
  await open();
- const nativePromise=page.waitForEvent('filechooser');
+ await expect(menu.getByRole('button',{name:'Сделать фото',exact:true})).toBeVisible();
+ await expect(menu.getByRole('button',{name:'Выбрать из галереи',exact:true})).toBeVisible();
+ await expect(menu.locator('.photo-source-option')).toHaveCount(2);
  await menu.getByRole('button',{name:'Сделать фото',exact:true}).click();
- const native=await nativePromise;
- expect(await native.element().getAttribute('capture')).toBe('environment');
- expect(native.isMultiple()).toBe(false);
- await native.setFiles([]);
- await expect(input).toHaveValue('Сыр 100 г');
- await open();
- await menu.getByRole('button',{name:'Встроенная камера',exact:true}).click();
  const cameraScreen=page.getByRole('dialog',{name:'Камера',exact:true});
  const shutter=cameraScreen.getByRole('button',{name:'Сделать снимок',exact:true});
  await expect(shutter).toBeEnabled();
@@ -71,19 +66,31 @@ test('photo source adapts to platform; Android camera, preview, fallback and gal
  await shutter.click();
  await expect(cameraScreen.getByAltText('Сделанное фото')).toBeVisible();
  await expect.poll(()=>cameraScreen.getByAltText('Сделанное фото').evaluate(img=>(img as HTMLImageElement).naturalWidth)).toBe(Math.round(originalWidth/2));
- await expect.poll(()=>cameraScreen.locator('video').evaluate(video=>(video as HTMLVideoElement).srcObject)).toBeNull();
+ const video=cameraScreen.locator('video');
+ const initialStream=await video.evaluateHandle(node=>(node as HTMLVideoElement).srcObject as MediaStream);
  await cameraScreen.getByRole('button',{name:'Переснять',exact:true}).click();
  await expect(shutter).toBeEnabled();
- await expect(zoom).toHaveValue('1');
+ await expect(zoom).toHaveValue('2');
+ expect(await video.evaluate((node,initial)=>(node as HTMLVideoElement).srcObject===initial,initialStream)).toBe(true);
  await shutter.click();
+ await cameraScreen.getByRole('button',{name:'Добавить и снять ещё',exact:true}).click();
+ await expect(shutter).toBeEnabled();
+ expect(await video.evaluate((node,initial)=>(node as HTMLVideoElement).srcObject===initial,initialStream)).toBe(true);
+ await shutter.click();
+ // Backgrounding releases the stream even while a photo preview is open.
+ await expect(cameraScreen.getByAltText('Сделанное фото')).toBeVisible();
+ await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+ await expect(cameraScreen.getByAltText('Сделанное фото')).toBeVisible();
+ expect(await initialStream.evaluate(stream=>stream.getTracks().map(track=>track.readyState))).toEqual(['ended']);
+ await expect(cameraScreen.getByRole('button',{name:'Добавить и снять ещё',exact:true})).toHaveCount(0);
  await cameraScreen.getByRole('button',{name:'Использовать фото',exact:true}).click();
  await expect(cameraScreen).toHaveCount(0);
- await expect(capture.getByAltText('Фото еды')).toHaveCount(1);
- await open();await menu.getByRole('button',{name:'Встроенная камера',exact:true}).click();
+ await expect(capture.getByAltText('Фото еды')).toHaveCount(2);
+ await open();await menu.getByRole('button',{name:'Сделать фото',exact:true}).click();
  await expect(shutter).toBeEnabled();
  await page.evaluate(()=>(window as any).testBack());
  await expect(cameraScreen).toHaveCount(0);
- await expect(capture.getByAltText('Фото еды')).toHaveCount(1);
+ await expect(capture.getByAltText('Фото еды')).toHaveCount(2);
  // Simulate an Android WebView exposing hardware zoom and two distinct cameras.
  // The underlying synthetic video remains real, so switching also tests track cleanup.
  await page.evaluate(()=>{
@@ -104,7 +111,7 @@ test('photo source adapts to platform; Android camera, preview, fallback and gal
      return stream;
    };
  });
- await open();await menu.getByRole('button',{name:'Встроенная камера',exact:true}).click();
+ await open();await menu.getByRole('button',{name:'Сделать фото',exact:true}).click();
  await expect(shutter).toBeEnabled();
  await expect(zoom).toHaveAttribute('max','4');
  await zoom.fill('2');
@@ -116,19 +123,19 @@ test('photo source adapts to platform; Android camera, preview, fallback and gal
  expect(await page.evaluate(()=>(window as any).cameraTest.tracks[0].readyState)).toBe('ended');
  await cameraScreen.getByRole('button',{name:'Закрыть камеру',exact:true}).click();
  await expect.poll(()=>page.evaluate(()=>(window as any).cameraTest.tracks[1].readyState)).toBe('ended');
- // A WebView that denies camera permission still has an explicit native fallback.
+ // A WebView that denies camera permission still has a gallery fallback.
  await page.evaluate(()=>{
    navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('Denied','NotAllowedError');};
  });
- await open();await menu.getByRole('button',{name:'Встроенная камера',exact:true}).click();
+ await open();await menu.getByRole('button',{name:'Сделать фото',exact:true}).click();
  await expect(cameraScreen.getByText('Не удалось открыть камеру.',{exact:false})).toBeVisible();
  const cameraPromise=page.waitForEvent('filechooser');
- await cameraScreen.getByRole('button',{name:'Открыть системную камеру',exact:true}).click();
+ await cameraScreen.getByRole('button',{name:'Выбрать из галереи',exact:true}).click();
  const camera=await cameraPromise;
- expect(await camera.element().getAttribute('capture')).toBe('environment');
- expect(camera.isMultiple()).toBe(false);
+ expect(await camera.element().getAttribute('capture')).toBeNull();
+ expect(camera.isMultiple()).toBe(true);
  await camera.setFiles(photo);
- await expect(capture.getByAltText('Фото еды')).toHaveCount(2);
+ await expect(capture.getByAltText('Фото еды')).toHaveCount(3);
  await open();
  const galleryPromise=page.waitForEvent('filechooser');
  await menu.getByRole('button',{name:'Выбрать из галереи',exact:true}).click();
@@ -136,8 +143,8 @@ test('photo source adapts to platform; Android camera, preview, fallback and gal
  expect(await gallery.element().getAttribute('capture')).toBeNull();
  expect(gallery.isMultiple()).toBe(true);
  await gallery.setFiles([photo,{...photo,name:'second.png'}]);
- await expect(capture.getByAltText('Фото еды')).toHaveCount(4);
+ await expect(capture.getByAltText('Фото еды')).toHaveCount(5);
  await open();await menu.getByRole('button',{name:'Отмена',exact:true}).click();
- await expect(capture.getByAltText('Фото еды')).toHaveCount(4);
+ await expect(capture.getByAltText('Фото еды')).toHaveCount(5);
  await expect(input).toHaveValue('Сыр 100 г');
 });

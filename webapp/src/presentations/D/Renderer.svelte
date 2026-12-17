@@ -51,7 +51,7 @@
  export let runtime:RendererRuntime;
  onDestroy(clearDialogTrigger);
  const {
-   accountDeleted, adminRows, ageSetup, backdropPressed, boundary, boundaryRevision, cameraInput,
+   accountDeleted, adminRows, ageSetup, backdropPressed, boundary, boundaryRevision,
    cameraOpen, captureDay, captureFoodTab, capturePanel, captureSearch, collapsedMeals,
    confirmAction, confirmation, correction, dateValue, destinationLoading, displayScreen,
    duplicateMeal, editProfile, editingMeal, energy, entry, entryWeight, expenditureHelp,
@@ -92,7 +92,7 @@
    acceptValue, addFeedbackImages, addPhotos, ageReview, answerHeightReview, answerOffer,
    applyTargetEditor, askCancel, askClearDiary, askCombineReview, askDeleteAccount, askDeleteEntry, askDeleteSavedMeal,
    askDiscardRecovery, askSettingsConfirm, cancelConfirmation, cancelGesture, cancelPendingAction, changeBoundary, changeNotification, changeNotificationTime, changeReviewDay, changeWeightDay, changeWeightGap, changeWeightRecording, chooseDay,
-   choosePhoto, chooseSystemPhoto, clockParts, closeApp, confirmDraft, confirmFood, confirmPendingAction,
+   choosePhoto, clockParts, closeApp, confirmDraft, confirmFood, confirmPendingAction,
    createReport, createSavedMeal, dayEnd, dayMove, dayStart, deferSurvey, discardPausedRecognition,
    dismissCaptureGesture, dismissOffer, dismissUpdate, displayReviewFood, doEntry, editField, editMissing,
    editReviewAnswer, editSavedMeal, editValue, editableItems, entryChanged, excludeGroup, excludeValue,
@@ -160,7 +160,6 @@
         {:else}
           <p class="notice">Автоматическое распознавание сейчас недоступно.</p>
         {/if}
-        <input aria-label="Камера" hidden type="file" accept="image/*" capture="environment" bind:this={$cameraInput} on:change={e=>{addPhotos(e.currentTarget.files);e.currentTarget.value='';}}/>
         <input aria-label="Галерея" hidden type="file" accept="image/*" multiple bind:this={$galleryInput} on:change={e=>{addPhotos(e.currentTarget.files);e.currentTarget.value='';}}/>
 
           <div class="capture-alternatives" class:capture-locked={$recording||$transcribing} inert={$recording||$transcribing}>
@@ -616,13 +615,13 @@
 {#if $boot&&$screen==='capture'&&$photoMenu}
 <div class="overlay" transition:dialogFade><div data-nutrium-surface="sheet" class="sheet stack photo-source-sheet" use:dialogFocus={onBack} role="dialog" aria-modal="true" aria-label="Добавить фотографию">
   <div class="row spread"><h2>Добавить фотографию</h2><button class="quiet" aria-label="Отмена" on:click={()=>$photoMenu=false}><Icon name="close" size={19}/></button></div>
-  <button class="photo-source-option" on:click={()=>choosePhoto(true)}><span class="photo-source-icon"><Icon name="camera" size={23}/></span><span class="grow">Сделать фото</span><Icon name="next" size={17}/></button>
-  <button class="photo-source-option" on:click={()=>choosePhoto(false)}><span class="photo-source-icon"><Icon name="gallery" size={23}/></span><span class="grow">Выбрать из галереи</span><Icon name="next" size={17}/></button>
-                <button class="photo-source-option" on:click={()=>choosePhoto('embedded')}><span class="photo-source-icon"><Icon name="camera" size={23}/></span><span class="grow">Встроенная камера</span><Icon name="next" size={17}/></button>{@render dialogFeedback()}
+  <button class="photo-source-option" on:click={()=>choosePhoto('camera')}><span class="photo-source-icon"><Icon name="camera" size={23}/></span><span class="grow">Сделать фото</span><Icon name="next" size={17}/></button>
+  <button class="photo-source-option" on:click={()=>choosePhoto('gallery')}><span class="photo-source-icon"><Icon name="gallery" size={23}/></span><span class="grow">Выбрать из галереи</span><Icon name="next" size={17}/></button>
+{@render dialogFeedback()}
 </div></div>
 {/if}
 {#if $boot&&$screen==='capture'&&$cameraOpen}
-  <FoodCamera close={()=>$cameraOpen=false} captured={file=>{addPhotos([file]);$cameraOpen=false;}} nativeCamera={()=>chooseSystemPhoto(true)} gallery={()=>chooseSystemPhoto(false)}/>
+  <FoodCamera close={()=>$cameraOpen=false} captured={file=>addPhotos([file])} canContinue={$photos.length<7} gallery={()=>choosePhoto('gallery')}/>
 {/if}
 {#each $toast ? [$toast] : [] as message (message)}
   <div class="app-banner" class:banner-error={$toastError} class:over-dialog={pageCovered} in:bannerEnter={{duration:motion.bannerDuration}} out:bannerExit={{duration:motion.bannerDuration}}>

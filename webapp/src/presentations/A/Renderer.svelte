@@ -45,7 +45,6 @@
         accountDeleted,
         ageSetup,
         backdropPressed,
-        cameraInput,
         cameraOpen,
         captureDay,
         captureFoodTab,
@@ -172,7 +171,6 @@
         changeReviewDay,
         chooseDay,
         choosePhoto,
-        chooseSystemPhoto,
         clockParts,
         closeApp,
         confirmDraft,
@@ -367,18 +365,6 @@
                 submit={() => perform(() => recognize())}
                 {reportError}
             />{/if}
-            <input
-                aria-label="Камера"
-                hidden
-                type="file"
-                accept="image/*"
-                capture="environment"
-                bind:this={$cameraInput}
-                on:change={(e) => {
-                    addPhotos(e.currentTarget.files);
-                    e.currentTarget.value = '';
-                }}
-            />
             <input
                 aria-label="Галерея"
                 hidden
@@ -1835,7 +1821,7 @@
                         <button class="icon-button" aria-label="Отмена" on:click={() => ($photoMenu = false)}><Icon name="close" /></button>
                     </div>
                 </div>
-                <button class="photo-source-option" on:click={() => choosePhoto(true)}
+                <button class="photo-source-option" on:click={() => choosePhoto('camera')}
                     ><span class="photo-source-icon"
                         ><svg
                             width="23"
@@ -1849,7 +1835,7 @@
                         ></span
                     ><span class="grow">Сделать фото</span><span aria-hidden="true">›</span></button
                 >
-                <button class="photo-source-option" on:click={() => choosePhoto(false)}
+                <button class="photo-source-option" on:click={() => choosePhoto('gallery')}
                     ><span class="photo-source-icon"
                         ><svg
                             width="23"
@@ -1868,32 +1854,16 @@
                         ></span
                     ><span class="grow">Выбрать из галереи</span><span aria-hidden="true">›</span></button
                 >
-                <button class="photo-source-option" on:click={() => choosePhoto('embedded')}
-                    ><span class="photo-source-icon"
-                        ><svg
-                            width="23"
-                            height="23"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="1.7"
-                            stroke-linejoin="round"
-                            ><path d="M3 7h4l2-3h6l2 3h4v13H3Z" /><circle cx="12" cy="13" r="4" /></svg
-                        ></span
-                    ><span class="grow">Встроенная камера</span><span aria-hidden="true">›</span></button
-                >
+
             </div>
         </div>
     {/if}
     {#if $boot && $screen === 'capture' && $cameraOpen}
         <FoodCamera
             close={() => ($cameraOpen = false)}
-            captured={(file) => {
-                addPhotos([file]);
-                $cameraOpen = false;
-            }}
-            nativeCamera={() => chooseSystemPhoto(true)}
-            gallery={() => chooseSystemPhoto(false)}
+            captured={(file) => addPhotos([file])}
+            canContinue={$photos.length < 7}
+            gallery={() => choosePhoto('gallery')}
         />
     {/if}
     {#each $toast ? [$toast] : [] as message (message)}

@@ -1,5 +1,6 @@
 import {tick} from 'svelte';
 import {readonly,writable} from 'svelte/store';
+import {telegram} from '../runtime/state';
 
 /** Owns camera permissions, stream, zoom, captured photo and cleanup. */
 export function createCamera(){
@@ -49,7 +50,7 @@ export function createCamera(){
                 audio:false,
                 video:{width:{ideal:1920},height:{ideal:1440},...(deviceId?{deviceId:{exact:deviceId}}:{facingMode:{ideal:'environment'}})}
             });
-            if(destroyed||id!==request||document.hidden){granted.getTracks().forEach(track=>track.stop());if(id===request&&!destroyed)cameraFailed();return;}
+            if(destroyed||id!==request||document.hidden||telegram?.isActive===false){granted.getTracks().forEach(track=>track.stop());if(id===request&&!destroyed)cameraFailed();return;}
             stream=granted;
             const track=stream.getVideoTracks()[0];
             if(!track)throw new Error('No video track');
@@ -99,7 +100,7 @@ export function createCamera(){
         ready=!!stream&&videoWidth>0&&videoHeight>0;publish();
     }
     async function takePhoto(){
-        if(!ready||shooting||zoomBusy||!video.videoWidth)return;
+        if(!ready||shooting||zoomBusy||photo||!video.videoWidth)return;
         const id=request;
         shooting=true;publish();
         try{
@@ -115,17 +116,30 @@ export function createCamera(){
             if(!blob?.size||blob.size>12*1024*1024)throw new Error('Invalid photo');
             photo=new File([blob],'nutrium-photo.jpg',{type:'image/jpeg'});
             previewUrl=URL.createObjectURL(photo);
-            ++request;release();shooting=false;publish();
+            shooting=false;publish();
         }catch{
             if(id===request&&!destroyed){shooting=false;error='Не удалось сделать снимок. Попробуйте ещё раз.';publish();}
         }
     }
-    function retake(){clearPreview();void start(activeId||undefined);}
+    function retake(){clearPreview();}
     function openExternal(picker:()=>void){
         ++request;release();picker();
     }
-    function interrupt(){if(document.hidden&&!photo){++request;release();loading=false;shooting=false;error='Камера приостановлена.';publish();}}
-    document.addEventListener('visibilitychange',interrupt);
-    function destroy(){document.removeEventListener('visibilitychange',interrupt);destroyed=true;++request;release();clearPreview();}
+    function pause(){
+        if(!stream&&!loading)return;
+        ++request;
+        loading=false;shooting=false;error='Камера приостановлена.';
+        release();
+    }
+    function visibilityChanged(){if(document.hidden)pause();}
+    document.addEventListener('visibilitychange',visibilityChanged);
+    window.addEventListener('pagehide',pause);
+    telegram?.onEvent?.('deactivated',pause);
+    function destroy(){
+        document.removeEventListener('visibilitychange',visibilityChanged);
+        window.removeEventListener('pagehide',pause);
+        telegram?.offEvent?.('deactivated',pause);
+        destroyed=true;++request;release();clearPreview();
+    }
     return {state:readonly(state),attachVideo,start,setZoom,updateFrame,takePhoto,retake,openExternal,destroy};
 }

@@ -297,7 +297,7 @@ test('touch navigation, motion frames and media cancellation', async ({page}) =>
     await sheet.getByRole('button', {name: 'Отменить запись'}).click();
     await expect(sheet.getByLabel('Опишите еду')).toBeVisible();
     await sheet.getByRole('button', {name: 'Добавить фото'}).click();
-    await button(page, 'Встроенная камера').click();
+    await button(page, 'Сделать фото').click();
     const camera = page.getByRole('dialog', {name: 'Камера', exact: true});
     await expect(camera).toBeFocused();
     const shutter = camera.getByRole('button', {name: 'Сделать снимок'});

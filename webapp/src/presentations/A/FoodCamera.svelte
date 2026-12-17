@@ -5,7 +5,7 @@
     import { createCamera } from '../../platform/camera';
     export let close: () => void;
     export let captured: (file: File) => void;
-    export let nativeCamera: () => void;
+    export let canContinue: boolean;
     export let gallery: () => void;
 
     const camera = createCamera();
@@ -88,13 +88,12 @@
     <div class="camera-controls">
         {#if photo}
             <div class="camera-review">
-                <button class="camera-secondary" on:click={retake}>Переснять</button><button
-                    class="primary"
-                    on:click={() => {
-                        if (photo) captured(photo);
-                    }}>Использовать фото</button
-                >
+                <button class="camera-secondary" on:click={retake}>Переснять</button>
+                <button class="primary" on:click={() => { if (photo) { captured(photo); close(); } }}>Использовать фото</button>
             </div>
+            {#if canContinue && ready}
+                <button class="camera-secondary" on:click={() => { if (photo) { captured(photo); retake(); } }}>Добавить и снять ещё</button>
+            {/if}
         {:else}
             {#if ready}
                 <p class="camera-hint">Наведите камеру на блюдо или этикетку</p>
@@ -171,9 +170,6 @@
                     </button>
                 {:else}<span class="camera-icon-spacer"></span>{/if}
             </div>
-            <button class="camera-native" on:click={() => openExternal(nativeCamera)}
-                >Открыть системную камеру</button
-            >
         {/if}
     </div>
 </div>
@@ -334,18 +330,11 @@
         background: transparent;
         border: 0;
     }
-    .camera-secondary,
-    .camera-native {
+    .camera-secondary {
         background: transparent;
         color: #fff;
         border-color: #ffffff30;
         font-size: 14px;
-    }
-    .camera-native {
-        border: 0;
-        color: #e9e0d1;
-        min-height: 40px;
-        padding: 6px;
     }
     .camera-review {
         display: grid;

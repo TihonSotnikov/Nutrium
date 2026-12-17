@@ -114,13 +114,13 @@ test('ledger, capture, settings, statistics and appearance isolation',async({pag
     const source=page.getByRole('dialog',{name:'Добавить фотографию'});
     await expect(source).toBeFocused();
     await page.keyboard.press('Shift+Tab');
-    await expect(source.getByRole('button',{name:'Встроенная камера'})).toBeFocused();
+    await expect(source.getByRole('button',{name:'Выбрать из галереи'})).toBeFocused();
     await shot(page,info,'photo-source');
     await page.keyboard.press('Escape');
     await expect(source).toHaveCount(0);
     await expect(capture.getByRole('button',{name:'Добавить фото',exact:true})).toBeFocused();
     await capture.getByRole('button',{name:'Добавить фото',exact:true}).click();
-    await source.getByRole('button',{name:'Встроенная камера',exact:true}).click();
+    await source.getByRole('button',{name:'Сделать фото',exact:true}).click();
     const camera=page.getByRole('dialog',{name:'Камера',exact:true});
     await expect(camera.getByRole('button',{name:'Сделать снимок'})).toBeEnabled();
     await camera.getByRole('button',{name:'Сделать снимок'}).click();

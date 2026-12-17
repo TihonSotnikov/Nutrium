@@ -13,7 +13,6 @@ export interface RendererState {
   backdropPressed: Writable<boolean>;
   boundary: Readable<string>;
   boundaryRevision: Readable<number>;
-  cameraInput: Writable<HTMLInputElement | undefined>;
   cameraOpen: Writable<boolean>;
   captureDay: Readable<string | undefined>;
   captureFoodTab: Writable<"recent" | "saved">;
@@ -171,8 +170,7 @@ export interface RendererActions {
   changeWeightGap: (enabled: boolean) => Promise<void | undefined>;
   changeWeightRecording: (enabled: boolean) => void;
   chooseDay: (day: string) => Promise<void | undefined>;
-  choosePhoto: (source: boolean | 'embedded') => void;
-  chooseSystemPhoto: (camera: boolean) => void;
+  choosePhoto: (source: 'camera' | 'gallery') => void;
   clockParts: (value: string) => { hour: number; minute: number; };
   closeApp: () => void;
   confirmDraft: () => Promise<void>;
