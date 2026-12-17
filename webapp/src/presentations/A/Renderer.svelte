@@ -1098,6 +1098,10 @@
                                         >Повторить распознавание</button
                                     >{/if}{#if $submittedSource?.id === group.id && !$submittedSource.correction}<button
                                         on:click={restoreFailedCapture}>Изменить описание и фото</button
+                                    >{/if}{#if !$viewedEntry && $reviewGroups.length > 1 && !values.length && !group.question && !group.pending && group.candidate_hint}<button
+                                        disabled={$busy || $recording || $transcribing}
+                                        on:click={() => perform(() => excludeGroup(group))}
+                                        >Пропустить это блюдо</button
                                     >{/if}{/if}
                             {#each group.issues || [] as issue}<p class="notice">{issue}</p>{/each}
                             {#if group.ambiguous_days?.length}<div class="stack">
