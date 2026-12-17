@@ -617,14 +617,14 @@
  }
  function askCancel(){if(emptyManual($items,$manual,$templateMode,$viewedEntry,$activeDraft,$reviewGroups,$reviewAmounts,$correction,reviewDate)){void perform(leaveReview);return;}$confirmAction={title:'Отменить запись?',destructive:true,description:'Несохранённые изменения будут потеряны.',run:leaveReview};}
  async function excludeGroup(group:Draft){
-   $reviewAmounts=Object.fromEntries(Object.entries($reviewAmounts).filter(([k])=>!k.startsWith(group.id+':')));
    if($reviewGroups.length<2||$reviewLoading)return;
-   {
-     if(group.id!==get(activeDraft)?.id)await persistReview(true);
-     await api('draft_cancel',{id:group.id,version:group.version});
-     const remaining=(await api<Draft[]>('drafts')).filter(d=>d.kind===group.kind);
-     if(remaining.length)await showDraft(remaining.find(d=>d.id===get(activeDraft)?.id)||remaining[0]);else await leaveReview();
-   }
+   const isActive=group.id===get(activeDraft)?.id;
+   if(!isActive)await persistReview(true);
+   await api('draft_cancel',{id:group.id,version:group.version});
+   $reviewAmounts=Object.fromEntries(Object.entries($reviewAmounts).filter(([k])=>!k.startsWith(group.id+':')));
+   if(isActive){$valueEditor=false;valueBefore=null;}
+   $reviewGroups=$reviewGroups.filter(d=>d.id!==group.id);
+   await showDraft($reviewGroups.find(d=>d.id===get(activeDraft)?.id)||$reviewGroups[0]);
  }
  async function excludeItem(index:number){
    if($reviewLoading||$recording||$transcribing)return;

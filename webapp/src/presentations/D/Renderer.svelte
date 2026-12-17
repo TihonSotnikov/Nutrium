@@ -392,7 +392,11 @@
   </form>
  {:else if $screen==='review'}
   {#if $valueEditor&&$items[$valueIndex]}
-    <div class="panel stack"><h2>Редактировать</h2>{#if $activeDraft?.question}<p class="food-warning">{$activeDraft.question}</p>{/if}{#each $activeDraft?.uncertainty||[] as note}<p class="food-warning">⚠ {note}</p>{/each}{#if $manual&&!$activeDraft&&!$viewedEntry&&!$editingMeal}<ManualFoodFields food={$items[$valueIndex]} changed={f=>replaceItem($valueIndex,f)}/>{:else}<FoodFields food={$items[$valueIndex]} changed={f=>replaceItem($valueIndex,f)} estimatedFields={($activeDraft?.pending?.estimated_fields||$activeDraft?.label_source?.estimated_fields||[]) as string[]}/>{/if}<button class="primary" disabled={$busy} on:click={()=>perform(acceptValue)}>Готово</button></div>
+    <div class="panel stack"><h2>Редактировать</h2>{#if $activeDraft?.question}<p class="food-warning">{$activeDraft.question}</p>{/if}{#each $activeDraft?.uncertainty||[] as note}<p class="food-warning">⚠ {note}</p>{/each}{#if $manual&&!$activeDraft&&!$viewedEntry&&!$editingMeal}<ManualFoodFields food={$items[$valueIndex]} changed={f=>replaceItem($valueIndex,f)}/>{:else}<FoodFields food={$items[$valueIndex]} changed={f=>replaceItem($valueIndex,f)} estimatedFields={($activeDraft?.pending?.estimated_fields||$activeDraft?.label_source?.estimated_fields||[]) as string[]}/>{/if}<button class="primary" disabled={$busy} on:click={()=>perform(acceptValue)}>Готово</button>
+      {#if !$viewedEntry && $reviewGroups.length > 1 && $activeDraft && ($activeDraft.pending || $activeDraft.question || $activeDraft.manual_input)}
+        {@const group = $activeDraft}
+        <button disabled={$busy || $recording || $transcribing} on:click={() => perform(() => excludeGroup(group))}>Пропустить это блюдо</button>
+      {/if}</div>
   {:else if $reviewLoading||$activeDraft?.processing}
     <div class="panel center"><div class="spinner"></div><h2><RecognitionStatus correction={!!$submittedSource?.correction}/></h2><button on:click={askCancel}>Отменить</button></div>
   {:else}
@@ -418,7 +422,10 @@
           {@const values=active?$items:editableItems(group)}
           {#each values as item,i}{@render foodCard(item,i,group)}{/each}
           {#if !values.length&&(!group.error||group.question||group.pending)}
-            <div class="panel stack"><div class="row spread"><h2>{groupName(group)}</h2>{#if !$viewedEntry&&($reviewGroups.length>1||$items.length>1)}<button class="quiet remove-food" aria-label={'Исключить '+groupName(group)} on:click={()=>perform(()=>$reviewGroups.length>1?excludeGroup(group):Promise.resolve(askCancel()))}><Icon name="close" size={19}/></button>{/if}</div>{#if group.question}<p class="food-warning">⚠ {group.question}</p>{/if}<button on:click={()=>perform(()=>editMissing(group))}>Редактировать <span aria-hidden="true">›</span></button></div>
+            <div class="panel stack"><h2>{groupName(group)}</h2>{#if group.question}<p class="food-warning">⚠ {group.question}</p>{/if}<button on:click={()=>perform(()=>editMissing(group))}>Редактировать <span aria-hidden="true">›</span></button>
+              {#if !$viewedEntry && $reviewGroups.length > 1}
+                <button disabled={$busy || $recording || $transcribing} on:click={() => perform(() => excludeGroup(group))}>Пропустить это блюдо</button>
+              {/if}</div>
           {/if}
           {#if group.error}<p class="food-warning">{group.error}</p>{#if group.retry_available&&!group.error.includes('Сфотографируйте этикетку с пищевой ценностью.')&&!group.error.includes('Разделите фото или список')}<button disabled={$busy||$recording||$transcribing} on:click={()=>perform(()=>retryRecognition(group))}>Повторить распознавание</button>{/if}{#if $submittedSource?.id===group.id&&!$submittedSource.correction}<button on:click={restoreFailedCapture}>Изменить описание и фото</button>{/if}{/if}
           {#each group.issues||[] as issue}<p class="notice">{issue}</p>{/each}

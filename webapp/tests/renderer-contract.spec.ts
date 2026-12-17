@@ -990,3 +990,47 @@ test('admin panel filters and inspection work in A through D',async({page})=>{
  await button(page,'Настройки').click();
  await expect(button(page,'Админ-панель')).toHaveCount(0);
 });
+
+test('skip an incomplete food from its editor and save the remaining batch',async({page})=>{
+ const {api}=await fixture(page,70174,'C');
+ const readyNames=['Рис','Овощи','Салат'];
+ const question='Укажите пищевую ценность шашлыка.';
+ let incompleteId='';
+ await page.route('**/api',async route=>{
+   const body=route.request().postDataJSON();
+   if(body.action==='recognize'){
+     for(const name of readyNames)await api('new_food',{items:[{...food,name}],day:body.data.day});
+     const draft=await api('new_food',{items:[{...food,name:'Шашлык'}],day:body.data.day});
+     incompleteId=draft.id;
+     await route.fulfill({json:{generation:body.generation,result:{...draft,items:[],question}}});
+   }else if(body.action==='drafts'&&incompleteId){
+     const response=await route.fetch();
+     const json=await response.json();
+     json.result=json.result.map((draft:any)=>draft.id===incompleteId?{...draft,items:[],question}:draft);
+     await route.fulfill({response,json});
+   }else if(body.action==='draft_cancel'){
+     expect(body.data.id).toBe(incompleteId);
+     await route.continue();
+   }else await route.fallback();
+ });
+ await button(page,'Записать еду').click();
+ const capture=page.getByRole('dialog',{name:'Запись еды'});
+ await capture.getByLabel('Опишите еду').fill('Рис, овощи, салат и шашлык');
+ await capture.getByRole('button',{name:'Отправить',exact:true}).click();
+ await expect(page.getByText(question,{exact:true})).toBeVisible();
+ for(const renderer of ['neutral','A','B','D','C']){
+   await switchRenderer(page,renderer);
+   await expect(button(page,'Пропустить это блюдо')).toBeVisible();
+ }
+ await button(page,'Пропустить это блюдо').click();
+ await expect(button(page,'Пропустить это блюдо')).toHaveCount(0);
+ for(const name of readyNames)await expect(page.getByRole('heading',{name,exact:true})).toBeVisible();
+ const before=await api('diary');
+ expect(before.entries.filter((entry:any)=>readyNames.includes(entry.data.name))).toHaveLength(0);
+ await button(page,'Записать всё').click();
+ await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
+ const after=await api('diary');
+ expect(after.entries.map((entry:any)=>entry.data.name).filter((name:string)=>readyNames.includes(name)).sort()).toEqual([...readyNames].sort());
+ expect(after.entries.map((entry:any)=>entry.data.name)).not.toContain('Шашлык');
+ expect(await api('drafts')).toEqual([]);
+});

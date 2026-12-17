@@ -995,6 +995,13 @@
                     />{/if}<button class="primary" disabled={$busy} on:click={() => perform(acceptValue)}
                         >Готово</button
                     >
+                    {#if !$viewedEntry && $reviewGroups.length > 1 && $activeDraft && ($activeDraft.pending || $activeDraft.question || $activeDraft.manual_input)}
+                        {@const group = $activeDraft}
+                        <button
+                            disabled={$busy || $recording || $transcribing}
+                            on:click={() => perform(() => excludeGroup(group))}>Пропустить это блюдо</button
+                        >
+                    {/if}
                 </div>
             {:else if $reviewLoading || $activeDraft?.processing}
                 <div class="panel center">
@@ -1070,24 +1077,18 @@
                             {#each values as item, i}{@render foodCard(item, i, group)}{/each}
                             {#if !values.length && (!group.error || group.question || group.pending)}
                                 <div class="panel stack">
-                                    <div class="row spread">
-                                        <h2>{groupName(group)}</h2>
-                                        {#if !$viewedEntry && ($reviewGroups.length > 1 || $items.length > 1)}<button
-                                                class="quiet remove-food"
-                                                aria-label={'Исключить ' + groupName(group)}
-                                                on:click={() =>
-                                                    perform(() =>
-                                                        $reviewGroups.length > 1
-                                                            ? excludeGroup(group)
-                                                            : Promise.resolve(askCancel()),
-                                                    )}>×</button
-                                            >{/if}
-                                    </div>
+                                    <h2>{groupName(group)}</h2>
                                     {#if group.question}<p class="food-warning">
                                             ⚠ {group.question}
                                         </p>{/if}<button on:click={() => perform(() => editMissing(group))}
                                         >Редактировать <span aria-hidden="true">›</span></button
                                     >
+                                    {#if !$viewedEntry && $reviewGroups.length > 1}
+                                        <button
+                                            disabled={$busy || $recording || $transcribing}
+                                            on:click={() => perform(() => excludeGroup(group))}>Пропустить это блюдо</button
+                                        >
+                                    {/if}
                                 </div>
                             {/if}
                             {#if group.error}<p class="food-warning">{group.error}</p>
