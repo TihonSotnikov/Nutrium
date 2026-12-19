@@ -6,6 +6,7 @@
 
  export let compact=false;
  export let estimatedFields:string[]=[];
+ let amountInput: string | undefined;
  let error='';let rebased=false;let conversionSource:Food|null=null;let requestDensity=false;
  function change(key:keyof Food,value:unknown){
    const next=canonicalBasis({...food,[key]:value});
@@ -43,7 +44,12 @@
 </script>
 <div class="stack food-fields" class:compact>
  <label class="basis-row"><span>Название</span><input class:needs-review={!food.name.trim()||["нет названия","продукт с этикетки","продукт по штрихкоду"].includes(food.name.toLowerCase())} value={food.name} maxlength="120" on:input={e=>change('name',e.currentTarget.value)}/></label>
- <div class="basis-row"><span>Количество</span><span class="row"><input class:needs-review={!Number.isFinite(food.amount)||food.amount<=0} aria-label="Количество" inputmode="decimal" value={display(food.amount)} on:change={e=>changeNumber('amount',e.currentTarget.value)}/><select aria-label="Единица" value={food.unit} on:change={e=>changeUnit(e.currentTarget.value as Food['unit'])}>{#each Object.entries(units) as [key,label]}<option value={key}>{label}</option>{/each}</select></span></div>
+ <div class="basis-row"><span>Количество</span><span class="row"><input class:needs-review={!Number.isFinite(food.amount)||food.amount<=0} aria-label="Количество" inputmode="decimal" value={amountInput ?? display(food.amount)}
+   on:input={e=>{
+     amountInput=e.currentTarget.value;
+     changeNumber('amount',amountInput);
+   }}
+   on:blur={()=>{amountInput=undefined;}}/><select aria-label="Единица" value={food.unit} on:change={e=>changeUnit(e.currentTarget.value as Food['unit'])}>{#each Object.entries(units) as [key,label]}<option value={key}>{label}</option>{/each}</select></span></div>
  {#if food.unit==='serving'||food.basis_unit==='serving'}<label class="basis-row"><span>Вес порции, г</span><input inputmode="decimal" value={display(food.serving_mass)} on:change={e=>changeNumber('serving_mass',e.currentTarget.value)}/></label>{/if}
  {#if requestDensity||food.unit!==food.basis_unit&&(food.unit==='ml'||food.basis_unit==='ml')}<label class="basis-row"><span>Плотность, г/мл (необязательно)</span><input inputmode="decimal" value={display(food.density)} on:change={e=>changeNumber('density',e.currentTarget.value)}/></label>{/if}
  {#if rebased}<small class="field-hint">Перевод между единицами неизвестен. Сохранены введённые КБЖУ для указанного количества в новой единице. Проверьте их перед сохранением.</small>{#if conversionSource&&!requestDensity}<button type="button" class="quiet" on:click={()=>requestDensity=true}>Пересчитать по плотности</button>{/if}{/if}

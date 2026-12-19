@@ -151,8 +151,16 @@ test('synthetic Telegram launch, onboarding, reviewed food, repeat, settings and
  await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
  await page.getByRole('button',{name:/Тестовый обед/}).click();
  await page.getByText('Редактировать',{exact:true}).click();
- await page.getByLabel('Количество',{exact:true}).fill('500');
- await page.getByLabel('Количество',{exact:true}).press('Tab');
+ const editQuantity=page.getByLabel('Количество',{exact:true});
+ await editQuantity.fill('500,');
+ await expect(editQuantity).toHaveValue('500,');
+ await editQuantity.press('5');
+ await expect(page.getByLabel('Калории, ккал',{exact:true})).toHaveValue('640.6');
+ await editQuantity.fill('500');
+ await expect(editQuantity).toBeFocused();
+ for(const [label,value] of [['Калории, ккал','640'],['Белки, г','24'],['Жиры, г','16'],['Углеводы, г','100']]){
+   await expect(page.getByLabel(label,{exact:true})).toHaveValue(value);
+ }
  await page.getByRole('button',{name:'Готово',exact:true}).click();
  await expect(page.locator('.review-card .nutrition-grid')).toContainText('640');
  await page.getByRole('button',{name:'Сохранить',exact:true}).click();

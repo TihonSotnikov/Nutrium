@@ -951,6 +951,14 @@ test('manual nutrition basis and consumed amount stay independent in all present
    const entry=(await api('diary')).entries.find((e:any)=>e.data.name===name);
    expect(entry.data.actual.kcal).toBeCloseTo(360);
    expect(entry.data.actual.protein).toBeCloseTo(24);
+   await page.getByRole('button',{name:new RegExp(name)}).click();
+   await page.getByText('Редактировать',{exact:true}).click();
+   const amount=page.getByLabel('Количество',{exact:true});
+   await amount.fill('125');
+   await expect(page.getByLabel('Калории, ккал',{exact:true})).toHaveValue('180');
+   await expect(page.getByLabel('Белки, г',{exact:true})).toHaveValue('12');
+   await expect(amount).toBeFocused();
+   expect((await api('diary')).entries.find((e:any)=>e.id===entry.id).data.amount).toBe(250);
   });
  }
 });

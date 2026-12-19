@@ -94,17 +94,27 @@ export function hourlyData(point:HistoryPoint,metric:Metric){
   }));
 }
 export function axisScale(values:number[],metric:Metric) {
-  const minimum=metric==='weight'&&values.length?Math.max(0,Math.min(...values)-1):0;
-  const maximum=Math.max(minimum+1,...values);
+  const weight=metric==='weight'&&values.length>0;
+  const smallest=weight?Math.min(...values):0;
+  const largest=Math.max(smallest,...values);
+  const span=largest-smallest;
+  // Give small weight changes room to show without magnifying tiny fluctuations
+  // to the full height. Keep a minimum one-kilogram span around the midpoint.
+  const weightPadding=Math.max((1-span)/2,span*0.16);
+  const minimum=weight?Math.max(0,smallest-weightPadding):0;
+  const maximum=weight?largest:Math.max(1,largest);
+  const range=weight?Math.max(1,maximum-minimum+weightPadding):maximum;
   // Keep the highest observation, target and moving mean away from the top
   // grid line. Choose a readable rounded scale rather than adding a fixed
   // number of calories or kilograms; retain the scale over the full history.
-  const magnitude=10**Math.floor(Math.log10((maximum-minimum)/5));
-  const minStep=metric==='weight'?0.5:1;
-  const steps=[...new Set([0.1,1,10].flatMap(power=>[1,2,2.5,5].map(v=>Math.max(minStep,v*power*magnitude))))];
+  const magnitude=10**Math.floor(Math.log10(range/5));
+  const minStep=weight?0.2:1;
+  const increments=weight?[1,2,5]:[1,2,2.5,5];
+  const steps=[...new Set([0.1,1,10].flatMap(power=>increments.map(v=>Math.max(minStep,v*power*magnitude))))];
   const candidates=steps.map(step=>{
     const low=Math.floor(minimum/step)*step;
-    const high=Math.ceil((low+(maximum-low)/0.88)/step)*step;
+    const top=Math.max(low+(maximum-low)/0.88,weight?largest+weightPadding:maximum);
+    const high=Math.ceil(top/step)*step;
     const count=Math.round((high-low)/step);
     const headroom=(high-maximum)/(high-low);
     const score=Math.abs(headroom-0.13)+0.05*Math.abs(count-5)+Math.max(0,count-8)+Math.max(0,3-count);

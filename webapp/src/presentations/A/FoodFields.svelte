@@ -13,6 +13,7 @@
     export let compact = false;
     export let highlightMissing = true;
     export let estimatedFields: string[] = [];
+    let amountInput: string | undefined;
     let error = '';
     let rebased = false;
     let conversionSource: Food | null = null;
@@ -153,8 +154,12 @@
                 class:needs-review={highlightMissing && (!Number.isFinite(food.amount) || food.amount <= 0)}
                 aria-label="Количество"
                 inputmode="decimal"
-                value={display(food.amount)}
-                on:change={(e) => changeNumber('amount', e.currentTarget.value)}
+                value={amountInput ?? display(food.amount)}
+                on:input={(e) => {
+                    amountInput = e.currentTarget.value;
+                    changeNumber('amount', amountInput);
+                }}
+                on:blur={() => (amountInput = undefined)}
             /><select
                 aria-label="Единица"
                 value={food.unit}

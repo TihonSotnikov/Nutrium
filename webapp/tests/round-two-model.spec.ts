@@ -54,6 +54,11 @@ test('energy bars use recorded kcal, target history is independent of missing va
     expect(scale.ticks.at(-1)).toBeCloseTo(scale.high);
   }
   expect(axisScale([75,76,77],'weight').ticks.every(Number.isFinite)).toBe(true);
+  const smallWeightChange=axisScale([75,75.2,75.4],'weight');
+  expect(smallWeightChange.low).toBeLessThan(75);
+  expect(smallWeightChange.high).toBeGreaterThan(75.4);
+  expect(smallWeightChange.high-smallWeightChange.low).toBeGreaterThanOrEqual(1);
+  expect(smallWeightChange.high-smallWeightChange.low).toBeLessThanOrEqual(1.41);
   const year=Array.from({length:372},(_,i)=>{const d=new Date(Date.UTC(2024,2,1-i));return point(d.toISOString().slice(0,10),null,null);}).reverse();
   expect(periodCount(year,365)).toBe(366);
   expect(periodCount(year,30)).toBe(29);
