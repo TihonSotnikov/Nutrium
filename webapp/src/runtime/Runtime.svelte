@@ -559,7 +559,21 @@
  }
  async function recognize(correctionMode=false){
    if(correctionMode)await flushReviewAmounts();
-   const retryId=$retrySourceId;const epoch=sessionVersion();const data:Record<string,unknown>={text:correctionMode?$correction:$inputText,photos:await Promise.all($photos.map(p=>fileBase64(p.file))),audio:audio?await fileBase64(audio):null,day:$captureDay||$currentDay?.id,...($templateMode?{template:true}:{})};
+   const retryId=$retrySourceId;const epoch=sessionVersion();
+   let encodedPhotos: string[];
+   try {
+     encodedPhotos = await Promise.all($photos.map(({file}, index) =>
+       fileBase64(file).catch(() => {
+         const label = $photos.length === 1 ? 'фото' : `фото №${index + 1}`;
+         throw new Error(`Не удалось прочитать ${label}. Удалите его и прикрепите заново.`);
+       }),
+     ));
+   } catch (error) {
+     checkSession(epoch);
+     technicalEvent('media',$screen);
+     throw error;
+   }
+   const data:Record<string,unknown>={text:correctionMode?$correction:$inputText,photos:encodedPhotos,audio:audio?await fileBase64(audio):null,day:$captureDay||$currentDay?.id,...($templateMode?{template:true}:{})};
    if(retryId){const retryDraft=(await api<Draft[]>('drafts')).find(d=>d.id===retryId);if(!retryDraft)throw new Error('Запись больше недоступна.');Object.assign(data,{id:retryDraft.id,version:retryDraft.version});}
    if(correctionMode&&$manual&&!$viewedEntry){if(!validItems($items))throw new Error('Сначала заполните блюдо.');await stageManual();}
    if(correctionMode&&$viewedEntry&&!get(activeDraft)){activeDraft.set(await api<Draft>("entry_edit",{id:$viewedEntry.id,version:$viewedEntry.version}));$manual=false;}

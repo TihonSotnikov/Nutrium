@@ -147,4 +147,35 @@ test('photo source adapts to platform; Android camera, preview, fallback and gal
  await open();await menu.getByRole('button',{name:'Отмена',exact:true}).click();
  await expect(capture.getByAltText('Фото еды')).toHaveCount(5);
  await expect(input).toHaveValue('Сыр 100 г');
+
+ const submittedPhotos: string[][] = [];
+ await page.route('**/api', async route => {
+   const request = route.request().postDataJSON();
+   if (request.action !== 'recognize') return route.fallback();
+   submittedPhotos.push(request.data.photos);
+   await route.fulfill({status:400,json:{error:'Тестовый ответ распознавания.'}});
+ });
+ await page.evaluate(() => {
+   const read = FileReader.prototype.readAsDataURL;
+   FileReader.prototype.readAsDataURL = function(file) {
+     if (file instanceof File && file.name === 'second.png') {
+       queueMicrotask(() => this.dispatchEvent(new ProgressEvent('error')));
+       return;
+     }
+     read.call(this, file);
+   };
+ });
+ const submit = capture.getByRole('button',{name:'Отправить'});
+ await submit.click();
+ await expect(page.getByText('Не удалось прочитать фото №5. Удалите его и прикрепите заново.',{exact:true})).toBeVisible();
+ expect(submittedPhotos).toHaveLength(0);
+ await expect(capture.getByAltText('Фото еды')).toHaveCount(5);
+ await expect(input).toHaveValue('Сыр 100 г');
+ await capture.getByRole('button',{name:'Удалить фото 5',exact:true}).click();
+ await open();
+ const replacement = page.waitForEvent('filechooser');
+ await menu.getByRole('button',{name:'Выбрать из галереи',exact:true}).click();
+ await (await replacement).setFiles(photo);
+ await submit.click();
+ await expect.poll(() => submittedPhotos.map(photos => photos.length)).toEqual([5]);
 });
