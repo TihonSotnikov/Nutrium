@@ -16,6 +16,8 @@ function freeze(node:HTMLElement){
 }
 export function bannerEnter(node:HTMLElement,{duration=280}={}){
     node.removeAttribute('aria-hidden');
+    node.inert=false;
+    node.style.translate='';
     const transform=getComputedStyle(node).transform;
     const base=transform==='none'?'':transform;
     return {duration:reducedMotion()?0:duration,easing:quintOut,
@@ -23,6 +25,7 @@ export function bannerEnter(node:HTMLElement,{duration=280}={}){
 }
 export function bannerExit(node:HTMLElement,{duration=280}={}){
     node.setAttribute('aria-hidden','true');
+    node.inert=true;
     const start=freeze(node);
     const end=start-Math.max(0,node.getBoundingClientRect().bottom-(window.visualViewport?.offsetTop||0)+12);
     return {duration:reducedMotion()?0:duration,easing:cubicOut,
@@ -84,6 +87,8 @@ export function swipeBanner(button:HTMLButtonElement,dismiss:()=>void){
     button.addEventListener('click',click);
     return {update(next:()=>void){dismiss=next;},destroy(){
         returns.get(node)?.cancel();returns.delete(node);
+        // Reset a partial drag when the controls are replaced in place.
+        if(!node.inert)node.style.translate='';
         button.removeEventListener('pointerdown',down);
         button.removeEventListener('pointermove',move);
         button.removeEventListener('pointerup',end);

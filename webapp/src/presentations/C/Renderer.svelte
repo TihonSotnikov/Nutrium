@@ -12,7 +12,7 @@
  import {disclosureMotion} from '../../motion/disclosure';
  import InitialExpenditure from '../../runtime/InitialExpenditure.svelte';
  import {motion} from './motion';
- import {bannerEnter,bannerExit,swipeBanner} from '../../motion/banner';
+ import NotificationBanner from '../../runtime/NotificationBanner.svelte';
  import PilotWelcome from '../../runtime/PilotWelcome.svelte';
  import FeedbackDiagnostics from '../../runtime/FeedbackDiagnostics.svelte';
  import AdminPanel from "../../runtime/AdminPanel.svelte";
@@ -56,27 +56,27 @@
    editProfile, editingMeal, energy, entry, entryWeight, expenditureHelp, feedback, feedbackBusy,
    feedbackError, feedbackImages, feedbackText, galleryInput, hasDialog, historyLoading, initializationError,
    initializing, inputText, invalidAmounts, items, keyboardInset, manual, mealChanged, mealDay, mealEditor,
-   mealOverride, mealPlan, mealSettings, mealSettingsDirty, mealSettingsTitle, meals, offerBanner,
+   mealOverride, mealPlan, mealSettings, mealSettingsDirty, mealSettingsTitle, meals,
    originalFood, pausedRecognition, photoMenu, photos, pilotIntro, pins, pinsDirty,
    portionAmount, portionDraft, portionFood, preferenceReview, preferences, preview, profile,
    profileEditTitle, readyCount, recentFoods, recentHistory, recording, recoveryGroups, recoveryLocal,
    replaceWeight, report, reportPeriod, reportPreview, reportStatus, reportTime, reportWeekday, reports, retryProposal, retrySourceId, reviewAmounts, reviewEdit, reviewFoods, reviewGroups,
    reviewLoading, reviewTotals, rootNav, search, selection, settingsPage, settingsSubpage, setupLegal,
    showUpdate, step, submittedSource, surveyAnswers, surveyOffer, surveySaveError, surveySaveTask,
-   targetEditor, targetEditorValid, templateMode, toast, toastError, transcribing, valueEditor,
+   targetEditor, targetEditorValid, templateMode, transcribing, valueEditor,
    valueIndex, viewedEntry, voiceControl, weightCurrent, weightDays, weightDialog, weightEnabled, weightGap,
    weightTime, zone, activeDraft, ambiguous, boot, busy, connectionWaiting, currentDay, failure,
    recognitionInterrupted, recognitionWaiting, screen, stack,
  }=runtime.state;
  const {
-   acceptValue, addFeedbackImages, addPhotos, ageReview, answerHeightReview, answerOffer,
+   acceptValue, addFeedbackImages, addPhotos, ageReview, answerHeightReview,
    applyTargetEditor, askCancel, askClearDiary, askCombineReview, askDeleteAccount, askDeleteEntry,
    askDeleteSavedMeal, askDiscardRecovery, askSettingsConfirm, cancelConfirmation, cancelGesture,
    cancelPendingAction, changeBoundary, changeNotification, changeNotificationTime,
    changeReviewDay, changeWeightDay, changeWeightGap, changeWeightRecording, chooseDay, choosePhoto,
    clockParts, closeApp, confirmDraft, confirmFood, confirmPendingAction, createReport,
    createSavedMeal, dayEnd, dayMove, dayStart, deferSurvey, discardPausedRecognition, dismissCaptureGesture,
-   dismissOffer, dismissUpdate, displayReviewFood, doEntry, editField, editMissing, editReviewAnswer,
+   dismissUpdate, displayReviewFood, doEntry, editField, editMissing, editReviewAnswer,
    editSavedMeal, editValue, editableItems, entryChanged, excludeGroup, excludeValue, exportData,
    finishProfile, finishSurvey, flushSurvey, foodTotal, groupName, init, loadSettings, lockCaptureScroll,
    logMeal, makePreview, navigate, onBack, openAccess, openAdmin, openCapture, openDiary, openEntry,
@@ -607,15 +607,5 @@
 {#if $boot&&$feedback}<div class="overlay feedback-overlay" transition:dialogFade><div data-nutrium-surface="sheet" class="sheet stack" use:sheetFocus={() => {if (!$feedbackBusy) $feedback=false;}} role="dialog" aria-modal="true" aria-label="Обратная связь"><div class="row spread"><h2>Обратная связь</h2><button class="quiet" aria-label="Закрыть" disabled={$feedbackBusy} on:click={()=>$feedback=false}><Icon name="close" size={19}/></button></div><label>Что вы хотите сообщить?<textarea use:autosize={$feedbackText} bind:value={$feedbackText} disabled={$feedbackBusy} maxlength="4000"></textarea></label><div class="feedback-attachment stack"><small>Снимки экрана (необязательно)</small><label class="feedback-file-button" class:disabled={$feedbackBusy}>Прикрепить снимки<input aria-label="Снимки экрана (необязательно)" type="file" accept="image/*" multiple disabled={$feedbackBusy} on:change={addFeedbackImages}/></label></div>
 {#if $feedbackImages.length}<div class="thumbs">{#each $feedbackImages as {url},i (url)}<div class="thumb"><img src={url} alt={'Снимок '+(i+1)}/><button disabled={$feedbackBusy} aria-label={'Удалить снимок '+(i+1)} on:click={()=>removeFeedbackImage(url)}>Удалить</button></div>{/each}</div><small>На снимках могут быть личные данные. Проверьте их перед отправкой.</small>{/if}
 <FeedbackDiagnostics {runtime}/>{#if $feedbackError}<small class="field-hint">{$feedbackError}</small>{/if}<button class="primary" disabled={$feedbackBusy||!$feedbackText.trim()&&!$feedbackImages.length} on:click={sendFeedback}>Отправить</button></div></div>{/if}
-{#each $toast ? [$toast] : [] as message (message)}
-  <div class="app-banner" class:banner-error={$toastError} in:bannerEnter={{duration:motion.bannerDuration}} out:bannerExit={{duration:motion.bannerDuration}}>
-    <button class="banner-message" aria-label="Скрыть уведомление" use:swipeBanner={()=>($toast='')}><span role={$toastError?'alert':'status'}>{message}</span><span aria-hidden="true">×</span></button>
-  </div>
-{/each}
-{#each !$toast && $offerBanner ? [$offerBanner] : [] as offer (offer.id)}
-    <div class="app-banner offer-banner" role="group" aria-label="Предложение сохранить блюдо" in:bannerEnter={{duration:motion.bannerDuration}} out:bannerExit={{duration:motion.bannerDuration}}>
-      <button class="banner-message" aria-label="Скрыть предложение" disabled={$busy} use:swipeBanner={()=>dismissOffer(offer.id)}><span><strong>Часто записываете это блюдо?</strong><small>Сохранить «{offer.food.name}» для быстрого добавления?</small></span><span aria-hidden="true">×</span></button>
-      <div class="row banner-actions"><button class="grow" disabled={$busy} on:click={()=>perform(()=>answerOffer(offer.id,false))}>Не добавлять</button><button class="grow primary" disabled={$busy} on:click={()=>perform(()=>answerOffer(offer.id,true))}>Добавить</button></div>
-    </div>
-{/each}
+<NotificationBanner {runtime} duration={motion.bannerDuration}/>
 {/if}

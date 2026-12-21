@@ -8,7 +8,7 @@
  import {captureResize} from '../../motion/capture-resize';
  import {dialogFade} from '../../motion/dialog';
  import InitialExpenditure from '../../runtime/InitialExpenditure.svelte';
- import {bannerEnter,bannerExit,swipeBanner} from '../../motion/banner';
+ import NotificationBanner from '../../runtime/NotificationBanner.svelte';
  import PilotWelcome from '../../runtime/PilotWelcome.svelte';
  import BrandLogo from '../../runtime/BrandLogo.svelte';
  import FeedbackDiagnostics from '../../runtime/FeedbackDiagnostics.svelte';
@@ -85,7 +85,6 @@
         mealPlan,
         mealSettingsTitle,
         meals,
-        offerBanner,
         originalFood,
         pausedRecognition,
         photoMenu,
@@ -133,8 +132,6 @@
         targetEditor,
         targetEditorValid,
         templateMode,
-        toast,
-        toastError,
         transcribing,
         valueEditor,
         valueIndex,
@@ -158,7 +155,6 @@
         acceptValue,
         addFeedbackImages,
         addPhotos,
-        answerOffer,
         applyTargetEditor,
         askCancel,
         askClearDiary,
@@ -184,7 +180,6 @@
         dayStart,
         discardPausedRecognition,
         dismissCaptureGesture,
-        dismissOffer,
         dismissUpdate,
         displayReviewFood,
         doEntry,
@@ -1865,46 +1860,5 @@
             gallery={() => choosePhoto('gallery')}
         />
     {/if}
-    {#each $toast ? [$toast] : [] as message (message)}
-        <div class="app-banner" class:banner-error={$toastError} in:bannerEnter={{duration:motion.bannerDuration}} out:bannerExit={{duration:motion.bannerDuration}}>
-            <button
-                class="banner-message"
-                aria-label="Скрыть уведомление"
-                use:swipeBanner={() => ($toast = '')}
-                ><span role={$toastError ? 'alert' : 'status'}>{message}</span><span aria-hidden="true">×</span
-                ></button
-            >
-        </div>
-    {/each}
-    {#each !$toast && $offerBanner && !modalVisible ? [$offerBanner] : [] as offer (offer.id)}
-        <div
-            class="app-banner offer-banner"
-            role="group"
-            aria-label="Предложение сохранить блюдо"
-            in:bannerEnter={{duration:motion.bannerDuration}} out:bannerExit={{duration:motion.bannerDuration}}
-        >
-            <button
-                class="banner-message"
-                aria-label="Скрыть предложение"
-                disabled={$busy}
-                use:swipeBanner={() => dismissOffer(offer.id)}
-                ><span
-                    ><strong>Часто записываете это блюдо?</strong><small
-                        >Сохранить «{offer.food.name}» для быстрого добавления?</small
-                    ></span
-                ><span aria-hidden="true">×</span></button
-            >
-            <div class="row banner-actions">
-                <button
-                    class="grow"
-                    disabled={$busy}
-                    on:click={() => perform(() => answerOffer(offer.id, false))}>Не добавлять</button
-                ><button
-                    class="grow primary"
-                    disabled={$busy}
-                    on:click={() => perform(() => answerOffer(offer.id, true))}>Добавить</button
-                >
-            </div>
-        </div>
-    {/each}
+    <NotificationBanner {runtime} hideOffer={modalVisible} duration={motion.bannerDuration}/>
 {/if}

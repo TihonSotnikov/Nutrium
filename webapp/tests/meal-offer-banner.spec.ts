@@ -25,6 +25,22 @@ test('saved meal offers use dismissible top banners, with distinct acceptance an
  await expect(banner).toContainText('Чай с молоком');
  await expect(page.locator('.diary-actions').getByText(/Сохранить «Чай с молоком»/)).toHaveCount(0);
  expect(await banner.evaluate(el=>getComputedStyle(el).position)).toBe('fixed');
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ let failedDays=0;
+ await page.route('**/api',route=>route.request().postDataJSON().action==='diary'
+   ? route.fulfill({status:400,json:{error:'Ошибка дня '+(++failedDays)}}) : route.fallback());
+ const surface=await banner.elementHandle();
+ const previous=page.getByRole('button',{name:'Предыдущий день',exact:true});
+ for(const message of ['Ошибка дня 1','Ошибка дня 2']){
+   await previous.press('Enter');
+   await expect(page.getByRole('alert')).toHaveText(message);
+   await expect(page.locator('.app-banner')).toHaveCount(1);
+   expect(await surface!.evaluate(node=>node.querySelector('[role=alert]')?.textContent)).toBe(message);
+ }
+ await page.getByRole('button',{name:'Скрыть уведомление'}).click();
+ await expect(banner).toContainText('Чай с молоком');
+ await expect(page.locator('.app-banner')).toHaveCount(1);
+ await page.unroute('**/api');
  await banner.getByRole('button',{name:'Скрыть предложение'}).click();
  await expect(banner).toContainText('Каша');
  expect(await request('offers')).toHaveLength(3);

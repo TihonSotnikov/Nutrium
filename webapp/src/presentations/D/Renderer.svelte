@@ -12,7 +12,7 @@
  import {disclosureMotion} from '../../motion/disclosure';
  import InitialExpenditure from '../../runtime/InitialExpenditure.svelte';
  import {motion} from './motion';
- import {bannerEnter,bannerExit,swipeBanner} from '../../motion/banner';
+ import NotificationBanner from '../../runtime/NotificationBanner.svelte';
  import PilotWelcome from '../../runtime/PilotWelcome.svelte';
  import BrandLogo from '../../runtime/BrandLogo.svelte';
  import FeedbackDiagnostics from '../../runtime/FeedbackDiagnostics.svelte';
@@ -59,7 +59,7 @@
    feedback, feedbackBusy, feedbackError, feedbackImages, feedbackText, galleryInput, hasDialog,
    historyLoading, initializationError, initializing, inputText, invalidAmounts, items, keyboardInset,
    manual, mealChanged, mealDay, mealEditor, mealOverride, mealPlan, mealSettings,
-   mealSettingsDirty, mealSettingsTitle, meals, offerBanner, originalFood, pausedRecognition,
+   mealSettingsDirty, mealSettingsTitle, meals, originalFood, pausedRecognition,
    photoMenu, photos, pilotIntro, pins, pinsDirty, portionAmount, portionDraft,
    portionFood, preferenceReview, preferences, preview, profile, profileEditTitle, readyCount,
    recentFoods, recentHistory, recording, recoveryGroups, recoveryLocal, replaceWeight, report,
@@ -67,7 +67,7 @@
    retryProposal, retrySourceId, reviewAmounts, reviewEdit, reviewFoods, reviewGroups, reviewLoading,
    reviewTotals, rootNav, search, selection, settingsPage, settingsSubpage, setupLegal,
    showUpdate, step, submittedSource, surveyAnswers, surveyOffer, surveySaveError, surveySaveTask,
-   targetEditor, targetEditorValid, templateMode, toast, toastError, transcribing,
+   targetEditor, targetEditorValid, templateMode, transcribing,
    valueEditor, valueIndex, viewedEntry, voiceControl, weightCurrent, weightDays, weightDialog,
    weightEnabled, weightGap, weightTime, zone, activeDraft, ambiguous, boot,
    busy, connectionWaiting, currentDay, failure, recognitionInterrupted, recognitionWaiting, screen,
@@ -90,12 +90,12 @@
    });
  }
  const {
-   acceptValue, addFeedbackImages, addPhotos, ageReview, answerHeightReview, answerOffer,
+   acceptValue, addFeedbackImages, addPhotos, ageReview, answerHeightReview,
    applyTargetEditor, askCancel, askClearDiary, askCombineReview, askDeleteAccount, askDeleteEntry, askDeleteSavedMeal,
    askDiscardRecovery, askSettingsConfirm, cancelConfirmation, cancelGesture, cancelPendingAction, changeBoundary, changeNotification, changeNotificationTime, changeReviewDay, changeWeightDay, changeWeightGap, changeWeightRecording, chooseDay,
    choosePhoto, clockParts, closeApp, confirmDraft, confirmFood, confirmPendingAction,
    createReport, createSavedMeal, dayEnd, dayMove, dayStart, deferSurvey, discardPausedRecognition,
-   dismissCaptureGesture, dismissOffer, dismissUpdate, displayReviewFood, doEntry, editField, editMissing,
+   dismissCaptureGesture, dismissUpdate, displayReviewFood, doEntry, editField, editMissing,
    editReviewAnswer, editSavedMeal, editValue, editableItems, entryChanged, excludeGroup, excludeValue,
    exportData, finishProfile, finishSurvey, flushSurvey, foodTotal, groupName, init,
    loadSettings, lockCaptureScroll, logMeal, makePreview, navigate, onBack, openAccess,
@@ -624,15 +624,5 @@
 {#if $boot&&$screen==='capture'&&$cameraOpen}
   <FoodCamera close={()=>$cameraOpen=false} captured={file=>addPhotos([file])} canContinue={$photos.length<7} gallery={()=>choosePhoto('gallery')}/>
 {/if}
-{#each $toast ? [$toast] : [] as message (message)}
-  <div class="app-banner" class:banner-error={$toastError} class:over-dialog={pageCovered} in:bannerEnter={{duration:motion.bannerDuration}} out:bannerExit={{duration:motion.bannerDuration}}>
-    <button class="banner-message" tabindex={pageCovered?-1:undefined} aria-label="Скрыть уведомление" use:swipeBanner={()=>($toast='')}><span role={$toastError?'alert':'status'}>{message}</span><span aria-hidden="true">×</span></button>
-  </div>
-{/each}
-{#each !$toast && $offerBanner ? [$offerBanner] : [] as offer (offer.id)}
-    <div class="app-banner offer-banner" role="group" aria-label="Предложение сохранить блюдо" in:bannerEnter={{duration:motion.bannerDuration}} out:bannerExit={{duration:motion.bannerDuration}}>
-      <button class="banner-message" aria-label="Скрыть предложение" disabled={$busy} use:swipeBanner={()=>dismissOffer(offer.id)}><span><strong>Часто записываете это блюдо?</strong><small>Сохранить «{offer.food.name}» для быстрого добавления?</small></span><span aria-hidden="true">×</span></button>
-      <div class="row banner-actions"><button class="grow" disabled={$busy} on:click={()=>perform(()=>answerOffer(offer.id,false))}>Не добавлять</button><button class="grow primary" disabled={$busy} on:click={()=>perform(()=>answerOffer(offer.id,true))}>Добавить</button></div>
-    </div>
-{/each}
+<NotificationBanner {runtime} overDialog={pageCovered} duration={motion.bannerDuration}/>
 {/if}
