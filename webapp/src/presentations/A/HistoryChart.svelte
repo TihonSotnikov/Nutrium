@@ -139,7 +139,7 @@
                     ticks.push({ index, label: group.hourLabel!.split('–')[0] });
                 else if (group && period === 7)
                     ticks.push({ index: index + 0.5, label: date(group.date, { weekday: 'short' }) });
-                else if (group && new Date(group.date + 'T12:00:00Z').getUTCDay() === 1)
+                else if (period === 30 && group && new Date(group.date + 'T12:00:00Z').getUTCDay() === 1)
                     ticks.push({
                         index: index + 0.5,
                         label: date(group.date, { day: 'numeric', month: 'short' }),

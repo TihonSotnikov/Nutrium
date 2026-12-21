@@ -4,6 +4,7 @@ import {get} from 'svelte/store';
 import {createAppearanceHost,type RendererDefinition,type RendererId} from '../src/runtime/appearance';
 import {neutralMotion} from '../src/motion/foundation';
 import {telegramDeviceDetails} from '../src/runtime/diagnostics';
+import type {HistoryPoint} from '../src/runtime/state';
 
 const definition={component:()=>null,motion:neutralMotion,chrome:{header:'#fff',background:'#fff',bottomBar:'#fff'}} as unknown as RendererDefinition;
 const deferred=<T,>()=>{let resolve!:(value:T)=>void,reject!:(reason?:unknown)=>void;const promise=new Promise<T>((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject};};
@@ -756,6 +757,38 @@ test('reports wait for statistics loading in every presentation',async({page})=>
      await button(page,'Отчёты').click();
      await expect(button(page,'Сформировать отчёт за 7 дней')).toBeVisible();
    }finally{release.resolve();await page.unroute('**/api',slow);}
+ }
+});
+
+test('daily calorie axis uses hour labels on Monday in every presentation',async({page})=>{
+ await fixture(page,70171,'A');
+ await page.emulateMedia({reducedMotion:'reduce'});
+ const actual={kcal:320,protein:18,fat:8,carbs:44,weight:null};
+ const history:HistoryPoint[]=Array.from({length:28},(_,index)=>{
+   const start=new Date(Date.UTC(2026,0,5-(27-index),1)).toISOString();
+   return {day:start,date:start.slice(0,10),start,actual,target:null,estimate:null,
+     completeness:'complete',comparable:false,closed:true,
+     intraday:{start_minute:240,hours:{8:actual},untimed:{kcal:null,protein:null,fat:null,carbs:null,weight:null}}};
+ });
+ await page.route('**/api',async route=>{
+   if(route.request().postDataJSON().action!=='history')return route.fallback();
+   const response=await route.fetch();
+   const body=await response.json();
+   await route.fulfill({response,json:{...body,result:history}});
+ });
+ await button(page,'Статистика').click();
+ const periods=page.getByRole('group',{name:'Период: Калории и БЖУ'});
+ const plot=page.locator('.chart-tile').filter({has:periods});
+ for(const design of ['A','B','C','D','neutral']){
+   await test.step(design,async()=>{
+     expect(['switched','unchanged']).toContain(await switchRenderer(page,design));
+     await active(page,design);
+     await periods.getByRole('button',{name:'День',exact:true}).click();
+     const labels=plot.locator('.history-chunk').last().locator('svg > text');
+     await expect(labels).toHaveText(['04:00','10:00','16:00','22:00']);
+     await periods.getByRole('button',{name:'Месяц',exact:true}).click();
+     await expect(plot.locator('.history-chunk svg > text').filter({hasText:/22 дек\./})).toBeVisible();
+   });
  }
 });
 
