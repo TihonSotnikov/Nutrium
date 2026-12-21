@@ -37,8 +37,6 @@ def launch_markup(settings, destination=""):
         if destination.startswith("report_")
         else "Посмотреть расчёт"
         if destination.startswith("proposal_")
-        else "Записать вес"
-        if destination == "weight"
         else "Записать еду"
         if destination == "food"
         else "Пройти опрос"
