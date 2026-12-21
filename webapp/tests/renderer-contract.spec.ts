@@ -761,7 +761,7 @@ test('reports wait for statistics loading in every presentation',async({page})=>
 });
 
 test('daily calorie axis uses hour labels on Monday in every presentation',async({page})=>{
- await fixture(page,70171,'A');
+ await fixture(page,70176,'A');
  await page.emulateMedia({reducedMotion:'reduce'});
  const actual={kcal:320,protein:18,fat:8,carbs:44,weight:null};
  const history:HistoryPoint[]=Array.from({length:28},(_,index)=>{
