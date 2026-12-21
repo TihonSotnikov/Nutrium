@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {createHmac} from 'node:crypto';
+import {setDateWheels} from './date-wheel';
 
 test('future diary uses normal navigation and food entry',async({page})=>{
  const values={auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id:70136})};
@@ -39,13 +40,22 @@ test('future diary uses normal navigation and food entry',async({page})=>{
  const food=page.getByRole('button',{name:/Будущий обед/});
  await expect(food).toBeVisible();
  await expect(label).toHaveText('Послезавтра');
- const laterDate=await page.getByLabel('Дата дневника',{exact:true}).inputValue();
+ const dateField=page.getByRole('button',{name:/^Дата дневника/});
+ const laterDate=(await dateField.getAttribute('data-date'))!;
  await page.getByRole('button',{name:'Вернуться к сегодняшнему дню',exact:true}).click();
  await expect(label).toHaveText('Сегодня');
  await expect(food).toHaveCount(0);
- const calendar=page.getByLabel('Дата дневника',{exact:true});
- await expect(calendar).not.toHaveAttribute('max',/.+/);
- await calendar.fill(laterDate);
+ await dateField.tap();
+ const picker=page.getByRole('dialog',{name:'Дата дневника',exact:true});
+ await expect(picker.getByRole('button',{name:/^(Вчера|Сегодня|Завтра)$/})).toHaveCount(0);
+ const day=picker.getByRole('spinbutton',{name:'День',exact:true});
+ const current=Number(await day.getAttribute('aria-valuenow'));
+ const direction=current===Number(await day.getAttribute('aria-valuemax'))?-1:1;
+ const wheelBox=(await day.boundingBox())!;
+ await day.tap({position:{x:wheelBox.width/2,y:wheelBox.height/2+direction*44}});
+ await expect(day).toHaveAttribute('aria-valuenow',String(current+direction));
+ await setDateWheels(picker,laterDate);
+ await picker.getByRole('button',{name:'Открыть день',exact:true}).tap();
  await expect(food).toBeVisible();
  await previous.click();
  await expect(label).toHaveText('Завтра');

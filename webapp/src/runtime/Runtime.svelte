@@ -4,9 +4,11 @@
  import {neutralMotion,reducedMotion,animateSurface,gestureThresholds} from '../motion/foundation';
  import {neutralChrome,startupChrome,syncNativeChrome} from '../platform/chrome';
  import Startup from './Startup.svelte';
+ import DatePicker from './DatePicker.svelte';
+ import {openDatePickerKey,type DateChoice} from './date-picker';
  import {observeViewport} from '../platform/viewport';
  import Neutral from '../presentations/neutral/Renderer.svelte';
- import {beforeUpdate,onMount,tick} from 'svelte';
+ import {beforeUpdate,onMount,setContext,tick} from 'svelte';
  import {get, writable, readonly} from 'svelte/store';
  import {privacyOnly,activeDraft,ambiguous,api,connectionWaiting,recognitionWaiting,recognitionInterrupted,stopRecognitionWaiting,draftStorageKey,sessionEpoch,sessionVersion,checkSession,UncertainOperationError,recoverOperation,back,blankFood,canonicalBasis,boot,busy,currentDay,failure,fileBase64,navigate,number,perform,refresh,round,nutritionDisplay,fullDate,screen,selectDay,stack,telegram,total,type Bootstrap,type Diary,type Day,type Draft,type Entry,type Food,type HistoryPoint,type Meal,type Screen} from './state';
  import {goals,labels,metrics,survey,units} from './copy';
@@ -20,6 +22,13 @@
  import {age,deviceZone,validZone,questionnaireSteps,resumeQuestionnaireStep,validateStep,cleanProfile,profileRows} from './profile-flow';
  const displayScreen=writable<Screen>('welcome');
  const hasDialog=writable<boolean>(false);
+ let dateChoice: DateChoice | null = null;
+ setContext(openDatePickerKey, (choice: DateChoice) => dateChoice = choice);
+ function dismissDatePicker(){
+   const trigger=dateChoice?.trigger;
+   dateChoice=null;
+   if(trigger)void tick().then(()=>{if(!dateChoice&&trigger.isConnected)trigger.focus({preventScroll:true});});
+ }
  const invalidAmounts=writable<boolean>(false);
  const mealChanged=writable<boolean>(false);
  const mealPlan=writable<MealPlan | undefined>(undefined);
@@ -67,7 +76,7 @@
 
  let profile=writable<Record<string, any>>({zone:deviceZone(),boundary_minute:240});
  let step=writable<number>(0);let preview=writable<Draft | null>(null);let setupLegal=writable<boolean>(false);let pilotIntro=writable<boolean>(false);let editProfile=writable<boolean>(false);let ageSetup=writable<boolean>(false);let profileBase=0;let reviewEdit=writable<boolean>(false);let reviewOriginal:Record<string,any>|null=null;let weightCurrent=writable<boolean>(false);let replaceWeight=writable<boolean>(false);let zoneReturn=0;let viewedEntry=writable<Entry | null>(null);let originalFood=writable<Food | null>(null);let templateMode=writable<boolean>(false);let valueEditor=writable<boolean>(false);let valueIndex=writable<number>(0);let valueBefore:Food|null=null;let reports=writable<any[]>([]);let reportStatus=writable<string>('disabled');let reportPreview=writable<{ start: string; end: string; } | null>(null);let reportListTop=0;
- let weightDialog=writable<boolean>(false);let dateValue=writable<string>('');let entry=writable<Entry | null>(null);let entryDay='';let entryWeight=writable<string>('');let confirmation=writable<Draft | null>(null);
+ let weightDialog=writable<boolean>(false);let entry=writable<Entry | null>(null);let entryDay='';let entryWeight=writable<string>('');let confirmation=writable<Draft | null>(null);
  let inputText=writable<string>('');let photos=writable<{ file: File; url: string; }[]>([]);let galleryInput=writable<HTMLInputElement | undefined>(undefined);let photoMenu=writable<boolean>(false);let cameraOpen=writable<boolean>(false);let audio:Blob|null=null;let voiceControl=writable<VoiceControlPort | undefined>(undefined);let recording=writable<boolean>(false);let transcribing=writable<boolean>(false);
  let suspendedCapture:{text:string;photos:typeof $photos;audio:Blob|null;meal:string;started:Date;depth:number}|null=null;
  let items=writable<Food[]>([]);let reviewGroups=writable<Draft[]>([]);let duplicateMeal=writable<Meal | null>(null);let reviewDate='';let correction=writable<string>('');let retrySourceId=writable<string | undefined>(undefined);let manual=writable<boolean>(false);
@@ -177,7 +186,7 @@
  $: $rootNav=['diary','stats','capture'].includes($screen)&&!($screen==='capture'&&$templateMode);
  $: $displayScreen=$screen==='capture'&&!$templateMode?captureOrigin:$screen;
  $: $showUpdate=!!($boot?.show_update&&$screen==='diary'&&!$initializing&&!$initializationError&&!$destinationLoading);
- $: $hasDialog=!!($recognitionInterrupted||$feedback||$confirmation||$confirmAction||$duplicateMeal||$weightDialog||$entry||$photoMenu||$cameraOpen||$showUpdate||$targetEditor);
+ $: $hasDialog=!!(dateChoice||$recognitionInterrupted||$feedback||$confirmation||$confirmAction||$duplicateMeal||$weightDialog||$entry||$photoMenu||$cameraOpen||$showUpdate||$targetEditor);
  $: $offerBanner=$screen==='diary'&&$currentDay?.id===$currentDay?.today&&!$hasDialog&&!$destinationLoading&&!$toast?offers.find(offer=>!dismissedOffers.has(offer.id)):undefined;
  $: $settingsSubpage=$screen==='settings'&&!!$settingsPage;
  $: if($stack.length||$screen==='report'&&$report||$screen==='review'||$screen==='capture'||$settingsSubpage||$hasDialog)telegram?.BackButton.show();else telegram?.BackButton.hide();
@@ -187,8 +196,8 @@
  $: if($failure)notify($failure,true);
  let seenSession=0;
  $: if($sessionEpoch!==seenSession){seenSession=$sessionEpoch;appearanceHost.invalidate();resetSession();}
- $: if($currentDay)$dateValue=$currentDay.date;
  function resetSession(){
+   dismissDatePicker();
    ++reviewRequest;clearTimeout(pollTimer);clearTimeout(toastTimer);recoveryLoaded=false;void forgetLocalFoodDraft();resetCapture();
    suspendedCapture?.photos.forEach(photo=>URL.revokeObjectURL(photo.url));suspendedCapture=null;
    $profile={zone:deviceZone(),boundary_minute:240};
@@ -280,7 +289,7 @@
    }else{navigate('welcome',true);$pilotIntro=false;}
  }else if(b.profile){
    await loadFoodRecovery(b,recovered);
-   navigate('diary',true);$dateValue=b.diary?.date||'';offers=b.diary?await api('offers'):[];
+   navigate('diary',true);offers=b.diary?await api('offers'):[];
    if(b.questionnaire?.review&&b.age_review){$profile=cleanProfile(b.questionnaire.profile);$ageSetup=true;$editProfile=true;$step=resumeQuestionnaireStep(b.questionnaire.step,$profile,!b.profile);$setupLegal=true;navigate('profile');if($step===8){$preview=saved||await api('profile_preview',{profile:$profile,base:profileBase});}return;}
    const start=telegram?.initDataUnsafe?.start_param||new URLSearchParams(location.search).get('destination');
    // The account and diary are ready. A deep-link failure belongs to the
@@ -321,7 +330,7 @@
    else requestAnimationFrame(()=>window.scrollTo(0,profileTop));
  }
  async function ageReview(){$profile=cleanProfile($boot!.profile!);profileBase=$boot!.profile_version;$editProfile=true;$ageSetup=true;$setupLegal=true;navigate('profile');if(!$profile.sex||!$profile.height||!$profile.weight||!$profile.everyday_routine){$step=0;}else await makePreview();}
- function onBack(){publicTransition?.skipTransition();if(!gestureCommitting){if(dayGesture)cancelGesture();if(gestureSettling)dayAnimation?.cancel();}if($feedback){if(!$feedbackBusy)$feedback=false;return;}if($recognitionWaiting){stopRecognitionWaiting();return;}if($recognitionInterrupted||$busy||$feedbackBusy)return;if($showUpdate){void perform(dismissUpdate);return;}if($cameraOpen){$cameraOpen=false;return;}if($photoMenu){$photoMenu=false;return;}$retryProposal=null;if($recording){$voiceControl?.cancel();return;}if($transcribing){$voiceControl?.cancel();return;}if($targetEditor){$targetEditor=null;return;}if($confirmation){const draft=$confirmation;if(draft.kind==='target'&&!draft.proposal)void perform(async()=>{await api('draft_cancel',{id:draft.id,version:draft.version});$confirmation=null;});else $confirmation=null;return;}if($confirmAction){$confirmAction=null;return;}if($duplicateMeal){$duplicateMeal=null;return;}if($weightDialog){if(!requestSheetDismiss('weight'))$weightDialog=false;return;}if($entry){if(!requestSheetDismiss('weight'))$entry=null;return;}if($screen==='portion'){void returnFromPortion();return;}if($screen==='survey'){if($surveySaveError===SURVEY_CONFLICT){window.location.reload();return;}void perform(async()=>{await flushSurvey();back();});return;}if($screen==='settings'){if($settingsPage)leaveSettingsPage();else{back();if(get(screen)==='stats')void perform(openStats);}return;}if($screen==='target'){leaveTarget();return;}if($screen==='report'&&$report){$report=null;requestAnimationFrame(()=>window.scrollTo(0,reportListTop));return;}if($screen==='review'&&($activeDraft||$manual||$viewedEntry||$templateMode)){
+ function onBack(){if(dateChoice){dismissDatePicker();return;}publicTransition?.skipTransition();if(!gestureCommitting){if(dayGesture)cancelGesture();if(gestureSettling)dayAnimation?.cancel();}if($feedback){if(!$feedbackBusy)$feedback=false;return;}if($recognitionWaiting){stopRecognitionWaiting();return;}if($recognitionInterrupted||$busy||$feedbackBusy)return;if($showUpdate){void perform(dismissUpdate);return;}if($cameraOpen){$cameraOpen=false;return;}if($photoMenu){$photoMenu=false;return;}$retryProposal=null;if($recording){$voiceControl?.cancel();return;}if($transcribing){$voiceControl?.cancel();return;}if($targetEditor){$targetEditor=null;return;}if($confirmation){const draft=$confirmation;if(draft.kind==='target'&&!draft.proposal)void perform(async()=>{await api('draft_cancel',{id:draft.id,version:draft.version});$confirmation=null;});else $confirmation=null;return;}if($confirmAction){$confirmAction=null;return;}if($duplicateMeal){$duplicateMeal=null;return;}if($weightDialog){if(!requestSheetDismiss('weight'))$weightDialog=false;return;}if($entry){if(!requestSheetDismiss('weight'))$entry=null;return;}if($screen==='portion'){void returnFromPortion();return;}if($screen==='survey'){if($surveySaveError===SURVEY_CONFLICT){window.location.reload();return;}void perform(async()=>{await flushSurvey();back();});return;}if($screen==='settings'){if($settingsPage)leaveSettingsPage();else{back();if(get(screen)==='stats')void perform(openStats);}return;}if($screen==='target'){leaveTarget();return;}if($screen==='report'&&$report){$report=null;requestAnimationFrame(()=>window.scrollTo(0,reportListTop));return;}if($screen==='review'&&($activeDraft||$manual||$viewedEntry||$templateMode)){
    if(document.activeElement instanceof HTMLElement&&document.activeElement.matches('input,textarea'))document.activeElement.blur();
    if(emptyManual($items,$manual,$templateMode,$viewedEntry,$activeDraft,$reviewGroups,$reviewAmounts,$correction,reviewDate)){void perform(leaveReview);return;}
 	   if($valueEditor){if(valueBefore){const previous=valueBefore;if(entryChanged([$items[$valueIndex]],previous)){$confirmAction={title:'Вернуться без сохранения изменений?',destructive:true,description:'Изменения значений будут потеряны.',run:async()=>{replaceItem($valueIndex,previous);$valueEditor=false;valueBefore=null;}};return;}replaceItem($valueIndex,previous);$valueEditor=false;valueBefore=null;return;}if(!validItems($items)){askCancel();return;}}
@@ -432,7 +441,7 @@
  async function finishProfile(useTarget:boolean){
    if(!$preview)return;const existing=!!$boot?.profile;const reviewRequired=!!$boot?.profile_review_required;
    await api('profile_confirm',{id:$preview.id,version:$preview.version,use_target:useTarget,...(!existing||reviewRequired?{scope_version:$boot?.scope_version}:{}),...(!existing?{preferences:$preferences}:{}),legal_version:$setupLegal?$boot?.legal_version:'',weight_current:$weightCurrent,replace_weight:$replaceWeight,confirm_remove_pins:!!Object.keys($preview.preview?.removed_pins||{}).length});
-   const b=await refresh();if(!existing||reviewRequired)await loadFoodRecovery(b,null);profileBase=b.profile_version;$profile={...b.profile};$dateValue=b.diary?.date||'';
+   const b=await refresh();if(!existing||reviewRequired)await loadFoodRecovery(b,null);profileBase=b.profile_version;$profile={...b.profile};
    $preview=null;$ageSetup=false;$editProfile=false;
    if(existing&&$screen==='profile'){
      $step=-1;
@@ -1069,7 +1078,7 @@
    if(!defer){try{await api('survey_submit',{answers:$surveyAnswers,revision:surveyRevision});}catch(e){if((e as Error).message===SURVEY_CONFLICT)$surveySaveError=SURVEY_CONFLICT;throw e;}$surveyOffer=false;boot.update(b=>b?{...b,survey:null,survey_due:null}:b);notify('Спасибо за ответы!');}
    navigate('diary',true);
  }
- function chooseDay(day:string){if(gestureSettling&&!gestureCommitting)dayAnimation?.cancel();return perform(async()=>{if(get(screen)==='review'){if(ambiguousGroup){await changeReviewDay(ambiguousGroup,day);}else{reviewDate=day;await persistReview(true);}return;}if($entry){entryDay=day;return;}await selectDay(day);$dateValue=$currentDay?.date||'';});}
+ function chooseDay(day:string){if(gestureSettling&&!gestureCommitting)dayAnimation?.cancel();return perform(async()=>{if(get(screen)==='review'){if(ambiguousGroup){await changeReviewDay(ambiguousGroup,day);}else{reviewDate=day;await persistReview(true);}return;}if($entry){entryDay=day;return;}await selectDay(day);});}
  function edgeBack(x:number){
    const ios=telegram?.platform?telegram.platform==='ios':/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
    return ios&&x<=gestureThresholds.edge&&!!($stack.length||$screen==='review'||$screen==='capture'||$settingsSubpage||$hasDialog||(!$rootNav&&$screen!=='welcome'&&!privacyOnly($boot?.access)&&$boot));
@@ -1604,7 +1613,6 @@
     confirmAction: readonly(confirmAction),
     confirmation: readonly(confirmation),
     correction: correction,
-    dateValue: dateValue,
     destinationLoading: readonly(destinationLoading),
     displayScreen: readonly(displayScreen),
     duplicateMeal: duplicateMeal,
@@ -1733,3 +1741,4 @@
  {:else}
    <svelte:component this={rendererDefinition.component} {runtime}/>
  {/if}
+ {#if dateChoice}<DatePicker choice={dateChoice} dismiss={dismissDatePicker}/>{/if}

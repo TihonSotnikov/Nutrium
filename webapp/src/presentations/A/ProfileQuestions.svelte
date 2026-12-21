@@ -1,4 +1,5 @@
 <script lang="ts">
+    import DateField from '../../runtime/DateField.svelte';
     import { durations, goals, routines, training } from '../../runtime/copy';
     import { deviceZone, localDate, type Profile } from '../../runtime/profile-flow';
     import { round } from '../../runtime/state';
@@ -66,25 +67,19 @@
     {/if}
     {#if !focused}<small>От выбранной цели зависит рекомендуемое потребление калорий.</small>{/if}
 {:else if step === 1}
-    {#if focused}<SettingsGroup
-            ><label class="settings-row"
-                ><span class="settings-label">Дата</span><input
-                    class="birth-date"
-                    aria-label="Дата рождения"
-                    type="date"
-                    bind:value={profile.birth}
-                    max={localDate(profile.zone)}
-                /></label
-            ></SettingsGroup
-        >
-    {:else}<h2>Укажите дату рождения</h2>
-        <input
-            class="birth-date"
-            aria-label="Дата рождения"
-            type="date"
-            bind:value={profile.birth}
-            max={localDate(profile.zone)}
-        />{/if}
+    {@const today = localDate(profile.zone)}
+    {@const year = Number(today.slice(0, 4))}
+    {#snippet birthDate()}
+        <DateField class="birth-date" label="Дата рождения" value={profile.birth ?? ''}
+            min={`${year - 121}-01-01`} max={today} initial={`${year - 30}-01-01`}
+            change={birth => profile = {...profile, birth}}/>
+    {/snippet}
+    {#if focused}
+        <SettingsGroup><div class="settings-row"><span class="settings-label">Дата</span>{@render birthDate()}</div></SettingsGroup>
+    {:else}
+        <h2>Укажите дату рождения</h2>
+        {@render birthDate()}
+    {/if}
 {:else if [2, 9, 10, 11].includes(step)}
     {#if !focused || step === 2}<h2>
             {step === 2

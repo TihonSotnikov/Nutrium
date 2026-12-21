@@ -1,4 +1,5 @@
 <script lang="ts">
+    import DateField from '../../runtime/DateField.svelte';
  import ApplicabilityNotice from '../../runtime/ApplicabilityNotice.svelte';
     import WeeklySurvey from "../../runtime/WeeklySurvey.svelte";
     import SurveyBanner from "../../runtime/SurveyBanner.svelte";
@@ -1099,12 +1100,10 @@
                                                 { hour: '2-digit', minute: '2-digit' },
                                             )}</button
                                         >{/each}
-                                </div>{:else if group.ambiguous?.length || !group.day}<label
-                                    >Дата записи<input
-                                        type="date"
-                                        on:change={(e) =>
-                                            perform(() => changeReviewDay(group, e.currentTarget.value))}
-                                    /></label
+                                </div>{:else if group.ambiguous?.length || !group.day}<DateField
+                                    label="Дата записи" initial={$currentDay?.date || $boot.diary?.date}
+                                    disabled={$busy} change={date => perform(() => changeReviewDay(group, date))}
+                                    >Выбрать дату записи</DateField
                                 >{:else if group.day !== $currentDay?.today}<small
                                     >День записи: {fullDate(group.day_info?.date)}</small
                                 >{/if}

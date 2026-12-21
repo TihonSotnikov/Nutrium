@@ -1,4 +1,5 @@
 <script lang="ts">
+    import DateField from '../../runtime/DateField.svelte';
  import ApplicabilityNotice from '../../runtime/ApplicabilityNotice.svelte';
     import WeeklySurvey from "../../runtime/WeeklySurvey.svelte";
     import SurveyBanner from "../../runtime/SurveyBanner.svelte";
@@ -53,7 +54,7 @@
  const {
    accountDeleted, adminRows, ageSetup, backdropPressed, boundary, boundaryRevision,
    cameraOpen, captureDay, captureFoodTab, capturePanel, captureSearch, collapsedMeals,
-   confirmAction, confirmation, correction, dateValue, destinationLoading, displayScreen,
+   confirmAction, confirmation, correction, destinationLoading, displayScreen,
    duplicateMeal, editProfile, editingMeal, energy, entry, entryWeight, expenditureHelp,
    feedback, feedbackBusy, feedbackError, feedbackImages, feedbackText, galleryInput, hasDialog,
    historyLoading, initializationError, initializing, inputText, invalidAmounts, items, keyboardInset,
@@ -284,13 +285,12 @@
   <div class="date-nav">
     <button class="icon-button" data-nutrium-action="diary.previous" data-nutrium-focus="diary.previous"
       aria-label="Предыдущий день" aria-disabled={$busy||undefined} on:click={()=>{if(!$busy)chooseDay($currentDay!.previous.id);}}><Icon name="previous" size={20}/></button>
-    <div data-nutrium-gesture-exclude class="date-picker">
+    <DateField class="date-picker" label="Дата дневника" value={$currentDay.date} disabled={$busy} confirmLabel="Открыть день" change={chooseDay}>
       <Icon name="calendar" size={18}/>
       <span class="date-reading">{dateLabel($currentDay.date,$boot.diary?.date||$currentDay.date)}
         {#if $currentDay.id===$currentDay.today}<small>{calendarDay.format(new Date($currentDay.date+'T12:00:00Z'))}</small>{/if}
       </span>
-      <input aria-label="Дата дневника" type="date" bind:value={$dateValue} disabled={$busy} on:change={()=>chooseDay($dateValue)}/>
-    </div>
+    </DateField>
     {#if $currentDay.id!==$currentDay.today&&$currentDay.previous.id!==$currentDay.today&&$currentDay.next?.id!==$currentDay.today}
       <button class="icon-button today-button" aria-label="Вернуться к сегодняшнему дню" disabled={$busy} on:click={()=>chooseDay($currentDay!.today)}><Icon name="today" size={20}/></button>
     {/if}
@@ -428,7 +428,8 @@
           {/if}
           {#if group.error}<p class="food-warning">{group.error}</p>{#if group.retry_available&&!group.error.includes('Сфотографируйте этикетку с пищевой ценностью.')&&!group.error.includes('Разделите фото или список')}<button disabled={$busy||$recording||$transcribing} on:click={()=>perform(()=>retryRecognition(group))}>Повторить распознавание</button>{/if}{#if !$viewedEntry && $reviewGroups.length > 1 && !values.length && !group.question && !group.pending && group.candidate_hint}<button disabled={$busy||$recording||$transcribing} on:click={()=>perform(()=>excludeGroup(group))}>Пропустить это блюдо</button>{/if}{#if $submittedSource?.id===group.id&&!$submittedSource.correction}<button on:click={restoreFailedCapture}>Изменить описание и фото</button>{/if}{/if}
           {#each group.issues||[] as issue}<p class="notice">{issue}</p>{/each}
-          {#if group.ambiguous_days?.length}<div class="stack"><small>Выберите день записи</small>{#each group.ambiguous_days as d}<button on:click={()=>perform(()=>changeReviewDay(group,d.id))}>{fullDate(d.date)} · {new Date(d.start).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}</button>{/each}</div>{:else if group.ambiguous?.length||!group.day}<label>Дата записи<input type="date" on:change={e=>perform(()=>changeReviewDay(group,e.currentTarget.value))}/></label>{:else if group.day!==$currentDay?.today}<small>День записи: {fullDate(group.day_info?.date)}</small>{/if}
+          {#if group.ambiguous_days?.length}<div class="stack"><small>Выберите день записи</small>{#each group.ambiguous_days as d}<button on:click={()=>perform(()=>changeReviewDay(group,d.id))}>{fullDate(d.date)} · {new Date(d.start).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}</button>{/each}</div>{:else if group.ambiguous?.length||!group.day}<DateField label="Дата записи" initial={$currentDay?.date || $boot.diary?.date}
+              disabled={$busy} change={date => perform(() => changeReviewDay(group, date))}>Выбрать дату записи</DateField>{:else if group.day!==$currentDay?.today}<small>День записи: {fullDate(group.day_info?.date)}</small>{/if}
         {/each}
       {:else}
         {#each $items as item,i}{@render foodCard(item,i,null)}{/each}

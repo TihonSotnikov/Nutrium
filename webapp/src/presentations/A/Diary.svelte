@@ -1,4 +1,5 @@
 <script lang="ts">
+    import DateField from '../../runtime/DateField.svelte';
     import SurveyBanner from "../../runtime/SurveyBanner.svelte";
  import DiaryCompleteness from '../../runtime/DiaryCompleteness.svelte';
 
@@ -18,7 +19,6 @@
 
     const {
         collapsedMeals,
-        dateValue,
         mealPlan,
         recoveryGroups,
         recoveryLocal,
@@ -54,19 +54,13 @@
         on:click={() => chooseDay(day.previous.id)}><Icon name="back" size={20} /></button
     >
     <div class="date-center" data-nutrium-gesture-exclude>
-        <label class="date-picker">
+        <DateField class="date-picker" label="Дата дневника" value={day.date} disabled={$busy} confirmLabel="Открыть день" change={chooseDay}>
             <Icon name="calendar" size={19} />
             <span>
                 <strong>{selectedDate}</strong>
                 {#if !/\d/.test(selectedDate)}<small>{fullDate(day.date)}</small>{/if}
             </span>
-            <input
-                aria-label="Дата дневника"
-                type="date"
-                bind:value={$dateValue}
-                on:change={() => chooseDay($dateValue)}
-            />
-        </label>
+        </DateField>
         {#if day.id !== day.today && day.previous.id !== day.today && day.next?.id !== day.today}
             <button class="date-today" aria-label="Вернуться к сегодняшнему дню" on:click={() => chooseDay(day.today)}>
                 <Icon name="today" size={20} />

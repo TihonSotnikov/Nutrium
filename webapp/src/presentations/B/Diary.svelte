@@ -1,4 +1,5 @@
 <script lang="ts">
+    import DateField from '../../runtime/DateField.svelte';
     import SurveyBanner from "../../runtime/SurveyBanner.svelte";
  import DiaryCompleteness from '../../runtime/DiaryCompleteness.svelte';
 
@@ -10,7 +11,7 @@
     import Icon from './Icon.svelte';
     import type {RendererRuntime} from '../../runtime/contract';
     export let runtime:RendererRuntime;
-    const {collapsedMeals, dateValue, mealPlan, recoveryGroups, recoveryLocal, surveyOffer, boot, busy, currentDay}=runtime.state;
+    const {collapsedMeals, mealPlan, recoveryGroups, recoveryLocal, surveyOffer, boot, busy, currentDay}=runtime.state;
     const {ageReview, answerHeightReview, askDiscardRecovery, chooseDay, deferSurvey, editField, groupName, navigate, openCapture, openEntry, openProfile, openWeight, perform, resumeFoodRecovery, toggleMeal}=runtime.actions;
     const ratio=(actual:number,goal:number)=>Math.max(0,Math.min(100,goal>0?actual/goal*100:0))/100;
     const relativeDates=['Позавчера','Вчера','Сегодня','Завтра','Послезавтра'];
@@ -21,13 +22,12 @@
 <div class="date-nav">
   <button class="icon-button" data-nutrium-action="diary.previous" data-nutrium-focus="diary.previous"
     aria-label="Предыдущий день" disabled={$busy} on:click={()=>chooseDay($currentDay!.previous.id)}><Icon name="left"/></button>
-  <div data-nutrium-gesture-exclude class="date-picker">
+  <DateField class="date-picker" label="Дата дневника" value={$currentDay.date} disabled={$busy} confirmLabel="Открыть день" change={chooseDay}>
     <span class="date-caption" aria-hidden="true">
       <Icon name="calendar" size={17}/><span>{dayLabel}</span>
       {#if relativeDates.includes(dayLabel)}<small>{calendarDay.format(new Date($currentDay.date+'T12:00:00Z'))}</small>{/if}
     </span>
-    <input aria-label="Дата дневника" type="date" bind:value={$dateValue} on:change={()=>chooseDay($dateValue)}/>
-  </div>
+  </DateField>
   {#if $currentDay.id!==$currentDay.today&&$currentDay.previous.id!==$currentDay.today&&$currentDay.next?.id!==$currentDay.today}
     <button class="icon-button jump-today" aria-label="Вернуться к сегодняшнему дню" disabled={$busy} on:click={()=>chooseDay($currentDay!.today)}><Icon name="today"/></button>
   {/if}

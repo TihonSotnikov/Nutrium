@@ -1,12 +1,13 @@
 import {test,expect} from '@playwright/test';
 import {createHmac} from 'node:crypto';
+import {setDateWheel,setDateWheels} from './date-wheel';
 
 test('combined goal question works in every presentation and resumes legacy questionnaires',async({page})=>{
  const values={auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id:70148})};
  const check=Object.entries(values).sort().map(([k,v])=>k+'='+v).join('\n');
  const secret=createHmac('sha256','WebAppData').update('123456:browser-fixture').digest();
  const raw=new URLSearchParams({...values,hash:createHmac('sha256',secret).update(check).digest('hex')}).toString();
- await page.route('https://telegram.org/js/telegram-web-app.js',route=>route.fulfill({contentType:'application/javascript',body:`window.Telegram={WebApp:{platform:'ios',initData:${JSON.stringify(raw)},ready(){},expand(){},BackButton:{show(){},hide(){},onClick(){},offClick(){}},isActive:true}};`}));
+ await page.route('https://telegram.org/js/telegram-web-app.js',route=>route.fulfill({contentType:'application/javascript',body:`window.Telegram={WebApp:{platform:/Android/.test(navigator.userAgent)?'android':'ios',initData:${JSON.stringify(raw)},ready(){},expand(){},BackButton:{show(){},hide(){},onClick(){},offClick(){}},isActive:true}};`}));
  let generation='';
  const api=async(action:string,data:Record<string,unknown>={})=>{
    const response=await page.request.post('/api',{headers:{'X-Telegram-Init-Data':raw},data:{action,data,generation,operation:crypto.randomUUID()}});
@@ -50,7 +51,26 @@ test('combined goal question works in every presentation and resumes legacy ques
      expect(saved.profile).toMatchObject({goal:'lose',goal_weight:70.5,goal_months:7});
      await page.reload();
      await expect(page.getByRole('heading',{name:'Укажите дату рождения'})).toBeVisible();
-     await page.getByLabel('Дата рождения').fill('2000-01-01');
+     const birth=page.getByRole('button',{name:/^Дата рождения/});
+     const birthPicker=page.getByRole('dialog',{name:'Дата рождения',exact:true});
+     await birth.tap();
+     await expect(birthPicker.getByRole('spinbutton')).toHaveCount(3);
+     for(const [i,name] of ['День','Месяц','Год'].entries()){
+       await expect(birthPicker.getByRole('spinbutton').nth(i)).toHaveAccessibleName(name);
+     }
+     if(design==='A'){
+       await setDateWheels(birthPicker,'2000-02-29');
+       await setDateWheel(birthPicker,'Год',2001);
+       await expect(birthPicker.getByRole('spinbutton',{name:'День'})).toHaveAttribute('aria-valuenow','28');
+       await page.keyboard.press('Escape');
+       await expect(birthPicker).toHaveCount(0);
+       await expect(birth).toHaveAttribute('data-date','');
+       await expect(birth).toBeFocused();
+       await birth.tap();
+     }
+     await setDateWheels(birthPicker,'2000-01-01');
+     await birthPicker.getByRole('button',{name:'Готово',exact:true}).tap();
+     await expect(birth).toHaveAttribute('data-date','2000-01-01');
      await next.click();
      await page.getByRole('radio',{name:'Мужской',exact:true}).check();
      await page.getByLabel('Рост, см').fill('180');
@@ -61,6 +81,7 @@ test('combined goal question works in every presentation and resumes legacy ques
      await next.click();
      await expect(page.getByRole('heading',{name:'Какими тренировками вы занимаетесь?'})).toBeVisible();
      expect((await api('bootstrap')).questionnaire.step).toBe(3);
+     expect((await api('bootstrap')).questionnaire.profile.birth).toBe('2000-01-01');
    });
  }
  // A saved pre-update questionnaire at the removed step must retain its data.
@@ -71,6 +92,7 @@ test('combined goal question works in every presentation and resumes legacy ques
  await expect(duration).toHaveValue('9');
  await page.getByRole('radio',{name:'Поддерживать вес',exact:true}).check();
  await next.click();
+ await expect(page.getByRole('heading',{name:'Укажите дату рождения'})).toBeVisible();
  const maintained=(await api('bootstrap')).questionnaire.profile;
  expect(maintained).toMatchObject({goal:'maintain',goal_weight:null,goal_months:null,pace:null,weight:75,height:180});
  // Finish a directional questionnaire through the authoritative preview.

@@ -71,7 +71,6 @@ html[data-nutrium-renderer="neutral"],:where(html[data-nutrium-renderer="neutral
 :where(html[data-nutrium-renderer="neutral"]) .reference-summary strong { text-align:right; white-space:nowrap; }
 :where(html[data-nutrium-renderer="neutral"]) .date-nav > button { width:46px; height:46px; padding:0; flex:0 0 46px; font-size:24px; }
 :where(html[data-nutrium-renderer="neutral"]) .date-picker { position:relative; border:1px solid var(--line); background:var(--panel); border-radius:12px; height:46px; display:grid;place-items:center; font-weight:600; }
-:where(html[data-nutrium-renderer="neutral"]) .date-picker input { position:absolute; inset:0; opacity:0; width:100%; height:100%; }
 :where(html[data-nutrium-renderer="neutral"]) .date-picker:focus-within { outline:2px solid var(--accent); }
 :where(html[data-nutrium-renderer="neutral"]) .diary-summary { grid-template-columns:minmax(0,1.65fr) minmax(0,1fr); gap:8px; margin-top:12px; }
 :where(html[data-nutrium-renderer="neutral"]) .diary-summary > .panel { margin:0; padding:12px; display:flex; flex-direction:column; gap:5px; }
@@ -313,10 +312,10 @@ html[data-nutrium-renderer="neutral"],:where(html[data-nutrium-renderer="neutral
 :where(html[data-nutrium-renderer="neutral"]) .chart-inspection .selection-line { position:absolute; z-index:1; top:0; bottom:13.889%; width:1px; background:currentColor; opacity:.55; left:var(--selection-x); }
 :where(html[data-nutrium-renderer="neutral"]) .chart-inspection .chart-selection { z-index:3; }
 :where(html[data-nutrium-renderer="neutral"]) .date-navigation { background:var(--accent-light); border:1px solid var(--line); border-radius:16px; gap:0; overflow:hidden; }
-:where(html[data-nutrium-renderer="neutral"]) .date-navigation > button { border:0; background:transparent; min-width:56px; flex:0 0 56px; min-height:46px; padding:0; font-size:24px; }
+:where(html[data-nutrium-renderer="neutral"]) .date-navigation > button:not(.date-picker) { border:0; background:transparent; min-width:56px; flex:0 0 56px; min-height:46px; padding:0; font-size:24px; }
 :where(html[data-nutrium-renderer="neutral"]) .date-navigation .date-picker { border:0; background:transparent; }
 :where(html[data-nutrium-renderer="neutral"]) .date-picker span { display:flex; align-items:center; gap:6px; white-space:nowrap; }
-@media(max-width:360px) { :where(html[data-nutrium-renderer="neutral"]) .date-navigation > button { min-width:48px; flex-basis:48px; } :where(html[data-nutrium-renderer="neutral"]) .date-picker span { font-size:14px; } :where(html[data-nutrium-renderer="neutral"]) .date-picker svg { display:none; } }
+@media(max-width:360px) { :where(html[data-nutrium-renderer="neutral"]) .date-navigation > button:not(.date-picker) { min-width:48px; flex-basis:48px; } :where(html[data-nutrium-renderer="neutral"]) .date-picker span { font-size:14px; } :where(html[data-nutrium-renderer="neutral"]) .date-picker svg { display:none; } }
 :where(html[data-nutrium-renderer="neutral"]) .diary-summary { grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); }
 :where(html[data-nutrium-renderer="neutral"]) .diary-summary.single-summary { grid-template-columns:minmax(0,1fr); }
 :where(html[data-nutrium-renderer="neutral"]) .stack > .panel { margin-block:3px; }

@@ -2,6 +2,7 @@ import {test,expect} from '@playwright/test';
 import {createHmac} from 'node:crypto';
 import {chartData,hourlyData,periodCount} from '../src/runtime/history-model';
 import {fullDate,nutritionDisplay,round,type HistoryPoint} from '../src/runtime/state';
+import {setDateWheels} from './date-wheel';
 const token='123456:browser-fixture';
 function signed(id=70123){const values={auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id})};const check=Object.entries(values).sort().map(([k,v])=>k+'='+v).join('\n');const secret=createHmac('sha256','WebAppData').update(token).digest();return new URLSearchParams({...values,hash:createHmac('sha256',secret).update(check).digest('hex')}).toString();}
 test('synthetic Telegram launch, onboarding, reviewed food, repeat, settings and feedback',async({page})=>{
@@ -20,7 +21,10 @@ test('synthetic Telegram launch, onboarding, reviewed food, repeat, settings and
  await page.getByRole('radio',{name:'Поддерживать вес',exact:true}).click();
  await page.getByRole('button',{name:'Далее',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Укажите дату рождения'})).toBeVisible();
- await page.getByLabel('Дата рождения').fill('2000-01-01');
+ await page.getByRole('button',{name:'Дата рождения',exact:true}).click();
+ const birthDate=page.getByRole('dialog',{name:'Дата рождения',exact:true});
+ await setDateWheels(birthDate,'2000-01-01');
+ await birthDate.getByRole('button',{name:'Готово',exact:true}).click();
  await page.getByRole('button',{name:'Далее',exact:true}).click();
  await page.getByRole('radio',{name:'Мужской',exact:true}).click();
  await page.getByLabel('Рост, см').fill('180');

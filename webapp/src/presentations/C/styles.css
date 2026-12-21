@@ -143,10 +143,9 @@
 :where(html[data-nutrium-renderer="C"]) .date-navigation { background: #e2e8fa; border-radius: 14px; gap: 0; padding: 2px; }
 :where(html[data-nutrium-renderer="C"]) .date-navigation .icon-control { background: transparent; }
 :where(html[data-nutrium-renderer="C"]) .date-navigation .jump-today { background: var(--panel); }
-:where(html[data-nutrium-renderer="C"]) .date-picker { position: relative; display: grid; place-items: center; min-height: 44px; color: #24418e; font-weight: 660; text-align: center; }
+:where(html[data-nutrium-renderer="C"]) .date-picker { position: relative; display: grid; place-items: center; min-height: 44px; border: 0; background: transparent; color: #24418e; font-weight: 660; text-align: center; }
 :where(html[data-nutrium-renderer="C"]) .date-picker span { display: flex; align-items: center; justify-content: center; gap: 7px; line-height: 1.2; }
 :where(html[data-nutrium-renderer="C"]) .date-picker svg { flex: none; }
-:where(html[data-nutrium-renderer="C"]) .date-picker input { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: pointer; }
 :where(html[data-nutrium-renderer="C"]) .date-picker:focus-within { outline: 2px solid var(--accent); border-radius: 9px; }
 :where(html[data-nutrium-renderer="C"]) .diary-summary { display: grid; gap: 10px; }
 :where(html[data-nutrium-renderer="C"]) .nutrition-summary { background: var(--panel); border-radius: 22px; overflow: hidden; box-shadow: 0 2px 6px #192a6010, 0 1px 2px #192a600a; }

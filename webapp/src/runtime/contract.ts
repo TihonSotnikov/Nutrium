@@ -23,7 +23,6 @@ export interface RendererState {
   confirmAction: Readable<{ title: string; description: string; destructive?: boolean | undefined; label?: string | undefined; run: () => Promise<void>; } | null>;
   confirmation: Readable<Draft | null>;
   correction: Writable<string>;
-  dateValue: Writable<string>;
   destinationLoading: Readable<string>;
   displayScreen: Readable<Screen>;
   duplicateMeal: Writable<Meal | null>;
