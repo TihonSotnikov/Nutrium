@@ -109,6 +109,8 @@ test('alternative composition preserves runtime, gestures, draft state, CSS scop
  expect(await switchRenderer(page,'proof')).toBe('switched');
  await capture.getByLabel('Опишите еду').fill('Распознайте блюдо');await capture.getByRole('button',{name:'Отправить'}).click();
  await expect(page.getByRole('heading',{name:'Проверка записи'})).toBeVisible();
+ // Review is shown before the request that refreshes its drafts completes.
+ await expect(button(page,'Записать')).toBeEnabled();
  await page.getByLabel('Количество: Распознанное блюдо').fill('150');
  expect(await switchRenderer(page,'neutral')).toBe('switched');
  await expect(page.getByLabel('Количество: Распознанное блюдо')).toHaveValue('150');
