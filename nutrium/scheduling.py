@@ -2,16 +2,19 @@
 
 from collections import Counter
 from datetime import datetime, time, timedelta
+from hashlib import sha256
 from statistics import mean
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete, select, update
 
+from nutrium.analytics import history_series
 from nutrium.application import Diary
-from nutrium.domain import METRICS, RuleError, local_instant
+from nutrium.domain import METRICS, Food, RuleError, local_instant
 from nutrium.storage import Account, Day, Draft, Entry, Job, Record
 
 DAY = timedelta(days=1)
+REPORT_FORMAT = 2
 
 
 def next_report(app, *, as_of=None):
@@ -83,9 +86,12 @@ def snapshot(app, due, period):
     coverage, complete, paired = [], [], []
     incomplete, unknown = 0, 0
     foods = Counter()
+    food_amounts = {}
+    recorded_days = 0
     for day in days:
         entries = batches[day.id]
         recorded = any(e.kind == "food" for e in entries)
+        recorded_days += recorded
         status = day.status or ("unconfirmed" if recorded else "missing")
         coverage.append({"date": day.label, "status": status})
         if any(e.kind == "food" for e in entries) or day.status == "complete":
@@ -97,6 +103,11 @@ def snapshot(app, due, period):
                 if day.historical_target:
                     paired.append((actual, day.historical_target))
             foods.update(e.data["name"] for e in entries if e.kind == "food")
+            for entry in entries:
+                if entry.kind == "food":
+                    food = Food.from_snapshot(entry.data)
+                    totals = food_amounts.setdefault(entry.data["name"], Counter())
+                    totals.update(food.actual().model_dump())
             flagged = day.status is None and actual["kcal"] == 0
             incomplete += day.status == "incomplete"
             unknown += flagged
@@ -135,7 +146,35 @@ def snapshot(app, due, period):
     obs = app.account.observation
     latest = app.db.get(Record, obs["last"]) if obs.get("last") else None
     published = app.published_observation()
+    recorded_total = {key: sum(day[key] for day in logged) for key in METRICS} if logged else None
+    recent_reports = app.db.scalars(
+        app.records("report").order_by(Record.created.desc()).limit(12)
+    ).all()
+    prior = [row.data for row in recent_reports if row.data["end"] < days[-1].label]
+    same_period = next(
+        (
+            row.data
+            for row in recent_reports
+            if row.data["end"] == days[-1].label
+            and row.data["start"] == days[0].label
+            and row.data.get("format") == REPORT_FORMAT
+        ),
+        None,
+    )
+    weight_weeks = report_weight_weeks(app, due) if weights else []
+    fact = (
+        same_period.get("curiosity")
+        if same_period is not None
+        else report_curiosity(app.owner, days[-1].label, foods, food_amounts, recorded_total, prior)
+    )
     return {
+        "format": REPORT_FORMAT,
+        "recorded_total": recorded_total,
+        "weight_weeks": weight_weeks,
+        "curiosity": fact,
+        "highlight": report_highlight(
+            app.profile, weight_summary, recorded_days, foods, paired, period, prior
+        ),
         "start": days[0].label,
         "end": days[-1].label,
         "period": period,
@@ -163,6 +202,78 @@ def snapshot(app, due, period):
         "active_target": app.target_values(app.target()),
         "delivered": False,
     }
+
+
+def report_weight_weeks(app, due):
+    points = history_series(app, period=57, at=due)[:-1]
+    weeks = []
+    for offset in range(len(points) % 7, len(points), 7):
+        week = points[offset : offset + 7]
+        measured = [point.actual["weight"] for point in week if point.actual["weight"] is not None]
+        weeks.append([week[-1].date, mean(measured) if len(measured) >= 3 else None])
+    return weeks
+
+
+def report_curiosity(owner, end, foods, amounts, total, prior):
+    if not total or sum(foods.values()) < 4:
+        return None
+    candidates = []
+    top, count = foods.most_common(1)[0]
+    if count >= 2 and list(foods.values()).count(count) == 1:
+        candidates.append({"kind": "frequent", "food": top, "count": count})
+    for metric, minimum in (("protein", 25), ("kcal", 300)):
+        if len(amounts) < 3 or total[metric] < minimum:
+            continue
+        food, nutrition = max(amounts.items(), key=lambda item: item[1][metric])
+        share = round(100 * nutrition[metric] / total[metric])
+        if 20 <= share <= 80:
+            candidates.append({"kind": metric, "food": food, "share": share})
+    if len(foods) >= 5:
+        candidates.append({"kind": "variety", "count": len(foods)})
+    if not candidates:
+        return None
+    recent = [(report.get("curiosity") or {}).get("kind") for report in prior]
+    return min(
+        candidates,
+        key=lambda item: (
+            -(recent.index(item["kind"]) if item["kind"] in recent else len(recent)),
+            sha256(f"{owner}:{end}:{item['kind']}".encode()).digest(),
+        ),
+    )
+
+
+def report_highlight(profile, weight, recorded_days, foods, paired, period, prior):
+    average_change = weight["average_change"]
+    if (
+        profile
+        and profile.goal_weight
+        and profile.goal in ("lose", "gain")
+        and average_change is not None
+    ):
+        direction = 1 if profile.goal == "gain" else -1
+        before = direction * (profile.goal_weight - weight["previous_average"])
+        after = direction * (profile.goal_weight - weight["average"])
+        if before >= 0.3 and after <= 0:
+            return {"kind": "goal_reached"}
+        improvement = before - after
+        if after > 0 and round(improvement, 1) >= 0.3:
+            return {"kind": "weight_progress", "change": improvement}
+    if (
+        profile
+        and profile.goal == "maintain"
+        and average_change is not None
+        and abs(average_change) <= 0.2
+    ):
+        return {"kind": "weight_steady"}
+    if paired and len(paired) == period:
+        hits = sum(actual["protein"] >= target["protein"] for actual, target in paired)
+        if hits == period:
+            return {"kind": "protein_goal"}
+    if not prior and sum(foods.values()) >= 3:
+        return {"kind": "first_report", "count": sum(foods.values())}
+    if recorded_days == period:
+        return {"kind": "daily_entries"}
+    return None
 
 
 def report_insights(data):
@@ -216,8 +327,6 @@ def report_status(app, period=7):
     app.require_personal()
     if not app.weight_recording or app.age_review_pending:
         return "disabled"
-    from nutrium.analytics import history_series
-
     # The status check must not create or close historical diary days.
     points = history_series(app, period=period + 1)[:-1]
     if points and report_for_date(app, points[-1].date):
@@ -247,6 +356,23 @@ def request_report(app, period=7):
     if not report_has_data(data):
         raise RuleError("Данных пока недостаточно для отчёта.")
     return app.record("report", f"manual:{data['end']}", {**data, "source": "manual"})
+
+
+def release_report(app):
+    """Open the current weekly recap from the release announcement, if available."""
+    app.require_diary()
+    if app.mode == "tracker" or app.age_review_pending:
+        return None
+    rows = app.db.scalars(app.records("report").order_by(Record.created.desc())).all()
+    weekly = [
+        row for row in rows if row.data.get("format") == REPORT_FORMAT and row.data["period"] == 7
+    ]
+    latest = max(weekly, default=None, key=lambda row: row.data["end"])
+    if latest or not app.weight_recording:
+        return latest
+    if report_status(app) == "available":
+        return request_report(app)
+    return None
 
 
 def weight_gap(app):

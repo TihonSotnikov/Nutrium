@@ -391,7 +391,7 @@ def test_update_notice_only_for_existing_profiles_and_persistent_ack(factory):
     assert not c.send("bootstrap")["show_meal_update"]
     with factory() as db:
         account = db.scalars(select(Account)).one()
-        assert account.settings["update_notice_seen"] == "feedback-2026-12-09"
+        assert account.settings["update_notice_seen"] == "weekly-report"
         assert account.settings["meal_plan"] == settings["meal_plan"]
 
 
@@ -871,6 +871,26 @@ def test_weight_optout_preserves_reports_and_history(factory):
     other = Client(factory, OTHER)
     other.enroll()
     other.send("report_get", {"id": report["id"]}, status=400)
+
+
+def test_release_report_uses_completed_diary_days_and_reuses_the_snapshot(factory):
+    c = Client(factory)
+    diary = c.enroll()["diary"]
+    assert c.send("release_report") is None
+    assert c.send("reports") == []
+    assert c.send("report_get", {"id": "removed", "allow_missing": True}) is None
+    assert c.send("report_get", {"id": "removed"}, status=400)
+    past = diary["previous"]["id"]
+    for _ in range(4):
+        c.send("confirm_food", {"items": [FOOD], "day": past})
+    c.send("confirm_food", {"items": [FOOD]})
+    report = c.send("release_report")
+    assert report["period"] == 7
+    assert report["end"] == diary["previous"]["date"]
+    assert report["recorded_total"]["kcal"] == 4 * FOOD["basis"]["kcal"]
+    assert report["curiosity"] == {"kind": "frequent", "food": FOOD["name"], "count": 4}
+    assert c.send("release_report") == json.loads(json.dumps(report))
+    assert len(c.send("reports")) == 1
 
 
 def test_receipt_rejects_changed_payload(factory):

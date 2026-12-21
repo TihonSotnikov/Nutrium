@@ -39,7 +39,8 @@
     import About from './About.svelte';
     import ProfileQuestions from './ProfileQuestions.svelte';
     import ProfileSummary from './ProfileSummary.svelte';
-    import ReportDetail from './ReportDetail.svelte';
+    import ReportDetail from '../../runtime/ReportDetail.svelte';
+ import UpdateChanges from '../../runtime/UpdateChanges.svelte';
     import type { RendererRuntime } from '../../runtime/contract';
     export let runtime: RendererRuntime;
     const {
@@ -180,7 +181,7 @@
         dayStart,
         discardPausedRecognition,
         dismissCaptureGesture,
-        dismissUpdate,
+        dismissUpdate, openReleaseReport,
         displayReviewFood,
         doEntry,
         editField,
@@ -545,7 +546,7 @@
                                   : $profileEditTitle
                                     ? $profileEditTitle
                                     : $displayScreen === 'report' && $report
-                                      ? 'Отчёт ' + reportRange($report)
+                                      ? ($report.sample ? 'Пример отчёта' : 'Отчёт ' + reportRange($report))
                                       : labels[$displayScreen]}
                     </h1>
                 {/if}
@@ -1553,21 +1554,10 @@
                 aria-label="Что нового в Nutrium"
             >
                 {@render sheetHeading('Что нового в Nutrium')}
-                <p>Обновили приложение по вашим отзывам.</p>
-                <ul class="update-changes">
-                    <li>В дневнике можно записывать блюда на будущие дни.</li>
-                    <li>В окне записи еды появились последние блюда для быстрого повторения.</li>
-                    <li>Удобнее выбирать даты на графиках веса и питания: касанием или удержанием пальца.</li>
-                    <li>
-                        Улучшили распознавание порций, этикеток и штрихкодов, а также уточнение нескольких
-                        блюд. При временной ошибке распознавание повторяется автоматически.
-                    </li>
-                    <li>Добавили выбор камеры или галереи, экран загрузки и понятные уведомления.</li>
-                </ul>
-                <ApplicabilityNotice/>
-                <button class="primary" disabled={$busy} on:click={() => perform(dismissUpdate)}
-                    >Понятно</button
-                >
+                <UpdateChanges/>
+                {#if $boot?.settings.scope_version !== $boot?.scope_version}<ApplicabilityNotice/>{/if}
+                <button class="primary" disabled={$busy} on:click={() => perform(openReleaseReport)}>Посмотреть новый отчёт</button>
+                <button class="quiet" disabled={$busy} on:click={() => perform(dismissUpdate)}>Понятно</button>
             </div>
         </div>{/if}
     {#if $boot && $weightDialog}<div class="overlay weight-overlay">

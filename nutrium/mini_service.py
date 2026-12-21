@@ -21,11 +21,17 @@ from nutrium.integrations import image_data
 from nutrium.meal_plan import meal_assignment, meal_plan, period_at, validate_meal_plan
 from nutrium.mini_diagnostics import DESIGNS, sanitize_diagnostics
 from nutrium.policy import AGE_COPY, SCOPE_VERSION, TRACKER_COPY, plan_target, validate_profile
-from nutrium.scheduling import next_report, report_source, report_status, request_report
+from nutrium.scheduling import (
+    next_report,
+    release_report,
+    report_source,
+    report_status,
+    request_report,
+)
 from nutrium.storage import Day, Draft, Entry, Job, Record, SavedMeal, TimeSetting, effective_limit
 
 METRICS = ("kcal", "protein", "fat", "carbs")
-UPDATE_NOTICE = "feedback-2026-12-09"
+UPDATE_NOTICE = "weekly-report"
 PROFILE_PREVIEW_POLICY = 3
 
 
@@ -1522,6 +1528,9 @@ def dispatch(app, action, data):
     if action == "report":
         row = request_report(app, 7)
         return report_view(row)
+    if action == "release_report":
+        row = release_report(app)
+        return report_view(row) if row else None
     if action == "reports":
         app.require_personal()
         return [
@@ -1537,6 +1546,8 @@ def dispatch(app, action, data):
         ]
     if action == "report_get":
         app.require_personal()
+        if data.get("allow_missing") is True and app.db.get(Record, data["id"]) is None:
+            return None
         row = app.owned(Record, data["id"])
         if row.kind != "report":
             raise RuleError("Отчёт недоступен.")

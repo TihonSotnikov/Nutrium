@@ -61,13 +61,13 @@ def intraday_values(app, entries, start, end, zone):
 
 
 def history_series(
-    app, *, period: int = 30, lookback: int = 0, minimum: int = 0, intraday: bool = False
+    app, *, period: int = 30, lookback: int = 0, minimum: int = 0, intraday: bool = False, at=None
 ) -> list[Point]:
     """Read observed and historical target values on the same stable day timeline."""
     app.require_diary()
     if not 0 <= period <= 366 or not 0 <= lookback <= 30 or not 0 <= minimum <= 366:
         raise RuleError("Выберите период до года или всю историю.")
-    current = app.day_at(app.now)
+    current = app.day_at(at or app.now)
     if period:
         remaining = period + lookback - 1
         lower = datetime(1970, 1, 2, tzinfo=UTC)

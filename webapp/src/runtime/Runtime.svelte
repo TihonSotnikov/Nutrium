@@ -15,6 +15,7 @@
  import {SURVEY_CONFLICT} from './weekly-survey';
  import {captureDiagnostics,technicalEvent,telegramDeviceDetails,type FeedbackDiagnostics} from './diagnostics';
  import {createReleaseUpdater} from './release-update';
+ import {sampleReport,type Report} from './report';
  import {dateLabel,mealGroup} from './diary-model';
  import type {RecentFood} from './state';
  import {readFoodDraft,writeFoodDraft,clearFoodDraft,pruneFoodDrafts,type LocalFoodDraft} from './food-draft-storage';
@@ -914,7 +915,21 @@
  }
  async function loadReportList(){$reports=await api('reports');const status=await api<{status:string;range?:{start:string;end:string}}>('report_status',{include_range:true});$reportStatus=status.status;$reportPreview=status.range||null;}
  async function showReport(id:string){reportListTop=window.scrollY;$report=await api('report_get',{id});window.scrollTo(0,0);}
- async function openReport(id?:string){await loadReportList();reportListTop=0;$report=id?await api('report_get',{id}):null;navigate('report');}
+ async function openReport(id?:string){
+   if(id){
+     const linked=$boot?.personal_available?await api<Report|null>('report_get',{id,allow_missing:true}):null;
+     $report=linked??await api<Report|null>('release_report')??sampleReport;
+   }else $report=null;
+   if($boot?.personal_available)await loadReportList();
+   reportListTop=0;navigate('report');
+ }
+ async function openReleaseReport(){
+   const current=await api<Report|null>('release_report');
+   if($boot?.personal_available)await loadReportList();
+   await dismissUpdate();
+   $report=current??sampleReport;
+   reportListTop=0;navigate('report');
+ }
  async function createReport(){reportListTop=window.scrollY;try{$report=await api('report',{period:7});window.scrollTo(0,0);}finally{await loadReportList();}}
  function loadSettings(){const b=$boot;$zone=b?.profile?.zone||b?.clock?.zone||$profile.zone;const minutes=b?.profile?.boundary_minute??b?.clock?.minute??240;$boundary=clockText(minutes);const w=b?.settings.weight;$weightTime=String(w?.hour??8).padStart(2,'0')+':'+String(w?.minute??0).padStart(2,'0');$weightDays=w?.weekdays||[0,1,2,3,4,5,6];$weightEnabled=w?.enabled===true;$weightGap=b?.settings.weight_gap!==false;const r=b?.settings.report;$reportTime=String(r?.hour??20).padStart(2,'0')+':'+String(r?.minute??0).padStart(2,'0');$reportPeriod=r?.period??7;$reportWeekday=r?.weekday??6;}
  function openSettings(){$retryProposal=null;$settingsPage='';loadSettings();if(get(screen)!=='settings')navigate('settings');}
@@ -1731,7 +1746,7 @@
     stack: readonly(stack)
   },
   actions:{
-    acceptValue, addFeedbackImages, addPhotos, ageReview, answerCompleteness, answerHeightReview, answerOffer, applyTargetEditor, askCancel, askClearDiary, askCombineReview, askDeleteAccount, askDeleteEntry, askDeleteSavedMeal, askDiscardRecovery, askSettingsConfirm, cancelConfirmation, cancelGesture, cancelPendingAction, changeBoundary, changeDayStatus, changeNotification, changeNotificationTime, changeReviewDay, changeWeightDay, changeWeightGap, changeWeightRecording, chooseDay, choosePhoto, clockParts, closeApp, confirmDraft, confirmFood, confirmPendingAction, createReport, createSavedMeal, dayEnd, dayMove, dayStart, deferSurvey, discardPausedRecognition, dismissCaptureGesture, dismissOffer, dismissUpdate, displayReviewFood, doEntry, editField, editMissing, editReviewAnswer, editSavedMeal, editValue, editableItems, entryChanged, excludeGroup, excludeValue, exportData, finishProfile, finishSurvey, flushSurvey, foodTotal, groupName, init, loadSettings, lockCaptureScroll, logMeal, makePreview, navigate, onBack, openAccess, openAdmin, openCapture, openDiary, openEntry, openGoalField, openManualEntry, openMealPortion, openMeals, openPhotoMenu, openProfile, openProposal, openRecentFood, openReport, openSettings, openSettingsPage, openStats, openTarget, openTargetEditor, openWeight, perform, readyGroup, recognize, removeFeedbackImage, removePhoto, replaceItem, reportError, reportRange, restoreFailedCapture, resumeFoodRecovery, retryRecognition, revealSelectedMeal, reviewAmountKey, saveEditedMeal, saveMeal, saveMealLayout, saveMealSettings, saveStep, screenMotion, movableFeedback, sendFeedback, setSurvey, showFeedback, showReport, startOnboarding, stopRecognitionWaiting, submitWeight, submitWeightEdit, targetPreview, toggleDifficulty, toggleMeal, validItems
+    acceptValue, addFeedbackImages, addPhotos, ageReview, answerCompleteness, answerHeightReview, answerOffer, applyTargetEditor, askCancel, askClearDiary, askCombineReview, askDeleteAccount, askDeleteEntry, askDeleteSavedMeal, askDiscardRecovery, askSettingsConfirm, cancelConfirmation, cancelGesture, cancelPendingAction, changeBoundary, changeDayStatus, changeNotification, changeNotificationTime, changeReviewDay, changeWeightDay, changeWeightGap, changeWeightRecording, chooseDay, choosePhoto, clockParts, closeApp, confirmDraft, confirmFood, confirmPendingAction, createReport, createSavedMeal, dayEnd, dayMove, dayStart, deferSurvey, discardPausedRecognition, dismissCaptureGesture, dismissOffer, dismissUpdate, openReleaseReport, displayReviewFood, doEntry, editField, editMissing, editReviewAnswer, editSavedMeal, editValue, editableItems, entryChanged, excludeGroup, excludeValue, exportData, finishProfile, finishSurvey, flushSurvey, foodTotal, groupName, init, loadSettings, lockCaptureScroll, logMeal, makePreview, navigate, onBack, openAccess, openAdmin, openCapture, openDiary, openEntry, openGoalField, openManualEntry, openMealPortion, openMeals, openPhotoMenu, openProfile, openProposal, openRecentFood, openReport, openSettings, openSettingsPage, openStats, openTarget, openTargetEditor, openWeight, perform, readyGroup, recognize, removeFeedbackImage, removePhoto, replaceItem, reportError, reportRange, restoreFailedCapture, resumeFoodRecovery, retryRecognition, revealSelectedMeal, reviewAmountKey, saveEditedMeal, saveMeal, saveMealLayout, saveMealSettings, saveStep, screenMotion, movableFeedback, sendFeedback, setSurvey, showFeedback, showReport, startOnboarding, stopRecognitionWaiting, submitWeight, submitWeightEdit, targetPreview, toggleDifficulty, toggleMeal, validItems
   }
  };
 </script>

@@ -912,7 +912,8 @@ test('Round 03 opt-in history: empty onboarding, historical targets and complete
  expect(savedReport.nutrition_summary.paired_count).toBeGreaterThan(0);
  await expect(page.locator('.report-detail')).not.toContainText('исторической цели');
  await expect(page.locator('.report-weight-plot')).toBeVisible();
- await expect(page.getByRole('progressbar')).toHaveCount(4);
+ await expect(page.locator('.report-detail')).toContainText('Записано за неделю');
+ await expect(page.locator('.report-detail')).not.toContainText('подтвержд');
  await page.screenshot({path:'test-results/round04-populated-report.png',fullPage:true});
  await page.getByRole('button',{name:'Назад',exact:true}).click();
  await expect(page.getByText('Создан вручную')).toBeVisible();

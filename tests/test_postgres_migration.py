@@ -183,14 +183,22 @@ def test_fresh_install_reaches_head(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", migration_url.render_as_string(hide_password=False))
     factory = sessions(migration_url)
     try:
-        command.upgrade(Config("alembic.ini"), "head")
+        command.upgrade(Config("alembic.ini"), "0006")
         with factory.begin() as db:
             from nutrium.application import Diary
             from nutrium.config import Settings
 
             app = Diary.create(db, Settings(_env_file=None), datetime.now(UTC))
             assert app.access() == "onboarding"
-            assert app.day_at(app.now).owner == app.owner
+            owner = app.owner
+            day = app.day_at(app.now)
+            day_id = day.id
+            assert day.owner == owner
+            old = app.record("report", "automatic:old", {"period": 7})
+            new = app.record("report", "manual:new", {"period": 7, "format": 2})
+            survey = app.record("mini_survey", "completed", {"kept": True})
+            receipt = app.record("mini_receipt", "old-report", {"action": "report", "result": {}})
+            ids = old.id, new.id, survey.id, receipt.id
             assert set(inspect(db.connection()).get_table_names()) >= {
                 "accounts",
                 "telegram_sessions",
@@ -200,6 +208,15 @@ def test_fresh_install_reaches_head(monkeypatch):
                 "pilot_testers",
                 "drafts",
             }
+        command.upgrade(Config("alembic.ini"), "head")
+        with factory() as db:
+            from nutrium.storage import Day
+
+            old, new, survey, receipt = (db.get(Record, key) for key in ids)
+            assert old is None and receipt is None
+            assert new.data["format"] == 2 and survey.data == {"kept": True}
+            assert db.get(Day, day_id).owner == owner
+            assert db.get(Account, owner) is not None
     finally:
         factory.kw["bind"].dispose()
         with administrative.begin() as connection:

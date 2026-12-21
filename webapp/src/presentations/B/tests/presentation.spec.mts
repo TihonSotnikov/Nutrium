@@ -297,7 +297,7 @@ test('historical chart inspection, reports and grouped meal diary',async({page},
     await button(page,'Отчёты').click();
     await expect(heading(page,'Отчёты')).toBeVisible();
     await button(page,'Сформировать отчёт за 7 дней').click();
-    await expect(heading(page,'Динамика веса')).toBeVisible();
+    await expect(heading(page,'Вес')).toBeVisible();
     await shot(page,info,'report',true);
     await nativeBack(page);
     await nativeBack(page);

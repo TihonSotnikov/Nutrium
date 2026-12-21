@@ -278,7 +278,7 @@ test('ledger, capture, portion, review and camera stay usable across viewport wi
     await back(page);
     await button(page, 'Отчёты').click();
     await button(page, 'Сформировать отчёт за 7 дней').click();
-    await expect(page.getByRole('heading', { name: 'Динамика веса' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Вес', exact: true })).toBeVisible();
     await picture(page, testInfo, 'report-detail');
     expect(errors).toEqual([]);
 });

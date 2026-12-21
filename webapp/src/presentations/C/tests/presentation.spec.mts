@@ -151,7 +151,7 @@ test('layout, data, chart inspection and appearance isolation', async ({page,bro
     const generate=button(page,'Сформировать отчёт за 7 дней');
     await expect(generate).toBeVisible();
     await generate.click();
-    await expect(heading(page,'Динамика веса')).toBeVisible();
+    await expect(heading(page,'Вес')).toBeVisible();
     await evidence(page,info,'report',true);
     await button(page,'Назад').click();
     await button(page,'Назад').click();

@@ -223,6 +223,7 @@ export interface RendererActions {
   openProposal: (id: string) => Promise<void>;
   openRecentFood: (food: RecentFood) => void;
   openReport: (id?: string | undefined) => Promise<void>;
+  openReleaseReport: () => Promise<void>;
   openSettings: () => void;
   openSettingsPage: (page: string) => void;
   openStats: () => Promise<void>;

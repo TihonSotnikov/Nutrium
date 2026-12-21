@@ -47,7 +47,8 @@
  import About from './About.svelte';
  import ProfileQuestions from './ProfileQuestions.svelte';
  import ProfileSummary from './ProfileSummary.svelte';
- import ReportDetail from './ReportDetail.svelte';
+ import ReportDetail from '../../runtime/ReportDetail.svelte';
+ import UpdateChanges from '../../runtime/UpdateChanges.svelte';
  import type {RendererRuntime} from '../../runtime/contract';
  export let runtime:RendererRuntime;
  onDestroy(clearDialogTrigger);
@@ -95,7 +96,7 @@
    askDiscardRecovery, askSettingsConfirm, cancelConfirmation, cancelGesture, cancelPendingAction, changeBoundary, changeNotification, changeNotificationTime, changeReviewDay, changeWeightDay, changeWeightGap, changeWeightRecording, chooseDay,
    choosePhoto, clockParts, closeApp, confirmDraft, confirmFood, confirmPendingAction,
    createReport, createSavedMeal, dayEnd, dayMove, dayStart, deferSurvey, discardPausedRecognition,
-   dismissCaptureGesture, dismissUpdate, displayReviewFood, doEntry, editField, editMissing,
+   dismissCaptureGesture, dismissUpdate, openReleaseReport, displayReviewFood, doEntry, editField, editMissing,
    editReviewAnswer, editSavedMeal, editValue, editableItems, entryChanged, excludeGroup, excludeValue,
    exportData, finishProfile, finishSurvey, flushSurvey, foodTotal, groupName, init,
    loadSettings, lockCaptureScroll, logMeal, makePreview, navigate, onBack, openAccess,
@@ -213,7 +214,7 @@
        <BrandLogo size={38}/>
      {/if}
      {#if !$reviewEdit}
-       <h1 tabindex="-1" bind:this={heading}>{$displayScreen==='capture'&&$templateMode?'Создать блюдо':$displayScreen==='review'&&($viewedEntry||$editingMeal)?'Управление записью':$displayScreen==='welcome'&&!$pilotIntro?'Nutrium':$settingsSubpage?({notifications:'Уведомления',meals:$mealSettingsTitle,clock:'Начало дня',access:'Лимиты',admin:'Админ-панель'} as Record<string,string>)[$settingsPage]:$profileEditTitle?$profileEditTitle:$displayScreen==='report'&&$report?('Отчёт '+reportRange($report)):labels[$displayScreen]}</h1>
+       <h1 tabindex="-1" bind:this={heading}>{$displayScreen==='capture'&&$templateMode?'Создать блюдо':$displayScreen==='review'&&($viewedEntry||$editingMeal)?'Управление записью':$displayScreen==='welcome'&&!$pilotIntro?'Nutrium':$settingsSubpage?({notifications:'Уведомления',meals:$mealSettingsTitle,clock:'Начало дня',access:'Лимиты',admin:'Админ-панель'} as Record<string,string>)[$settingsPage]:$profileEditTitle?$profileEditTitle:$displayScreen==='report'&&$report?($report.sample?'Пример отчёта':'Отчёт '+reportRange($report)):labels[$displayScreen]}</h1>
      {:else}
        <h1>{labels[$displayScreen]}</h1>
      {/if}
@@ -578,7 +579,9 @@
 {#if $boot&&$feedback}<div class="overlay feedback-overlay" transition:dialogFade><div data-nutrium-surface="sheet" class="sheet stack" use:dialogFocus={closeFeedback} role="dialog" aria-modal="true" aria-label="Обратная связь"><div class="row spread"><h2>Обратная связь</h2><button class="icon-button" aria-label="Закрыть" disabled={$feedbackBusy} on:click={closeFeedback}><Icon name="close" size={19}/></button></div><label>Что вы хотите сообщить?<textarea use:autosize={$feedbackText} bind:value={$feedbackText} disabled={$feedbackBusy} maxlength="4000"></textarea></label><div class="feedback-attachment stack"><small>Снимки экрана (необязательно)</small><label class="feedback-file-button" class:disabled={$feedbackBusy}>Прикрепить снимки<input aria-label="Снимки экрана (необязательно)" type="file" accept="image/*" multiple disabled={$feedbackBusy} on:change={addFeedbackImages}/></label></div>
 {#if $feedbackImages.length}<div class="thumbs">{#each $feedbackImages as {url},i (url)}<div class="thumb"><img src={url} alt={'Снимок '+(i+1)}/><button disabled={$feedbackBusy} aria-label={'Удалить снимок '+(i+1)} on:click={()=>removeFeedbackImage(url)}>Удалить</button></div>{/each}</div><small>На снимках могут быть личные данные. Проверьте их перед отправкой.</small>{/if}
 <FeedbackDiagnostics {runtime}/>{#if $feedbackError}<small class="field-hint">{$feedbackError}</small>{/if}<button class="primary" disabled={$feedbackBusy||!$feedbackText.trim()&&!$feedbackImages.length} on:click={sendFeedback}>Отправить</button></div></div>{/if}
-{#if $showUpdate}<div class="overlay update-overlay" transition:dialogFade><div data-nutrium-surface="sheet" class="sheet stack" use:dialogFocus={onBack} role="dialog" aria-modal="true" aria-label="Что нового в Nutrium"><h2>Что нового в Nutrium</h2><p>Обновили приложение по вашим отзывам.</p><ul class="update-changes"><li>В дневнике можно записывать блюда на будущие дни.</li><li>В окне записи еды появились последние блюда для быстрого повторения.</li><li>Удобнее выбирать даты на графиках веса и питания: касанием или удержанием пальца.</li><li>Улучшили распознавание порций, этикеток и штрихкодов, а также уточнение нескольких блюд. При временной ошибке распознавание повторяется автоматически.</li><li>Добавили выбор камеры или галереи, экран загрузки и понятные уведомления.</li></ul><ApplicabilityNotice/><button class="primary" disabled={$busy} on:click={()=>perform(dismissUpdate)}>Понятно</button>{@render dialogFeedback()}</div></div>{/if}
+{#if $showUpdate}<div class="overlay update-overlay" transition:dialogFade><div data-nutrium-surface="sheet" class="sheet stack" use:dialogFocus={onBack} role="dialog" aria-modal="true" aria-label="Что нового в Nutrium"><h2>Что нового в Nutrium</h2><UpdateChanges/>{#if $boot?.settings.scope_version !== $boot?.scope_version}<ApplicabilityNotice/>{/if}
+                <button class="primary" disabled={$busy} on:click={() => perform(openReleaseReport)}>Посмотреть новый отчёт</button>
+                <button class="quiet" disabled={$busy} on:click={() => perform(dismissUpdate)}>Понятно</button>{@render dialogFeedback()}</div></div>{/if}
 {#if $boot&&$weightDialog}
   <div class="overlay weight-overlay">
     <button class="weight-backdrop" tabindex="-1" aria-label="Закрыть окно веса" disabled={$busy} on:click={onBack}></button>
