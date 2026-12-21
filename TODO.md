@@ -8,3 +8,4 @@
 - [ ] Review warnings and hints across the app as a whole. Example: the food review says nutrition data are insufficient when the only assumption is the estimated weight of two teaspoons of sugar.
 - [ ] Run a closed-beta appearance trial with daily A–D rotation and manual switching disabled. Open the in-app release notice with the rotation and upcoming survey, then briefly summarize the updates. Follow up with a design-only survey after roughly one week.
 - [ ] Explore sharing a food within Nutrium, for example through a link that opens it for import.
+- [ ] Consider flexible calorie targets by day of the week, such as a higher target on weekends.
