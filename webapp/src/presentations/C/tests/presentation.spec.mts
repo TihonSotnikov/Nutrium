@@ -1,5 +1,6 @@
 import {test, expect, type Page, type TestInfo} from '@playwright/test';
 import {createHmac, randomUUID} from 'node:crypto';
+import {syntheticWebKitMedia, touchInput} from '../../../../tests/mobile-input';
 
 const button = (page: Page, name: string) => page.getByRole('button', {name, exact:true});
 const heading = (page: Page, name: string) => page.getByRole('heading', {name, exact:true});
@@ -62,15 +63,15 @@ async function fits(page: Page, width: number, height: number) {
 }
 
 async function swipe(page: Page, x: number, y: number, dx: number, dy: number, options?: {cancel?:boolean; hold?:boolean; beforeRelease?:()=>Promise<void>}) {
-    const cdp=await page.context().newCDPSession(page);
-    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+    const touch=await touchInput(page);
+    await touch.send('touchStart',{x,y});
     if(options?.hold)await expect(page.locator('.chart-selection')).toBeVisible();
     for (let step=1;step<=7;step++) {
-        await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+step*dx/7,y:y+step*dy/7}]});
+        await touch.send('touchMove',{x:x+step*dx/7,y:y+step*dy/7});
     }
     await options?.beforeRelease?.();
-    await cdp.send('Input.dispatchTouchEvent',{type:options?.cancel?'touchCancel':'touchEnd',touchPoints:[]});
-    await cdp.detach();
+    await touch.send(options?.cancel?'touchCancel':'touchEnd');
+    await touch.detach();
 }
 
 test('welcome and questionnaire on a narrow phone', async ({page},info) => {
@@ -79,6 +80,7 @@ test('welcome and questionnaire on a narrow phone', async ({page},info) => {
     await expect(button(page,'Продолжить')).toBeVisible();
     await page.screenshot({path:'test-results/integration/pilot-C.png',fullPage:true,animations:'disabled'});
     await button(page,'Продолжить').click();
+    await expect(page.locator('.nutrium-startup')).toHaveCount(0);
     await expect(heading(page,'Nutrium')).toBeVisible();
     await evidence(page,info,'welcome',true);
     await button(page,'Начать').click();
@@ -104,12 +106,11 @@ test('layout, data, chart inspection and appearance isolation', async ({page,bro
     await evidence(page,info,'diary');
     await button(page,'Следующий день').click();
     await expect(surface(page)).toHaveAttribute('data-nutrium-day',today.next.id);
-    if(browserName==='chromium')await swipe(page,95,250,130,0);
-    else await button(page,'Предыдущий день').click();
+    await swipe(page,95,250,130,0);
     await expect(surface(page)).toHaveAttribute('data-nutrium-day',today.id);
     await button(page,'Статистика').click();
     const chart=page.locator('.chart-tile').last();
-    const plot=chart.getByRole('region',{name:/График/});
+    const plot=chart.getByRole('region',{name:/Просмотр графика/});
     await expect(plot).toBeVisible();
     const currentDate = today.date.split('-').reverse().join('.');
     await expect(chart.locator('.chart-range')).toContainText(currentDate);
@@ -163,7 +164,7 @@ test('layout, data, chart inspection and appearance isolation', async ({page,bro
     await page.evaluate(()=>document.documentElement.style.removeProperty('font-size'));
     await fits(page,390,844);
     await evidence(page,info,'settings',true);
-    const switchTo=(id: string) => page.evaluate(id=>(window as Window & {__nutriumRendererTest:(id:string)=>Promise<string>}).__nutriumRendererTest(id),id);
+    const switchTo=(id: string) => page.evaluate(id=>(window as Window & {__nutriumRendererTest?(id:string):Promise<string>}).__nutriumRendererTest?.(id),id);
     const cColor=await page.locator('html').evaluate(node=>getComputedStyle(node).backgroundColor);
     expect(await switchTo('neutral')).toBe('switched');
     const neutralColor=await page.locator('html').evaluate(node=>getComputedStyle(node).backgroundColor);
@@ -176,6 +177,7 @@ test('layout, data, chart inspection and appearance isolation', async ({page,bro
 });
 
 test('capture stack, keyboard focus, touch dismissal and reduced motion', async ({page},info) => {
+    await syntheticWebKitMedia(page);
     const api=await account(page,70142,true,'android');
     await api('bootstrap');
     const estimate=await api('profile_preview',{profile});

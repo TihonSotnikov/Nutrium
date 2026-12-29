@@ -53,7 +53,7 @@
         aria-label="Предыдущий день"
         on:click={() => chooseDay(day.previous.id)}><Icon name="back" size={20} /></button
     >
-    <div class="date-center" data-nutrium-gesture-exclude>
+    <div class="date-center">
         <DateField class="date-picker" label="Дата дневника" value={day.date} disabled={$busy} confirmLabel="Открыть день" change={chooseDay}>
             <Icon name="calendar" size={19} />
             <span>

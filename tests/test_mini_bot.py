@@ -10,7 +10,7 @@ from nutrium.telegram import launch_markup, launch_url
     [
         ("", "Открыть Nutrium"),
         ("report_example", "Посмотреть отчёт"),
-        ("proposal_example", "Посмотреть расчёт"),
+        ("proposal_example", "Сравнить цели питания"),
         ("food", "Записать еду"),
         ("weight", "Открыть Nutrium"),
         ("survey", "Пройти опрос"),

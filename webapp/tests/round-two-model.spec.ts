@@ -1,8 +1,21 @@
 import {test,expect} from '@playwright/test';
 import {resumeQuestionnaireStep} from '../src/runtime/profile-flow';
-import {dateLabel,mealGroup} from '../src/runtime/diary-model';
+import {dateLabel,displayProgress,mealGroup} from '../src/runtime/diary-model';
 import {chartData,axisScale,periodCount,hourlyData,average,historyAverage,monthInitial} from '../src/runtime/history-model';
 import type {HistoryPoint} from '../src/runtime/state';
+
+test('progress and balance agree with the whole numbers visible on the diary',()=>{
+  expect(displayProgress(42)).toBeNull();
+  expect(displayProgress(42,0)).toBeNull();
+  expect(displayProgress(0,2750)).toMatchObject({fraction:0,percentLabel:'0',difference:2750});
+  expect(displayProgress(2,2750)).toMatchObject({percentLabel:'<1'});
+  expect(displayProgress(2749.4,2750)).toMatchObject({percentLabel:'<100',difference:1,over:false});
+  for(const actual of [2749.5,2750,2750.4]) {
+    expect(displayProgress(actual,2750)).toMatchObject({fraction:1,percentLabel:'100',difference:0,over:false,label:'Цель достигнута'});
+  }
+  expect(displayProgress(2750.5,2750)).toMatchObject({fraction:1,percentLabel:'>100',difference:1,over:true});
+  expect(displayProgress(3250,2750)).toMatchObject({fraction:1,percentLabel:'118',difference:500,over:true});
+});
 
 test('Russian relative and absolute labels cross year boundaries, meal spacing follows the configured day',()=>{
   const today='2026-01-01';

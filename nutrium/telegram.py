@@ -32,17 +32,15 @@ def launch_url(settings, destination=""):
 
 
 def launch_markup(settings, destination=""):
-    label = (
-        "Посмотреть отчёт"
-        if destination.startswith("report_")
-        else "Посмотреть расчёт"
-        if destination.startswith("proposal_")
-        else "Записать еду"
-        if destination == "food"
-        else "Пройти опрос"
-        if destination == "survey"
-        else "Открыть Nutrium"
-    )
+    if destination.startswith("report_"):
+        label = "Посмотреть отчёт"
+    elif destination.startswith("proposal_"):
+        label = "Сравнить цели питания"
+    else:
+        label = {
+            "food": "Записать еду",
+            "survey": "Пройти опрос",
+        }.get(destination, "Открыть Nutrium")
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
@@ -163,10 +161,13 @@ async def notify(factory, settings, bot, owner, key, *, now):
                     and row.state == "open"
                     and app.proposal_valid(row.data)
                 ):
-                    text, destination = (
-                        "Nutrium уточнил оценку вашего расхода энергии и предлагает обновить дневные цели.",
-                        f"proposal_{row.id}",
-                    )
+                    text = (
+                        "Судя по динамике веса, вы достигли цели. "
+                        "Nutrium предлагает перейти к поддержанию веса."
+                        if row.data.get("goal_profile")
+                        else "Nutrium уточнил оценку расхода энергии и предлагает обновить цели питания."
+                    ) + " Изменения вступят в силу только после вашего подтверждения."
+                    destination = f"proposal_{row.id}"
             elif job.kind in ("reminder", "screen"):
                 # Older builds queued weight notifications as screen jobs.
                 reminder = (
@@ -183,7 +184,10 @@ async def notify(factory, settings, bot, owner, key, *, now):
                     and not any(e.kind == "weight" for e in app.entries(app.day_at(app.now)))
                 ):
                     if reminder["kind"] == "weight_gap" and weight_gap(app) == reminder.get("gap"):
-                        text = "Вы не записывали вес последние три дня. Измерения помогают Nutrium уточнять дневные цели."
+                        text = (
+                            "В дневнике нет записей веса за последние три дня. "
+                            "Записи о весе и питании помогают Nutrium уточнять оценку расхода энергии."
+                        )
                     elif reminder["kind"] == "weight":
                         schedule = app.account.settings.get("weight", {})
                         if (

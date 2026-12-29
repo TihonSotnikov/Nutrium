@@ -1,5 +1,6 @@
 import {test, expect, type Page, type TestInfo} from '@playwright/test';
 import {createHmac} from 'node:crypto';
+import {syntheticWebKitMedia, touchInput} from '../../../../tests/mobile-input';
 
 const button = (page:Page,name:string) => page.getByRole('button',{name,exact:true});
 const heading = (page:Page,name:string) => page.getByRole('heading',{name,exact:true});
@@ -84,6 +85,7 @@ async function fits(page:Page){
 }
 
 test('ledger, capture, settings, statistics and appearance isolation',async({page},info)=>{
+    await syntheticWebKitMedia(page);
     const errors:string[]=[];
     page.on('pageerror',error=>errors.push(error.message));
     const {api,food}=await fixture(page,70142,'entries');
@@ -251,7 +253,7 @@ test('historical chart inspection, reports and grouped meal diary',async({page},
     await button(page,'Статистика').click();
     const tile=page.locator('.chart-tile').filter({has:heading(page,'Калории и БЖУ')});
     await tile.getByRole('button',{name:'Месяц',exact:true}).click();
-    const plot=tile.getByRole('region',{name:/Стрелки выбирают точку/});
+    const plot=tile.getByRole('region',{name:/Просмотр графика/});
     await plot.focus();
     const initialPlot=await plot.boundingBox();
     await plot.press('End');
@@ -276,20 +278,26 @@ test('historical chart inspection, reports and grouped meal diary',async({page},
     await tile.screenshot({path:info.outputPath('chart-inspection.png'),animations:'disabled'});
     await plot.press('Escape');
     await expect(guide).toHaveCount(0);
-    const touchChart=await page.context().newCDPSession(page);
+    const rangeBeforePan=await tile.locator('.chart-range').textContent();
+    const touchChart=await touchInput(page);
     const chartPoint=(fraction:number)=>({x:rect.x+rect.width*fraction,y:rect.y+rect.height*.5});
-    await touchChart.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[chartPoint(.45)]});
+    await touchChart.send('touchStart',chartPoint(.45));
     await expect(guide).toBeVisible();
     const heldIndex=await guide.getAttribute('data-selected-index');
-    await touchChart.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[chartPoint(.68)]});
+    await touchChart.send('touchMove',chartPoint(.68));
     await expect(guide).not.toHaveAttribute('data-selected-index',heldIndex!);
-    await touchChart.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-    const rangeBeforePan=await tile.locator('.chart-range').textContent();
-    await touchChart.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[chartPoint(.32)]});
-    for(const fraction of [.45,.58,.71,.84]){
-        await touchChart.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[chartPoint(fraction)]});
+    await touchChart.send('touchEnd');
+    if(touchChart.native){
+        await touchChart.send('touchStart',chartPoint(.32));
+        for(const fraction of [.45,.58,.71,.84])await touchChart.send('touchMove',chartPoint(fraction));
+        await touchChart.send('touchEnd');
+    }else{
+        const from=chartPoint(.32),to=chartPoint(.84);
+        await page.mouse.move(from.x,from.y);
+        await page.mouse.down();
+        await page.mouse.move(to.x,to.y,{steps:5});
+        await page.mouse.up();
     }
-    await touchChart.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     await expect(guide).toHaveCount(0);
     await expect(tile.locator('.chart-range')).not.toHaveText(rangeBeforePan!);
     await touchChart.detach();
@@ -320,13 +328,13 @@ test('historical chart inspection, reports and grouped meal diary',async({page},
     const today=(await api('diary')).id;
     const screen=page.locator('[data-nutrium-screen=diary]');
     await expect(screen).toHaveAttribute('data-nutrium-day',today);
-    const touch=await page.context().newCDPSession(page);
+    const touch=await touchInput(page);
     const y=390;
-    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:75,y}]});
+    await touch.send('touchStart',{x:75,y});
     for(let x=95;x<=215;x+=20){
-        await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y}]});
+        await touch.send('touchMove',{x,y});
     }
-    await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await touch.send('touchEnd');
     await touch.detach();
     await expect(screen).not.toHaveAttribute('data-nutrium-day',today);
     await expect(page.getByRole('button',{name:/^Добавить еду:/}).first()).toBeVisible();
@@ -456,7 +464,7 @@ test('nested sheets follow focus order and the weight form keeps its actions in 
     await input.fill('ошибка');
     await expect(save).toBeDisabled();
     await expect(input).toHaveAttribute('aria-invalid','true');
-    await expect(weight.getByText('Введите положительное число.')).toBeVisible();
+    await expect(weight.getByText('Введите число, например 74,5.')).toBeVisible();
 
     await weight.getByRole('button',{name:'Удалить',exact:true}).click();
     const confirm=page.getByRole('dialog',{name:'Подтверждение'});
@@ -484,10 +492,8 @@ test('capture scroll, interrupted drag and immediate reopen',async({page},info)=
     await expect(capture).toBeFocused();
     await panel.evaluate(el=>Promise.all(el.getAnimations().map(anim=>anim.finished)));
     const resting=(await panel.boundingBox())!.y;
-    const touch=await page.context().newCDPSession(page);
-    const send=(type:'touchStart'|'touchMove'|'touchEnd'|'touchCancel',y?:number)=>touch.send('Input.dispatchTouchEvent',{
-        type,touchPoints:y===undefined?[]:[{x:110,y}],
-    });
+    const touch=await touchInput(page);
+    const send=(type:'touchStart'|'touchMove'|'touchEnd'|'touchCancel',y?:number)=>touch.send(type,y===undefined?undefined:{x:110,y});
     let y=resting+34;
     await send('touchStart',y);
     await send('touchMove',y+22);
@@ -514,10 +520,16 @@ test('capture scroll, interrupted drag and immediate reopen',async({page},info)=
         el.addEventListener('scrollend',()=>el.setAttribute('data-test-scroll-ended',''),{once:true});
     });
     y=(await panel.boundingBox())!.y+76;
-    await send('touchStart',y);
-    for(let offset=16;offset<=112;offset+=16)await send('touchMove',y+offset);
-    await expect.poll(()=>panel.evaluate(el=>el.scrollTop)).toBeLessThan(scrollBefore);
-    await send('touchEnd');
+    if(touch.native){
+        await send('touchStart',y);
+        for(let offset=16;offset<=112;offset+=16)await send('touchMove',y+offset);
+        await expect.poll(()=>panel.evaluate(el=>el.scrollTop)).toBeLessThan(scrollBefore);
+        await send('touchEnd');
+    }else{
+        // Mobile WebKit cannot inject a compositor swipe or wheel event.
+        await page.keyboard.press('PageUp');
+        await expect.poll(()=>panel.evaluate(el=>el.scrollTop)).toBeLessThan(scrollBefore);
+    }
     await expect(panel).toHaveAttribute('data-test-scroll-ended','');
     await expect(capture).toBeVisible();
 

@@ -1,14 +1,19 @@
 /** The presentation boundary. Only input/interaction channels are writable. */
 import type {Readable,Writable} from 'svelte/store';
+import type {ScreenPreview} from '../motion/foundation';
 import type {Bootstrap,Diary,Day,Draft,Entry,Food,HistoryPoint,Meal,Nutrition,RecentFood,Screen} from './state';
 import type {MealPlan,SetupPreferences} from './meal-plan';
 import type {LocalFoodDraft} from './food-draft-storage';
 import type {perform,navigate,stopRecognitionWaiting} from './state';
 export interface VoiceControlPort { stop():void; cancel():void }
+export interface AdminPanelPort {
+  back():boolean;
+  backPreview():ScreenPreview | null | undefined;
+}
 export interface MealSettingsPort { back():boolean; saved():void }
 export interface RendererState {
   accountDeleted: Readable<boolean>;
-  adminRows: Readable<any[]>;
+  adminPanel: Writable<AdminPanelPort | undefined>;
   ageSetup: Readable<boolean>;
   backdropPressed: Writable<boolean>;
   boundary: Readable<string>;
@@ -43,6 +48,8 @@ export interface RendererState {
   galleryInput: Writable<HTMLInputElement | undefined>;
   hasDialog: Readable<boolean>;
   historyLoading: Readable<boolean>;
+  historyFailed: Readable<boolean>;
+  historyOffsets: Writable<Record<'weight' | 'kcal', number>>;
   initializationError: Readable<string>;
   initializing: Readable<boolean>;
   inputText: Writable<string>;
@@ -158,7 +165,6 @@ export interface RendererActions {
   askDiscardRecovery: () => void;
   askSettingsConfirm: (title: string, description: string, label: string, run: () => void | Promise<void>) => void;
   cancelConfirmation: () => Promise<void | undefined>;
-  cancelGesture: () => void;
   cancelPendingAction: () => void;
   changeBoundary: (minute: number) => void;
   changeDayStatus: (status: string | null) => Promise<void | undefined>;
@@ -177,9 +183,6 @@ export interface RendererActions {
   confirmPendingAction: () => Promise<void | undefined>;
   createReport: () => Promise<void>;
   createSavedMeal: () => void;
-  dayEnd: (e: PointerEvent) => void;
-  dayMove: (e: PointerEvent) => void;
-  dayStart: (e: PointerEvent) => void;
   deferSurvey: () => Promise<void | undefined>;
   discardPausedRecognition: () => Promise<void>;
   dismissCaptureGesture: (node: HTMLElement, kind?: "capture" | "weight") => { destroy(): void; };

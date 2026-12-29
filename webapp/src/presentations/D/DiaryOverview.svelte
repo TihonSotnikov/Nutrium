@@ -1,5 +1,6 @@
 <script lang="ts">
     import {metrics} from '../../runtime/copy';
+    import {displayProgress} from '../../runtime/diary-model';
     import {nutritionDisplay, round, type Diary} from '../../runtime/state';
     import Icon from './Icon.svelte';
 
@@ -9,45 +10,50 @@
     export let openWeight: () => void;
 
     $: measurement = day.entries.find(entry => entry.kind === 'weight');
-    $: remaining = day.target && day.total ? day.target.kcal - day.total.kcal : null;
-    const fraction = (actual: number, target: number) => target > 0
-        ? Math.min(1, Math.max(0, actual / target)) : 0;
+    $: balance = day.total && displayProgress(day.total.kcal, day.target?.kcal);
+
+    // Both strokes follow the same twelve soft waves, starting at twelve o'clock.
+    const point = (step:number, radius:number) => {
+        const angle = step * Math.PI / 12;
+        return (64 + radius * Math.sin(angle)) + ' ' + (64 - radius * Math.cos(angle));
+    };
+    const dial = 'M' + point(0, 52) + Array.from({length:24}, (_,i) =>
+        'Q' + point(i+.5, i%2 ? 47 : 58) + ' ' + point(i+1, 52)
+    ).join('') + 'Z';
 </script>
 
 {#if day.total}
-    <section class="day-energy" aria-label="Калории за день">
+    <section class="day-energy" class:over={balance?.over} aria-label="Калории за день">
         <div class="energy-reading">
             <h2>Калории</h2>
-            <strong class="energy-total">{nutritionDisplay(day.total.kcal)}</strong>
-            <span class="energy-target">{day.target ? 'из ' + nutritionDisplay(day.target.kcal) + ' ккал' : 'ккал'}</span>
-            {#if remaining !== null}
-                <span class="energy-balance" class:over={remaining < 0}>
-                    {#if remaining === 0}Цель достигнута
-                    {:else}{remaining < 0 ? 'Сверх цели' : 'Осталось'} <b>{nutritionDisplay(Math.abs(remaining))} ккал</b>{/if}
-                </span>
-            {/if}
+            <strong class="energy-total" class:long={day.total.kcal>=9999.5}>{nutritionDisplay(day.total.kcal)}</strong>
+            <span class="energy-target">{balance ? 'из ' + nutritionDisplay(day.target?.kcal) + ' ккал' : 'ккал'}</span>
         </div>
-        {#if day.target && day.target.kcal > 0}
-            <div class="energy-dial" class:over={remaining !== null && remaining < 0} aria-hidden="true">
+        {#if balance}
+            <div class="energy-dial" aria-hidden="true">
                 <svg class="dial-face" viewBox="0 0 128 128">
-                    <circle class="dial-track" cx="64" cy="64" r="52"/>
-                    <circle class="dial-ticks" cx="64" cy="64" r="39" pathLength="48"/>
-                    <circle class="dial-progress" cx="64" cy="64" r="52" pathLength="1"
-                        style:stroke-dashoffset={1 - fraction(day.total.kcal, day.target.kcal)}
-                        class:empty={day.total.kcal <= 0}/>
+                    <path class="dial-track" d={dial}/>
+                    <path class="dial-progress" d={dial} pathLength="100" stroke-dasharray="100 100"
+                        style:stroke-dashoffset={100 * (1 - balance.fraction)}
+                        class:empty={!balance.fraction}/>
                 </svg>
-                <span><Icon name="plate" size={40}/></span>
+                <span class:compact={balance.percentLabel.length>3}>{balance.percentLabel}<small>%</small></span>
+            </div>
+            <div class="energy-balance">
+                {balance.label}
+                {#if balance.difference}<b>{nutritionDisplay(balance.difference)} ккал</b>{/if}
             </div>
         {/if}
     </section>
     <div class="day-macros" aria-label="Белки, жиры и углеводы">
         {#each metrics.slice(1) as [key, label, unit] (key)}
+            {@const progress = displayProgress(day.total[key], day.target?.[key])}
             <div class="macro-tile" data-metric={key}>
                 <span class="macro-label">{label}</span>
-                <strong>{nutritionDisplay(day.total[key])}</strong>
-                <small>{day.target ? 'из ' + nutritionDisplay(day.target[key]) + ' ' + unit : unit}</small>
-                {#if day.target && day.target[key] > 0}
-                    <div class="progress" aria-hidden="true"><span style:--progress={fraction(day.total[key], day.target[key])}></span></div>
+                <strong>{nutritionDisplay(day.total[key])}{#if !day.target} <small>{unit}</small>{/if}</strong>
+                {#if day.target}<small>{progress ? 'из' : 'Цель'} {nutritionDisplay(day.target[key])} {unit}</small>{/if}
+                {#if progress}
+                    <div class="progress" class:over-target={progress.over} aria-hidden="true"><span style:--progress={progress.fraction}></span></div>
                 {/if}
             </div>
         {/each}

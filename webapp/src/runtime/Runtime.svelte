@@ -1,7 +1,7 @@
 <script lang="ts">
- import type {RendererRuntime,VoiceControlPort,MealSettingsPort} from './contract';
+ import type {RendererRuntime,VoiceControlPort,MealSettingsPort,AdminPanelPort} from './contract';
  import {createAppearanceHost,designIds,type DesignId,type SwitchResult,type RendererId,type RendererDefinition,type RendererRegistry} from './appearance';
- import {neutralMotion,reducedMotion,animateSurface,gestureThresholds} from '../motion/foundation';
+ import {neutralMotion,reducedMotion,animateSurface,gestureThresholds,captureScreen,type ScreenPreview} from '../motion/foundation';
  import {neutralChrome,startupChrome,syncNativeChrome} from '../platform/chrome';
  import Startup from './Startup.svelte';
  import DatePicker from './DatePicker.svelte';
@@ -51,6 +51,7 @@
  let mealOverride=writable<string>('');
  let collapsedMeals=writable<Set<string>>(new Set<string>());
  let manualStarted=new Date();
+ const adminPanel=writable<AdminPanelPort | undefined>();
  let mealSettings=writable<MealSettingsPort | undefined>(undefined);
  $: $mealPlan=$boot?.meal_plan;
  $: $selection=$mealOverride||($viewedEntry?($mealPlan?.periods.some(p=>p.id===$viewedEntry?.meal_period?.id)?$viewedEntry.meal_period?.id||'':''):
@@ -71,8 +72,13 @@
      if(button.left<bounds.left)row.scrollLeft+=button.left-bounds.left-3;
      else if(button.right>bounds.right)row.scrollLeft+=button.right-bounds.right+3;
    }
+   const observer=new ResizeObserver(()=>reveal(selected));
+   observer.observe(row);
    reveal(selected);
-   return {update:reveal};
+   return {
+     update(id:string){selected=id;void tick().then(()=>reveal(id));},
+     destroy(){observer.disconnect();}
+   };
  }
 
  let profile=writable<Record<string, any>>({zone:deviceZone(),boundary_minute:240});
@@ -156,7 +162,8 @@
  $: $reviewTotals=validItems($reviewFoods)?$reviewFoods.reduce((sum,f)=>{const v=total(f);for(const [k] of metrics)sum[k]+=v[k];return sum;},{kcal:0,protein:0,fat:0,carbs:0}):{kcal:0,protein:0,fat:0,carbs:0};
  $: $portionFood=$portionDraft?withPortion($portionDraft.meal.food,$portionAmount):null;
  let initializing=writable<boolean>(true);let initializationError=writable<string>('');
- let recentHistory=writable<HistoryPoint[]>([]);let historyLoading=writable<boolean>(false);let energy=writable<any>(null);let pins=writable<Record<string, string>>({});let report=writable<any>(null);
+ let recentHistory=writable<HistoryPoint[]>([]);let historyLoading=writable(false);let historyFailed=writable(false);let energy=writable<any>(null);let pins=writable<Record<string, string>>({});let report=writable<any>(null);
+ const historyOffsets=writable({weight:0,kcal:0});
  let targetEditor=writable<{ key: string; automatic: boolean; value: string; } | null>(null);
  let profileFromTarget=false;let profileEditSteps:number[]=[];let profileTop=0;let settingsTop=0;let mealSettingsTitle=writable<string>('Приёмы пищи');let mealSettingsDirty=writable<boolean>(false);let boundaryRevision=writable<number>(0);
  $: $profileEditTitle=$screen==='profile'&&$editProfile&&!$ageSetup&&$step>=0?($step===8?'Проверка изменений':profileRows($profile).find(row=>row.step===$step)?.label||'Профиль'):'';
@@ -180,7 +187,7 @@
  }
  $: syncSurvey($boot);
  $: $completeness=$boot?.completeness;
- let confirmAction=writable<{ title: string; description: string; destructive?: boolean | undefined; label?: string | undefined; run: () => Promise<void>; } | null>(null);let adminRows=writable<any[]>([]);let destinationLoading=writable<string>('');let retryProposal=writable<string | null>(null);let toast=writable<string>('');let toastError=writable<boolean>(false);let accountDeleted=writable<boolean>(false);let toastTimer:number|undefined;
+ let confirmAction=writable<{ title: string; description: string; destructive?: boolean | undefined; label?: string | undefined; run: () => Promise<void>; } | null>(null);let destinationLoading=writable<string>('');let retryProposal=writable<string | null>(null);let toast=writable<string>('');let toastError=writable<boolean>(false);let accountDeleted=writable<boolean>(false);let toastTimer:number|undefined;
  let backdropPressed=writable<boolean>(false);let expenditureHelp=writable<boolean>(false);let capturePanel=writable<HTMLDivElement | undefined>(undefined);let dayGesture:{id:number;x:number;y:number;horizontal:boolean;back:boolean;diary:boolean;node?:HTMLElement;preview?:HTMLElement;previewKey?:string;offset?:number;distance?:number;frame?:number;lastX:number;lastTime:number;velocity:number;width:number}|null=null;let suppressGestureClick=false;let dayAnimation:Animation|undefined;let visibleBottom=writable<number>(window.innerHeight);let keyboardInset=writable<number>(0);let lastDayCheck=0;
  let pollTimer:number|undefined;
  $: captureOrigin=$stack[$stack.length-1]||'diary';
@@ -207,7 +214,7 @@
    $weightDialog=false;$entry=null;$entryWeight='';entryDay='';$confirmation=null;$confirmAction=null;
    $meals=[];$recentFoods=[];$captureFoodTab='saved';$mealEditor=null;$editingMeal=null;$duplicateMeal=null;offers=[];dismissedOffers=new Set();$search='';
    $portionDraft=null;$portionAmount='';
-   $recentHistory=[];$energy=null;$pins={};$targetEditor=null;profileFromTarget=false;profileEditSteps=[];$reports=[];$report=null;$reportStatus='disabled';$adminRows=[];$destinationLoading='';$retryProposal=null;$toast='';$completeness=undefined;
+   $recentHistory=[];$historyFailed=false;$energy=null;$pins={};$targetEditor=null;profileFromTarget=false;profileEditSteps=[];$reports=[];$report=null;$reportStatus='disabled';$destinationLoading='';$retryProposal=null;$toast='';$completeness=undefined;
    $feedback=false;$feedbackText='';clearFeedbackImages();$feedbackError='';$feedbackDiagnostics=null;$includeFeedbackDiagnostics=true;
    $surveyAnswers={_version:2,_section:0,_android:false,details:{}};$surveyOffer=false;clearTimeout(surveySaveTimer);surveyRevision=0;surveySaved='';surveyRetry=null;surveyDirty=false;$surveySaveError='';$surveySaveTask=null;
    $captureDay=undefined;reviewOrigin=undefined;$mealDay=undefined;$settingsPage='';
@@ -321,7 +328,7 @@
  function openProfile(){profileFromTarget=false;editField(-1);navigate('profile');}
  function openGoalField(field:number){
    const open=()=>{profileFromTarget=true;navigate('profile');editField(field);};
-   if($pinsDirty)askSettingsConfirm('Выйти без сохранения?','Несохранённые изменения дневных целей будут потеряны.','Выйти',()=>{loadPins();open();});
+   if($pinsDirty)askSettingsConfirm('Выйти без сохранения?','Изменения целей питания не сохранятся.','Выйти',()=>{loadPins();open();});
    else open();
  }
  function askSettingsConfirm(title:string,description:string,label:string,run:()=>void|Promise<void>){$confirmAction={title,description,label,destructive:label==='Удалить'||label==='Выйти',run:async()=>{await run();}};}
@@ -331,7 +338,7 @@
    else requestAnimationFrame(()=>window.scrollTo(0,profileTop));
  }
  async function ageReview(){$profile=cleanProfile($boot!.profile!);profileBase=$boot!.profile_version;$editProfile=true;$ageSetup=true;$setupLegal=true;navigate('profile');if(!$profile.sex||!$profile.height||!$profile.weight||!$profile.everyday_routine){$step=0;}else await makePreview();}
- function onBack(){if(dateChoice){dismissDatePicker();return;}publicTransition?.skipTransition();if(!gestureCommitting){if(dayGesture)cancelGesture();if(gestureSettling)dayAnimation?.cancel();}if($feedback){if(!$feedbackBusy)$feedback=false;return;}if($recognitionWaiting){stopRecognitionWaiting();return;}if($recognitionInterrupted||$busy||$feedbackBusy)return;if($showUpdate){void perform(dismissUpdate);return;}if($cameraOpen){$cameraOpen=false;return;}if($photoMenu){$photoMenu=false;return;}$retryProposal=null;if($recording){$voiceControl?.cancel();return;}if($transcribing){$voiceControl?.cancel();return;}if($targetEditor){$targetEditor=null;return;}if($confirmation){const draft=$confirmation;if(draft.kind==='target'&&!draft.proposal)void perform(async()=>{await api('draft_cancel',{id:draft.id,version:draft.version});$confirmation=null;});else $confirmation=null;return;}if($confirmAction){$confirmAction=null;return;}if($duplicateMeal){$duplicateMeal=null;return;}if($weightDialog){if(!requestSheetDismiss('weight'))$weightDialog=false;return;}if($entry){if(!requestSheetDismiss('weight'))$entry=null;return;}if($screen==='portion'){void returnFromPortion();return;}if($screen==='survey'){if($surveySaveError===SURVEY_CONFLICT){window.location.reload();return;}void perform(async()=>{await flushSurvey();back();});return;}if($screen==='settings'){if($settingsPage)leaveSettingsPage();else{back();if(get(screen)==='stats')void perform(openStats);}return;}if($screen==='target'){leaveTarget();return;}if($screen==='report'&&$report){$report=null;requestAnimationFrame(()=>window.scrollTo(0,reportListTop));return;}if($screen==='review'&&($activeDraft||$manual||$viewedEntry||$templateMode)){
+ function onBack(){if(dateChoice){dismissDatePicker();return;}publicTransition?.skipTransition();if(!gestureCommitting){if(dayGesture)cancelGesture();if(gestureSettling)dayAnimation?.cancel();}if($feedback){if(!$feedbackBusy)$feedback=false;return;}if($recognitionWaiting){stopRecognitionWaiting();return;}if($recognitionInterrupted||$busy||$feedbackBusy)return;if($showUpdate){void perform(dismissUpdate);return;}if($cameraOpen){$cameraOpen=false;return;}if($photoMenu){$photoMenu=false;return;}$retryProposal=null;if($recording){$voiceControl?.cancel();return;}if($transcribing){$voiceControl?.cancel();return;}if($targetEditor){$targetEditor=null;return;}if($confirmation){const draft=$confirmation;if(draft.kind==='target'&&!draft.proposal)void perform(async()=>{await api('draft_cancel',{id:draft.id,version:draft.version});$confirmation=null;});else $confirmation=null;return;}if($confirmAction){$confirmAction=null;return;}if($duplicateMeal){$duplicateMeal=null;return;}if($weightDialog){if(!requestSheetDismiss('weight'))$weightDialog=false;return;}if($entry){if(!requestSheetDismiss('weight'))$entry=null;return;}if($screen==='portion'){void returnFromPortion();return;}if($screen==='survey'){if($surveySaveError===SURVEY_CONFLICT){window.location.reload();return;}void perform(async()=>{await flushSurvey();back();});return;}if($screen==='settings'){if($settingsPage)leaveSettingsPage();else{const top=back();if(get(screen)==='stats')void perform(()=>openStats(top));}return;}if($screen==='target'){leaveTarget();return;}if($screen==='report'&&$report){$report=null;requestAnimationFrame(()=>window.scrollTo(0,reportListTop));return;}if($screen==='review'&&($activeDraft||$manual||$viewedEntry||$templateMode)){
    if(document.activeElement instanceof HTMLElement&&document.activeElement.matches('input,textarea'))document.activeElement.blur();
    if(emptyManual($items,$manual,$templateMode,$viewedEntry,$activeDraft,$reviewGroups,$reviewAmounts,$correction,reviewDate)){void perform(leaveReview);return;}
 	   if($valueEditor){if(valueBefore){const previous=valueBefore;if(entryChanged([$items[$valueIndex]],previous)){$confirmAction={title:'Вернуться без сохранения изменений?',destructive:true,description:'Изменения значений будут потеряны.',run:async()=>{replaceItem($valueIndex,previous);$valueEditor=false;valueBefore=null;}};return;}replaceItem($valueIndex,previous);$valueEditor=false;valueBefore=null;return;}if(!validItems($items)){askCancel();return;}}
@@ -449,7 +456,7 @@
      if(profileFromTarget){profileFromTarget=false;if(b.personal_available){back();$energy=await api('energy');loadPins();}else{back();back();}}
      else requestAnimationFrame(()=>window.scrollTo(0,profileTop));
    }else navigate('diary',true);
-   if(existing)notify(!b.diary?.target&&b.personal_available?'Профиль сохранён. Дневную цель нужно рассчитать заново.':'Настройки сохранены');
+   if(existing)notify(!b.diary?.target&&b.personal_available?'Профиль сохранён. Рассчитайте цели питания заново.':'Настройки сохранены');
  }
  function releaseSource(){if($submittedSource){$submittedSource.photos.forEach(p=>{if(!$photos.includes(p))URL.revokeObjectURL(p.url);});$submittedSource=null;}}
  function resetCapture(preserveSubmitted=false){if(!preserveSubmitted)$reviewAmounts={};if(!preserveSubmitted){$mealOverride='';}$voiceControl?.cancel();$recording=$transcribing=false;$inputText='';if(!preserveSubmitted){releaseSource();$retrySourceId=undefined;$photos.forEach(p=>URL.revokeObjectURL(p.url));}$photos=[];audio=null;$manual=false;$correction='';$photoMenu=false;$cameraOpen=false;}
@@ -466,6 +473,8 @@
  async function sendRecognition(data:Record<string,unknown>,apply:(draft:Draft)=>Promise<void>){
    const resume=async()=>{
      recognitionInterrupted.set(false);
+     clearTimeout(toastTimer);
+     $toast='';
      try{
        const draft=await api<Draft>('recognize',data);
        $pausedRecognition=null;
@@ -486,7 +495,6 @@
  async function retryRecognition(group:Draft){
    await sendRecognition({id:group.id,version:group.version,retry:true},async draft=>{
      if($submittedSource?.id===group.id)$submittedSource.reported=false;
-     $toast='';clearTimeout(toastTimer);
      await showDraft(draft);
    });
  }
@@ -887,7 +895,27 @@
    if($templateMode)await leaveReview();
    notify(result.existing?'Такое блюдо уже сохранено':'Блюдо сохранено');
  }
- async function openStats(){if(get(screen)!=='stats')navigate('stats',true);$historyLoading=true;try{$recentHistory=await api<HistoryPoint[]>('history',{period:0,minimum:366,intraday:true});}finally{$historyLoading=false;}}
+ async function openStats(restoreTop=0){
+   if(get(screen)!=='stats'){
+     historyOffsets.set({weight:0,kcal:0});
+     navigate('stats',true);
+   }
+   $historyLoading=true;
+   $historyFailed=false;
+   try{
+     const points=await api<HistoryPoint[]>('history',{period:0,minimum:366,intraday:true});
+     if(points.at(-1)?.day!==$recentHistory.at(-1)?.day)historyOffsets.set({weight:0,kcal:0});
+     $recentHistory=points;
+   }catch(error){
+     $historyFailed=true;
+     throw error;
+   }finally{$historyLoading=false;}
+   if(restoreTop){
+     // Back initially renders the loading state, which is too short to scroll.
+     await tick();
+     if(get(screen)==='stats')window.scrollTo(0,restoreTop);
+   }
+ }
  function loadPins(){$pins=Object.fromEntries(metrics.map(([key])=>[key,$energy?.pins[key]?.toString()||'']));$targetEditor=null;}
  async function openTarget(){$expenditureHelp=false;$energy=await api('energy');loadPins();if(get(screen)!=='target')navigate('target');}
  function openTargetEditor(key:string){
@@ -898,7 +926,7 @@
    $pins={...$pins,[$targetEditor.key]:$targetEditor.automatic?'':String(Number($targetEditor.value))};$targetEditor=null;
  }
  function leaveTarget(){
-   if($pinsDirty)askSettingsConfirm('Выйти без сохранения?','Изменения дневных целей не будут сохранены.','Выйти',()=>{loadPins();back();});
+   if($pinsDirty)askSettingsConfirm('Выйти без сохранения?','Изменения целей питания не сохранятся.','Выйти',()=>{loadPins();back();});
    else back();
  }
  async function openProposal(id:string){
@@ -915,28 +943,51 @@
  }
  async function loadReportList(){$reports=await api('reports');const status=await api<{status:string;range?:{start:string;end:string}}>('report_status',{include_range:true});$reportStatus=status.status;$reportPreview=status.range||null;}
  async function showReport(id:string){reportListTop=window.scrollY;$report=await api('report_get',{id});window.scrollTo(0,0);}
+ async function enterReports(detail:Report|null){
+   $report=null;
+   reportListTop=0;
+   navigate('report');
+   // Render the actual Back destination for a linked report before the next paint.
+   if(detail){await tick();$report=detail;}
+ }
  async function openReport(id?:string){
+   let detail:Report|null=null;
    if(id){
      const linked=$boot?.personal_available?await api<Report|null>('report_get',{id,allow_missing:true}):null;
-     $report=linked??await api<Report|null>('release_report')??sampleReport;
-   }else $report=null;
+     detail=linked??await api<Report|null>('release_report')??sampleReport;
+   }
    if($boot?.personal_available)await loadReportList();
-   reportListTop=0;navigate('report');
+   await enterReports(detail);
  }
  async function openReleaseReport(){
    const current=await api<Report|null>('release_report');
    if($boot?.personal_available)await loadReportList();
    await dismissUpdate();
-   $report=current??sampleReport;
-   reportListTop=0;navigate('report');
+   await enterReports(current??sampleReport);
  }
- async function createReport(){reportListTop=window.scrollY;try{$report=await api('report',{period:7});window.scrollTo(0,0);}finally{await loadReportList();}}
+ async function createReport(){
+   reportListTop=window.scrollY;
+   try{
+     const created=await api<Report>('report',{period:7});
+     // Include the acknowledged report in the list preview while the list refreshes.
+     $reports=[created,...$reports];
+     $reportStatus='duplicate';
+     await tick();
+     $report=created;
+     window.scrollTo(0,0);
+   }finally{await loadReportList();}
+ }
  function loadSettings(){const b=$boot;$zone=b?.profile?.zone||b?.clock?.zone||$profile.zone;const minutes=b?.profile?.boundary_minute??b?.clock?.minute??240;$boundary=clockText(minutes);const w=b?.settings.weight;$weightTime=String(w?.hour??8).padStart(2,'0')+':'+String(w?.minute??0).padStart(2,'0');$weightDays=w?.weekdays||[0,1,2,3,4,5,6];$weightEnabled=w?.enabled===true;$weightGap=b?.settings.weight_gap!==false;const r=b?.settings.report;$reportTime=String(r?.hour??20).padStart(2,'0')+':'+String(r?.minute??0).padStart(2,'0');$reportPeriod=r?.period??7;$reportWeekday=r?.weekday??6;}
  function openSettings(){$retryProposal=null;$settingsPage='';loadSettings();if(get(screen)!=='settings')navigate('settings');}
  function openSettingsPage(page:string){settingsTop=window.scrollY;$settingsPage=page;$mealSettingsTitle='Приёмы пищи';$mealSettingsDirty=false;window.scrollTo(0,0);failure.set('');}
- function leaveSettingsPage(){if($settingsPage==='meals'&&$mealSettings?.back())return;$settingsPage='';$mealSettingsDirty=false;failure.set('');requestAnimationFrame(()=>window.scrollTo(0,settingsTop));}
+ function leaveSettingsPage(){
+   if($settingsPage==='meals'&&$mealSettings?.back())return;
+   if($settingsPage==='admin'&&$adminPanel?.back())return;
+   $settingsPage='';$mealSettingsDirty=false;failure.set('');
+   requestAnimationFrame(()=>window.scrollTo(0,settingsTop));
+ }
  async function settings(data:Record<string,unknown>){try{await api('settings',data);const b=await refresh($currentDay?.id);profileBase=b.profile_version;}finally{loadSettings();}}
- function changeWeightRecording(enabled:boolean){if(enabled===$boot?.weight_recording)return;askSettingsConfirm(enabled?'Включить запись веса?':'Отключить запись веса?',enabled?'Начнётся новый период наблюдения.':'Записи и текущие цели сохранятся. Уточнение расхода, отчёты и напоминания о взвешивании остановятся.',enabled?'Включить':'Отключить',()=>settings({weight_recording:enabled}));}
+ function changeWeightRecording(enabled:boolean){if(enabled===$boot?.weight_recording)return;askSettingsConfirm(enabled?'Включить запись веса?':'Отключить запись веса?',enabled?'Начнётся новый период наблюдения.':'Записи и текущие цели питания сохранятся. Уточнение расхода энергии, отчёты и напоминания о взвешивании остановятся.',enabled?'Включить':'Отключить',()=>settings({weight_recording:enabled}));}
  function changeBoundary(minute:number){void perform(async()=>{try{await settings({clock:[$zone,minute]});}finally{$boundaryRevision++;}});}
  function changeWeightDay(day:number){
    if($busy)return;
@@ -1093,13 +1144,25 @@
    if(!defer){try{await api('survey_submit',{answers:$surveyAnswers,revision:surveyRevision});}catch(e){if((e as Error).message===SURVEY_CONFLICT)$surveySaveError=SURVEY_CONFLICT;throw e;}$surveyOffer=false;boot.update(b=>b?{...b,survey:null,survey_due:null}:b);notify('Спасибо за ответы!');}
    navigate('diary',true);
  }
- function chooseDay(day:string){if(gestureSettling&&!gestureCommitting)dayAnimation?.cancel();return perform(async()=>{if(get(screen)==='review'){if(ambiguousGroup){await changeReviewDay(ambiguousGroup,day);}else{reviewDate=day;await persistReview(true);}return;}if($entry){entryDay=day;return;}await selectDay(day);});}
+ let loadingDay='';
+ function chooseDay(day:string){
+   if(gestureSettling&&!gestureCommitting)dayAnimation?.cancel();
+   return perform(async()=>{
+     if(get(screen)==='review'){
+       if(ambiguousGroup)await changeReviewDay(ambiguousGroup,day);
+       else{reviewDate=day;await persistReview(true);}
+       return;
+     }
+     if($entry){entryDay=day;return;}
+     await loadDiaryDay(day);
+   });
+ }
  function edgeBack(x:number){
    const ios=telegram?.platform?telegram.platform==='ios':/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
    return ios&&x<=gestureThresholds.edge&&!!($stack.length||$screen==='review'||$screen==='capture'||$settingsSubpage||$hasDialog||(!$rootNav&&$screen!=='welcome'&&!privacyOnly($boot?.access)&&$boot));
  }
  // Cache only recently rendered pages in memory for the interactive back/day preview.
- const motionPages=new Map<string,{node:HTMLElement;top:number}>();
+ const motionPages=new Map<string,ScreenPreview>();
  let lastMotionKey='',motionEpoch=-1,gestureSettling=false,gestureCommitting=false,lastMotionTop=0;
  let previewStyles:CSSStyleSheet|undefined;
  function preparePreviewStyles(){
@@ -1112,44 +1175,55 @@
      const prefix=`:where(html[data-nutrium-renderer="${rendererId}"]) `;
      // A cached page represents settled content, never a new entrance.
      sheet.replaceSync(rules.join('\n').replaceAll(prefix,'')+
-       '\n*,*::before,*::after{animation:none!important;transition:none!important}');previewStyles=sheet;
+       '\n*,*::before,*::after{animation:none!important;transition:none!important}'+
+       '\n:is(main[data-nutrium-day],main[data-nutrium-screen="stats"],main[data-nutrium-screen="report"],nav) button:disabled{opacity:1}');previewStyles=sheet;
    }catch{/* A preview is optional; the real page remains authoritative. */}
  }
- function isolatedPreview(cached:{node:HTMLElement;top:number}){
+ function isolatedPreview(cached:ScreenPreview){
    // A closed shadow root keeps the visual copy out of the application's DOM
    // queries and prevents duplicate IDs, forms, and chart clip paths.
    try{
+     if(!previewStyles)preparePreviewStyles();
      if(!previewStyles)return undefined;
      const preview=document.createElement('div');preview.className='gesture-preview';preview.inert=true;preview.setAttribute('aria-hidden','true');
      const shadow=preview.attachShadow({mode:'closed'});shadow.adoptedStyleSheets=[previewStyles];
      // Reuse the already detached visual copy instead of cloning an entire
      // diary again on the first frame of a gesture.
      const node=cached.node;node.style.marginTop=-cached.top+'px';shadow.append(node);
-     document.body.append(preview);return preview;
+     if(cached.navigation)shadow.append(cached.navigation);
+     document.body.append(preview);
+     if(cached.scrollLeft.length){
+       node.querySelectorAll('[data-nutrium-preview-scroll]').forEach((el,i)=>el.scrollLeft=cached.scrollLeft[i]);
+     }
+     return preview;
    }catch{return undefined;}
  }
  const motionKey=(page:Screen,subpage='',day='')=>page==='diary'?'diary:'+day:page==='settings'?'settings:'+subpage:page;
- $: visibleMotionKey=motionKey($displayScreen,$settingsPage,$currentDay?.id||'');
+ $: visibleMotionKey=$displayScreen==='report'&&$report?'report:detail':motionKey($displayScreen,$settingsPage,$currentDay?.id||'');
  beforeUpdate(()=>{
    const epoch=sessionVersion();
    if(epoch!==motionEpoch){motionPages.clear();lastMotionKey='';motionEpoch=epoch;}
-   if(lastMotionKey&&lastMotionKey!==visibleMotionKey){
-     const main=document.querySelector<HTMLElement>('[data-nutrium-surface=screen]');
-     if(main){
-       const clone=main.cloneNode(true) as HTMLElement;
-       clone.inert=true;clone.setAttribute('aria-hidden','true');clone.classList.remove('gesture-moving');clone.style.translate='';
-       motionPages.delete(lastMotionKey);motionPages.set(lastMotionKey,{node:clone,top:lastMotionTop});
+   // The admin panel owns its short-lived nested previews. Never cache a
+   // feedback detail or its attachments beyond the lifetime of the panel.
+   if(lastMotionKey&&lastMotionKey!==visibleMotionKey&&lastMotionKey!==motionKey('settings','admin')&&lastMotionKey!=='report:detail'){
+     const top=lastMotionKey==='report'?reportListTop:lastMotionKey===motionKey('settings')&&$settingsSubpage?settingsTop:lastMotionTop;
+     const preview=captureScreen(top,!$rootNav);
+     if(preview){
+       motionPages.delete(lastMotionKey);motionPages.set(lastMotionKey,preview);
        if(motionPages.size>6)motionPages.delete(motionPages.keys().next().value!);
      }
    }
    lastMotionKey=visibleMotionKey;lastMotionTop=window.scrollY;
  });
- // Only an uncommitted return can be picked up again.
- let returning:{node:HTMLElement;stop:()=>void}|undefined;
+ // An uncommitted return can be picked up again. A new swipe on an
+ // already committed day always starts from that day's resting position.
+ let returning:{node:HTMLElement;arrived:boolean;stop:()=>void}|undefined;
  function gestureStart(id:number,x:number,y:number,target:EventTarget|null,touch:boolean){
    cancelGesture();suppressGestureClick=false;
+   const arrived=returning?.arrived;
+   if(arrived)returning?.stop();
    if((gestureSettling&&!returning)||$busy||$feedbackBusy||!(target instanceof Element)||target.closest('input,textarea,select,[contenteditable],[data-nutrium-gesture-exclude]'))return;
-   const diary=$screen==='diary'&&!$hasDialog&&!!target.closest('[data-nutrium-surface=screen]')&&!target.closest('summary,a,[data-nutrium-swipe-removable]');
+   const diary=$screen==='diary'&&!$hasDialog&&(!!target.closest('[data-nutrium-surface=screen]')||!!arrived&&!target.closest('nav,button'))&&!target.closest('summary,a,[data-nutrium-swipe-removable]');
    const back=touch&&edgeBack(x);
    if(diary||back)dayGesture={id,x,y,horizontal:false,back,diary,lastX:x,lastTime:performance.now(),velocity:0,width:window.innerWidth};
  }
@@ -1161,9 +1235,10 @@
      g.preview?.remove();g.preview=undefined;g.previewKey=undefined;
      node.style.translate='';return;
    }
-   const key=g.back?($settingsSubpage?motionKey('settings'):motionKey($stack.at(-1)||'diary','',$currentDay?.id||'')):
+   const key=g.back?($settingsSubpage?motionKey('settings'):$screen==='report'&&$report?'report':motionKey($stack.at(-1)||'diary','',$currentDay?.id||'')):
      motionKey('diary','',(dx>0?$currentDay?.previous:$currentDay?.next)?.id||'');
-   const cached=motionPages.get(key);
+   const inner=g.back&&$settingsPage==='admin'?$adminPanel?.backPreview():undefined;
+   const cached=inner===undefined?motionPages.get(key):inner;
    if(g.previewKey!==key){g.preview?.remove();g.preview=undefined;g.previewKey=key;}
    if(!g.preview&&node.matches('[data-nutrium-surface=screen]')){
      if(cached){g.preview=isolatedPreview(cached);}
@@ -1171,12 +1246,23 @@
      if(!g.preview&&!g.back&&destination){
        // A real date, without invented nutrition or stale diary data.
        const preview=document.createElement('div');preview.className='gesture-preview';preview.inert=true;preview.setAttribute('aria-hidden','true');
-       const label=document.createElement('div');label.className='gesture-loading-label';label.textContent=fullDate(destination.date);
+       const label=document.createElement('div');label.className='gesture-loading-label';
+       const relative=dateLabel(destination.date,$boot?.diary?.date||destination.date);
+       label.textContent=/\d/.test(relative)?fullDate(destination.date):relative+'\n'+fullDate(destination.date);
+       if(dx>0)label.style.right='0';
        preview.append(label);document.body.append(preview);g.preview=preview;
      }
    }
    const width=g.width;
-   if(g.preview)g.preview.style.transform='translateX('+(g.back?(-width+dx)*.25:dx-Math.sign(dx)*width)+'px)';
+   if(g.preview){
+     // Keep the date centered in the revealed strip, even on a short drag.
+     const label=g.preview.firstElementChild as HTMLElement|null;
+     if(label){
+       label.style.width=Math.abs(dx)+'px';
+       label.style.opacity=String(Math.min(1,Math.max(0,(Math.abs(dx)-100)/30)));
+     }
+     g.preview.style.transform='translateX('+(g.back?(-width+dx)*.25:dx-Math.sign(dx)*width)+'px)';
+   }
    node.style.translate=dx+'px 0';
  }
  function dragDistance(g:NonNullable<typeof dayGesture>,dx:number){
@@ -1216,7 +1302,7 @@
    }
    return g.horizontal;
  }
- function settleGesture(g:NonNullable<typeof dayGesture>,destination=0,done?:()=>void|Promise<unknown>):Promise<void>{
+ function settleGesture(g:NonNullable<typeof dayGesture>,destination=0,done?:()=>void|Promise<unknown>,arrived=false):Promise<void>{
    if(g.frame){cancelAnimationFrame(g.frame);g.frame=undefined;gesturePreview(g,g.distance||0);}
    const node=g.node,preview=g.preview;
    let animation:Animation|undefined,previewAnimation:Animation|undefined,finished=false;
@@ -1248,39 +1334,53 @@
      const timing={...profile,duration};
      animation=node.animate([{translate:node.style.translate||'0 0'},{translate:destination+'px 0'}],timing);
      dayAnimation=animation;
-     if(!done)returning={node,stop:()=>{void finish(false);}};
+     if(!done)returning={node,arrived,stop:()=>{void finish(false);}};
      if(preview)previewAnimation=preview.animate([{transform:preview.style.transform},{transform:'translateX('+(destination?0:g.back?-g.width*.25:-Math.sign(g.distance)*g.width)+'px)'}],timing);
      animation.onfinish=()=>{void finish(true);};
      animation.oncancel=()=>{void finish(false);};
    });
  }
- function commitDiarySwipe(g:NonNullable<typeof dayGesture>,day:string,direction:number){
-   const epoch=sessionVersion(),origin=get(currentDay)?.id;
-   // Load before committing the logical day. A cached visual preview is useful
-   // only for a fast response; otherwise settle back to real, readable content.
-   void perform(async()=>{
-     const response=api<Diary>('diary',{day}).then(data=>({data}),error=>({error}));
-     let timer:number|undefined;
-     const early=await Promise.race([response,new Promise<undefined>(resolve=>{timer=window.setTimeout(()=>resolve(undefined),90);})]);
-     clearTimeout(timer);
-     const commit=(data:Diary)=>{
-       checkSession(epoch);
-       if(get(screen)!=='diary'||get(currentDay)?.id!==origin)return false;
-       currentDay.set(data);return true;
-     };
-     if(early&&'data' in early&&g.preview){
-       await settleGesture(g,direction*g.width,()=>{commit(early.data);});
-     }else{
-       await settleGesture(g);
-       const result=early??await response;
-       if('error' in result)throw result.error;
-       if(commit(result.data)){
-         await tick();
-         const node=document.querySelector<HTMLElement>('[data-nutrium-surface=screen]');
-         if(node&&!reducedMotion())dayAnimation=animateSurface(node,[{opacity:.72},{opacity:1}],{duration:180,easing:'ease-out',fill:'none'});
-       }
+ async function loadDiaryDay(day:string,g?:NonNullable<typeof dayGesture>){
+   const epoch=sessionVersion(),origin=get(currentDay);
+   const from=motionKey('diary','',origin?.id);
+   const top=motionPages.get(motionKey('diary','',day))?.top??0;
+   const pending=window.setTimeout(()=>loadingDay='Открываем день…',300);
+   let settle:Promise<void>|undefined,arriving=false;
+   // A slow connection must never strand the user between two pages.
+   const restore=g?window.setTimeout(()=>{settle=settleGesture(g);},100):undefined;
+   try{
+     const data=await api<Diary>('diary',{day});
+     clearTimeout(restore);
+     if(settle)await settle;
+     checkSession(epoch);
+     if(get(screen)!=='diary'||get(currentDay)?.id!==origin?.id||$hasDialog)return;
+     clearTimeout(pending);loadingDay='';
+     currentDay.set(data);
+     await tick();
+     window.scrollTo(0,top);
+     if(g&&!settle&&g.node&&g.distance&&!reducedMotion()){
+       // Hand the gesture to the live destination at the same finger position.
+       // Only the departing page is a visual copy, never the incoming values.
+       const outgoing=motionPages.get(from);
+       g.preview?.remove();
+       g.preview=outgoing&&isolatedPreview(outgoing);
+       if(g.preview)g.preview.style.transform='translateX('+g.distance+'px)';
+       g.distance-=Math.sign(g.distance)*g.width;
+       g.node.style.translate=g.distance+'px 0';
+       // The request is finished. Do not keep the entire app busy for
+       // cosmetic motion or drop a second swipe after the date changes.
+       arriving=true;
+       void settleGesture(g,0,undefined,true);
+     }else if(!reducedMotion()&&data.id!==origin?.id){
+       const node=document.querySelector<HTMLElement>('[data-nutrium-day]');
+       const direction=origin&&data.start<origin.start?1:-1;
+       dayAnimation?.cancel();
+       if(node)dayAnimation=animateSurface(node,[{translate:-direction*18+'px 0',opacity:.8},{translate:'0px 0',opacity:1}],{duration:170,easing:'ease-out'});
      }
-   });
+   }finally{
+     clearTimeout(restore);clearTimeout(pending);loadingDay='';
+     if(g&&!arriving)await (settle??settleGesture(g));
+   }
  }
  function cancelGesture(){const g=dayGesture;dayGesture=null;if(g?.horizontal)settleGesture(g);}
  function gestureEnd(id:number,x:number,y:number){
@@ -1293,11 +1393,13 @@
    if(g.frame){cancelAnimationFrame(g.frame);g.frame=undefined;}
    g.distance=dragDistance(g,dx+(g.offset||0));
    gesturePreview(g,g.distance);
-   const flick=performance.now()-g.lastTime<110&&Math.abs(g.velocity)>.45&&Math.sign(dx)===Math.sign(g.velocity)&&Math.abs(dx)>=gestureThresholds.flick;
+   const fast=performance.now()-g.lastTime<110&&Math.abs(g.velocity)>.45;
+   const reversing=fast&&Math.sign(dx)!==Math.sign(g.velocity);
+   const flick=fast&&!reversing&&Math.abs(dx)>=gestureThresholds.flick;
    // A previous return contributes pixels, never intent. Do not commit
    // against a preview still showing the opposite day.
    const aligned=Math.sign(g.distance)===Math.sign(dx);
-   if(aligned&&(Math.abs(dx)>=gestureThresholds.commit||flick)&&Math.abs(dx)>Math.abs(dy)&&!$busy){
+   if(aligned&&!reversing&&(Math.abs(dx)>=gestureThresholds.commit||flick)&&Math.abs(dx)>Math.abs(dy)&&!$busy){
      if(g.back&&dx>0&&edgeBack(g.x)){
        // Confirmation and overlay dismissal still go through the ordinary Back handler.
        const reviewNeedsConfirmation=$screen==='review'&&!emptyManual($items,$manual,$templateMode,$viewedEntry,$activeDraft,$reviewGroups,$reviewAmounts,$correction,reviewDate);
@@ -1305,7 +1407,7 @@
        technicalEvent('swipe_back',$screen);settleGesture(g,guarded||!g.preview&&g.node?.matches('[data-nutrium-surface=screen]')?0:g.width,onBack);return true;
      }else if(g.diary&&$screen==='diary'&&!$hasDialog&&$currentDay){
        const day=dx>0?$currentDay.previous:$currentDay.next;
-       if(day){technicalEvent('swipe_day',$screen);commitDiarySwipe(g,day.id,Math.sign(dx));return true;}
+       if(day){technicalEvent('swipe_day',$screen);void perform(()=>loadDiaryDay(day.id,g));return true;}
      }
    }
    settleGesture(g);return true;
@@ -1314,14 +1416,26 @@
  function touchStart(e:TouchEvent){if(e.touches.length!==1){cancelGesture();return;}const t=e.touches[0];gestureStart(t.identifier,t.clientX,t.clientY,e.target,true);}
  function touchMove(e:TouchEvent){if(e.touches.length!==1){cancelGesture();return;}const t=e.touches[0];if(gestureMove(t.identifier,t.clientX,t.clientY)&&e.cancelable)e.preventDefault();}
  function touchEnd(e:TouchEvent){const t=Array.from(e.changedTouches).find(t=>t.identifier===dayGesture?.id);if(t&&gestureEnd(t.identifier,t.clientX,t.clientY)&&e.cancelable)e.preventDefault();}
- function dayStart(e:PointerEvent){if(e.pointerType==='touch'||e.button!==0||!e.isPrimary)return;gestureStart(e.pointerId,e.clientX,e.clientY,e.target,false);}
- function dayMove(e:PointerEvent){if(e.pointerType!=='touch'&&gestureMove(e.pointerId,e.clientX,e.clientY)){(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);}}
+ // During arrival the outgoing copy can still cover most of the viewport.
+ // Listen on the document for both input types, then capture on the live page
+ // only once the gesture has horizontal intent.
+ function dayMove(e:PointerEvent){
+   if(e.pointerType==='touch'||!gestureMove(e.pointerId,e.clientX,e.clientY))return;
+   const node=dayGesture?.node;
+   if(node&&!node.hasPointerCapture(e.pointerId))node.setPointerCapture(e.pointerId);
+ }
  function dayEnd(e:PointerEvent){if(e.pointerType!=='touch')gestureEnd(e.pointerId,e.clientX,e.clientY);}
+ function dayCancel(e:PointerEvent){
+   if(e.pointerType==='touch'||e.pointerId!==dayGesture?.id)return;
+   if(e.type==='pointercancel'||e.target===dayGesture.node)cancelGesture();
+ }
  function gestureClick(e:MouseEvent){if(suppressGestureClick&&e.detail!==0){suppressGestureClick=false;e.preventDefault();e.stopPropagation();}}
  function gesturePointerStart(e:PointerEvent){
    publicTransition?.skipTransition();
    suppressGestureClick=false;
-   if(e.pointerType==='touch'&&edgeBack(e.clientX)&&(e.target as Element).closest('[data-nutrium-swipe-removable]'))e.stopPropagation();
+   if(e.pointerType==='touch'){
+     if(edgeBack(e.clientX)&&(e.target as Element).closest('[data-nutrium-swipe-removable]'))e.stopPropagation();
+   }else if(e.button===0&&e.isPrimary)gestureStart(e.pointerId,e.clientX,e.clientY,e.target,false);
  }
  onMount(()=>{
    document.addEventListener('click',gestureClick,true);
@@ -1501,7 +1615,7 @@
  }
  function dismissKeyboard(e:MouseEvent){const target=e.target as HTMLElement;if($expenditureHelp&&!target.closest('[data-nutrium-info]'))$expenditureHelp=false;const active=document.activeElement;if(active instanceof HTMLElement&&active.matches('input,textarea')&&!target.closest('input,textarea,select,[contenteditable]')){active.blur();try{if(telegram?.isVersionAtLeast?.('9.1'))telegram.hideKeyboard?.();}catch{}}}
 
- function askClearDiary(){$confirmAction={title:'Очистить дневник?',label:'Очистить',destructive:true,description:'Будут удалены записи еды и веса, незавершённые операции, история наблюдений и отчётов. Профиль, рост, настройки, блюда и доступ сохранятся. Автоматическая цель может быть пересчитана.',run:async()=>{await api('clear',{confirm:true});const b=await refresh();await loadFoodRecovery(b,null);navigate('diary',true);}};}
+ function askClearDiary(){$confirmAction={title:'Очистить дневник?',label:'Очистить',destructive:true,description:'Будут удалены записи еды и веса, незавершённые операции, история наблюдений и отчётов. Профиль, рост, настройки, блюда и доступ сохранятся. Nutrium может пересчитать автоматические цели питания.',run:async()=>{await api('clear',{confirm:true});const b=await refresh();await loadFoodRecovery(b,null);navigate('diary',true);}};}
 
  function askDeleteAccount(){$confirmAction={title:'Удалить аккаунт?',label:'Удалить',destructive:true,description:'Все данные аккаунта в Nutrium будут удалены. Это действие нельзя отменить.',run:async()=>{const key=draftStorageKey();await api('delete_account',{confirm:true});draftWrite=draftWrite.then(()=>clearFoodDraft(key));await draftWrite;boot.set(null);currentDay.set(null);activeDraft.set(null);screen.set('error');$accountDeleted=true;}};}
 
@@ -1524,7 +1638,15 @@
  function cancelPendingAction(){$confirmAction=null;failure.set('');}
  function closeApp(){telegram?.close();}
  function reportError(message:string){technicalEvent('media',$screen);failure.set(message);}
- function openWeight(){if(!$boot?.can_weigh||!$currentDay)return;const measurement=$currentDay.entries.find(e=>e.kind==='weight');if(measurement){$entry=measurement;entryDay='';$entryWeight=String(measurement.data.value);}else{$entryWeight='';$weightDialog=true;}}
+ function openWeight(){
+   if(!$boot?.can_weigh||!$currentDay)return;
+   const measurement=$currentDay.entries.find(e=>e.kind==='weight');
+   if(measurement){
+     $entry=measurement;
+     entryDay='';
+     $entryWeight=String(measurement.data.value).replace('.',',');
+   }else{$entryWeight='';$weightDialog=true;}
+ }
  function submitWeight(){return perform(async()=>{await logWeight();$weightDialog=false;});}
  function submitWeightEdit(){return perform(async()=>{await logWeight($entry!);$entry=null;});}
  function openManualEntry(){if($inputText.trim()||$photos.length)askSettingsConfirm('Перейти к ручному вводу?','Введённое описание и фотографии будут удалены.','Продолжить',()=>{startManual();});else startManual();}
@@ -1613,7 +1735,7 @@
   appearance,
   state:{
     accountDeleted: readonly(accountDeleted),
-    adminRows: readonly(adminRows),
+    adminPanel,
     ageSetup: readonly(ageSetup),
     backdropPressed: backdropPressed,
     boundary: readonly(boundary),
@@ -1648,6 +1770,8 @@
     galleryInput: galleryInput,
     hasDialog: readonly(hasDialog),
     historyLoading: readonly(historyLoading),
+    historyFailed: readonly(historyFailed),
+    historyOffsets,
     initializationError: readonly(initializationError),
     initializing: readonly(initializing),
     inputText: inputText,
@@ -1746,14 +1870,20 @@
     stack: readonly(stack)
   },
   actions:{
-    acceptValue, addFeedbackImages, addPhotos, ageReview, answerCompleteness, answerHeightReview, answerOffer, applyTargetEditor, askCancel, askClearDiary, askCombineReview, askDeleteAccount, askDeleteEntry, askDeleteSavedMeal, askDiscardRecovery, askSettingsConfirm, cancelConfirmation, cancelGesture, cancelPendingAction, changeBoundary, changeDayStatus, changeNotification, changeNotificationTime, changeReviewDay, changeWeightDay, changeWeightGap, changeWeightRecording, chooseDay, choosePhoto, clockParts, closeApp, confirmDraft, confirmFood, confirmPendingAction, createReport, createSavedMeal, dayEnd, dayMove, dayStart, deferSurvey, discardPausedRecognition, dismissCaptureGesture, dismissOffer, dismissUpdate, openReleaseReport, displayReviewFood, doEntry, editField, editMissing, editReviewAnswer, editSavedMeal, editValue, editableItems, entryChanged, excludeGroup, excludeValue, exportData, finishProfile, finishSurvey, flushSurvey, foodTotal, groupName, init, loadSettings, lockCaptureScroll, logMeal, makePreview, navigate, onBack, openAccess, openAdmin, openCapture, openDiary, openEntry, openGoalField, openManualEntry, openMealPortion, openMeals, openPhotoMenu, openProfile, openProposal, openRecentFood, openReport, openSettings, openSettingsPage, openStats, openTarget, openTargetEditor, openWeight, perform, readyGroup, recognize, removeFeedbackImage, removePhoto, replaceItem, reportError, reportRange, restoreFailedCapture, resumeFoodRecovery, retryRecognition, revealSelectedMeal, reviewAmountKey, saveEditedMeal, saveMeal, saveMealLayout, saveMealSettings, saveStep, screenMotion, movableFeedback, sendFeedback, setSurvey, showFeedback, showReport, startOnboarding, stopRecognitionWaiting, submitWeight, submitWeightEdit, targetPreview, toggleDifficulty, toggleMeal, validItems
+    acceptValue, addFeedbackImages, addPhotos, ageReview, answerCompleteness, answerHeightReview, answerOffer, applyTargetEditor, askCancel, askClearDiary, askCombineReview, askDeleteAccount, askDeleteEntry, askDeleteSavedMeal, askDiscardRecovery, askSettingsConfirm, cancelConfirmation, cancelPendingAction, changeBoundary, changeDayStatus, changeNotification, changeNotificationTime, changeReviewDay, changeWeightDay, changeWeightGap, changeWeightRecording, chooseDay, choosePhoto, clockParts, closeApp, confirmDraft, confirmFood, confirmPendingAction, createReport, createSavedMeal, deferSurvey, discardPausedRecognition, dismissCaptureGesture, dismissOffer, dismissUpdate, openReleaseReport, displayReviewFood, doEntry, editField, editMissing, editReviewAnswer, editSavedMeal, editValue, editableItems, entryChanged, excludeGroup, excludeValue, exportData, finishProfile, finishSurvey, flushSurvey, foodTotal, groupName, init, loadSettings, lockCaptureScroll, logMeal, makePreview, navigate, onBack, openAccess, openAdmin, openCapture, openDiary, openEntry, openGoalField, openManualEntry, openMealPortion, openMeals, openPhotoMenu, openProfile, openProposal, openRecentFood, openReport, openSettings, openSettingsPage, openStats, openTarget, openTargetEditor, openWeight, perform, readyGroup, recognize, removeFeedbackImage, removePhoto, replaceItem, reportError, reportRange, restoreFailedCapture, resumeFoodRecovery, retryRecognition, revealSelectedMeal, reviewAmountKey, saveEditedMeal, saveMeal, saveMealLayout, saveMealSettings, saveStep, screenMotion, movableFeedback, sendFeedback, setSurvey, showFeedback, showReport, startOnboarding, stopRecognitionWaiting, submitWeight, submitWeightEdit, targetPreview, toggleDifficulty, toggleMeal, validItems
   }
  };
 </script>
-<svelte:document on:click={dismissKeyboard} on:touchstart|capture={touchStart} on:touchmove|capture|nonpassive={touchMove} on:touchend|capture|nonpassive={touchEnd} on:touchcancel|capture={cancelGesture} on:pointerdown={e=>{if(!(e.target as HTMLElement).closest("[data-nutrium-capture-backdrop]"))$backdropPressed=false;}}/>
+<svelte:document on:click={dismissKeyboard}
+    on:touchstart|capture={touchStart} on:touchmove|capture|nonpassive={touchMove}
+    on:touchend|capture|nonpassive={touchEnd} on:touchcancel|capture={cancelGesture}
+    on:pointermove|capture={dayMove} on:pointerup|capture={dayEnd}
+    on:pointercancel|capture={dayCancel} on:lostpointercapture|capture={dayCancel}
+    on:pointerdown={e=>{if(!(e.target as HTMLElement).closest("[data-nutrium-capture-backdrop]"))$backdropPressed=false;}}/>
  {#if $initializing||$initializationError}
    <Startup loading={$initializing} error={$initializationError} retry={init}/>
  {:else}
    <svelte:component this={rendererDefinition.component} {runtime}/>
+   {#if loadingDay&&$screen==='diary'}<div class="day-loading" role="status">{loadingDay}</div>{/if}
  {/if}
  {#if dateChoice}<DatePicker choice={dateChoice} dismiss={dismissDatePicker}/>{/if}

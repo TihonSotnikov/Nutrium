@@ -7,7 +7,7 @@ export type Nutrition = {kcal:number;protein:number;fat:number;carbs:number};
 export type Food = {name:string;amount:number;unit:'g'|'ml'|'serving';basis_amount:number;basis_unit:'g'|'ml'|'serving';basis:Nutrition;actual?:Nutrition;serving_mass?:number|null;density?:number|null;item_count?:number|null};
 export type ProfilePreview = {profile:Record<string,any>;target:Nutrition|null;reason?:string;reason_code?:string;pins:Record<string,number>;removed_pins:Record<string,number>;initial_reference?:number;observed?:number;unchanged?:boolean;goal_estimate?:{date:string;pace:number;weight:number}|null;initial_weight?:{date:string;entered_date:string;existing:{value:number;version:number}|null}};
 export type CandidateRef = {id:string;version:number};
-export type Draft = {id:string;version:number;kind:string;state:string;template?:boolean;items?:Food[];manual_input?:Food|null;candidate_hint?:string;day?:string;origin_day?:string;meal_suggestion?:string;day_info?:Day;processing?:boolean;retry_available?:boolean;pending?:Record<string,unknown>;label_source?:Record<string,unknown>;question?:string;error?:string;uncertainty?:string[];issues?:string[];model_answer?:string;target?:Nutrition;proposal?:string;previous?:Nutrition|null;preview?:ProfilePreview;ambiguous?:string[];ambiguous_days?:Day[];replacement?:unknown;entry?:string;base?:number};
+export type Draft = {id:string;version:number;kind:string;state:string;template?:boolean;items?:Food[];manual_input?:Food|null;candidate_hint?:string;day?:string;origin_day?:string;meal_suggestion?:string;day_info?:Day;processing?:boolean;retry_available?:boolean;pending?:Record<string,unknown>;label_source?:Record<string,unknown>;question?:string;error?:string;uncertainty?:string[];issues?:string[];model_answer?:string;target?:Nutrition;proposal?:string;goal_profile?:{goal:string}|null;previous?:Nutrition|null;preview?:ProfilePreview;ambiguous?:string[];ambiguous_days?:Day[];replacement?:unknown;entry?:string;base?:number};
 export type Day = {id:string;date:string;start:string;closed:boolean;status:string|null};
 export type Entry = {id:string;version:number;kind:string;confirmed:string;local_time:string;within_day:boolean;meal_period?:MealAssignment;data:Food & {value:number}};
 export type Diary = Day & {today:string;boundary_minute:number;previous:Day;next:Day|null;entries:Entry[];total:Nutrition|null;target:Nutrition|null};
@@ -179,8 +179,16 @@ export function navigate(next:Screen,root=false){
 }
 export function back(){
  technicalEvent('back',get(screen));
- const s=get(stack); if(s.length){screen.set(s[s.length-1]);stack.set(s.slice(0,-1));const top=positions.pop()||0;requestAnimationFrame(()=>window.scrollTo(0,top));}else if(get(boot)?.diary){screen.set('diary');}else if(!privacyOnly(get(boot)?.access)){screen.set('welcome');}
+ const s=get(stack);
+ const top=s.length ? positions.pop() ?? 0 : 0;
+ if(s.length){
+   const previous=s[s.length-1];
+   screen.set(previous);
+   stack.set(s.slice(0,-1));
+   requestAnimationFrame(()=>{if(get(screen)===previous)window.scrollTo(0,top);});
+ }else if(get(boot)?.diary){screen.set('diary');}else if(!privacyOnly(get(boot)?.access)){screen.set('welcome');}
  failure.set('');
+ return top;
 }
 export async function refresh(day?:string,ordinary=false){
  const before=authEpoch;const result=await api<Bootstrap>('bootstrap',{offer_prompt:ordinary});

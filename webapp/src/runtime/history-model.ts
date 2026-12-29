@@ -106,7 +106,7 @@ export function axisScale(values:number[],metric:Metric) {
   const range=weight?Math.max(1,maximum-minimum+weightPadding):maximum;
   // Keep the highest observation, target and moving mean away from the top
   // grid line. Choose a readable rounded scale rather than adding a fixed
-  // number of calories or kilograms; retain the scale over the full history.
+  // number of calories or kilograms. The caller chooses the scaling window.
   const magnitude=10**Math.floor(Math.log10(range/5));
   const minStep=weight?0.2:1;
   const increments=weight?[1,2,5]:[1,2,2.5,5];

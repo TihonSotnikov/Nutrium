@@ -193,7 +193,7 @@
 }
 :where(html[data-nutrium-renderer="A"]) .icon-button { display: grid; place-items: center; width: 44px; min-width: 44px; height: 44px; padding: 0; }
 :where(html[data-nutrium-renderer="A"]) .onboarding-progress { margin: 4px 0 0; }
-:where(html[data-nutrium-renderer="A"]) .onboarding-progress .meter { --meter-fill: var(--accent); height: 9px; }
+:where(html[data-nutrium-renderer="A"]) .progress.onboarding-progress { --meter-fill: var(--accent); height: 9px; }
 :where(html[data-nutrium-renderer="A"]) .welcome-layout { margin-inline: auto; }
 :where(html[data-nutrium-renderer="A"]) .welcome-layout h1 { font-size: clamp(3.2rem, 16vw, 7rem); letter-spacing: -.059em; line-height: 1; }
 :where(html[data-nutrium-renderer="A"]) .welcome-subtitle {
@@ -247,6 +247,7 @@
 :where(html[data-nutrium-renderer="A"]) .date-today:active:not(:disabled) { translate: none; background: var(--accent); }
 :where(html[data-nutrium-renderer="A"]) .day-ledger {
     --meter-fill: var(--ink);
+    container: ledger / inline-size;
     overflow: hidden;
     border: var(--edge);
     border-radius: 11px;
@@ -259,13 +260,15 @@
 :where(html[data-nutrium-renderer="A"]) .energy-number { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 9px; line-height: 1.02; margin: 6px 0 10px; }
 :where(html[data-nutrium-renderer="A"]) .energy-number strong { font-size: clamp(2.8rem, 13vw, 6.35rem); font-weight: 850; letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
 :where(html[data-nutrium-renderer="A"]) .energy-number span { font-size: .875rem; color: #e9e0d1; font-weight: 650; }
+:where(html[data-nutrium-renderer="A"]) .energy-number:last-child { margin-bottom: 0; }
 :where(html[data-nutrium-renderer="A"]) .energy-ticket .meter {
     border-color: #fffdf67a;
     background: repeating-linear-gradient(128deg, transparent 0 5px, #fffdf62e 5px 6px, transparent 6px 9px);
     height: 12px;
 }
-:where(html[data-nutrium-renderer="A"]) .energy-balance { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; margin-top: 7px; font-size: .76rem; }
+:where(html[data-nutrium-renderer="A"]) .energy-balance { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; margin-top: 7px; font-size: .83rem; }
 :where(html[data-nutrium-renderer="A"]) .energy-balance strong { color: var(--accent); font-variant-numeric: tabular-nums; }
+:where(html[data-nutrium-renderer="A"]) .energy-balance.over-target strong { color: var(--fat); }
 :where(html[data-nutrium-renderer="A"]) .ledger-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 :where(html[data-nutrium-renderer="A"]) .ledger-metrics.with-weight { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 :where(html[data-nutrium-renderer="A"]) .ledger-cell {
@@ -287,6 +290,16 @@
 }
 :where(html[data-nutrium-renderer="A"]) .ledger-cell small { color: #413646; font-weight: 630; }
 :where(html[data-nutrium-renderer="A"]) .ledger-cell .meter { align-self: stretch; margin-top: auto; }
+@container ledger (max-width: 20.75rem) {
+    :where(html[data-nutrium-renderer="A"]) .ledger-metrics.with-weight { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    :where(html[data-nutrium-renderer="A"]) .ledger-metrics .weight-cell {
+        grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 6px;
+        border-inline-start: 0; min-height: 44px; padding-inline: 10px;
+    }
+    :where(html[data-nutrium-renderer="A"]) .weight-cell .ledger-label { margin-right: auto; }
+    :where(html[data-nutrium-renderer="A"]) .weight-cell strong[aria-hidden=true] { display: none; }
+    :where(html[data-nutrium-renderer="A"]) .ledger-cell :is(small, .ledger-label) { font-size: .78rem; }
+}
 :where(html[data-nutrium-renderer="A"]) [data-metric=protein] { --metric-fill: var(--protein); }
 :where(html[data-nutrium-renderer="A"]) [data-metric=fat] { --metric-fill: var(--fat); }
 :where(html[data-nutrium-renderer="A"]) [data-metric=carbs] { --metric-fill: var(--carbs); }
@@ -548,10 +561,8 @@
 :where(html[data-nutrium-renderer="A"]) .profile-row { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 :where(html[data-nutrium-renderer="A"]) .profile-row:last-child { border: 0; padding-bottom: 0; }
 :where(html[data-nutrium-renderer="A"]) .reference-summary > strong { flex: 0 0 auto; }
-:where(html[data-nutrium-renderer="A"]) .expenditure-label { position: relative; }
 :where(html[data-nutrium-renderer="A"]) .expenditure-tip {
-    position: absolute; z-index: 6; left: 0; top: calc(100% + 4px);
-    width: min(245px, calc(100vw - 64px)); background: var(--info); border: var(--edge);
+    background: var(--info); border: var(--edge);
     box-shadow: 3px 3px 0 var(--ink); padding: 10px; border-radius: 5px; font-size: .79rem;
 }
 :where(html[data-nutrium-renderer="A"]) .info-button { width: 32px; min-height: 32px; padding: 0; border-radius: 50%; font-size: .85rem; }
@@ -614,45 +625,15 @@
 :where(html[data-nutrium-renderer="A"]) .chart-tile { position: relative; box-shadow: 4px 4px 0 var(--ink); }
 :where(html[data-nutrium-renderer="A"]) .chart-tile h2 { margin: 0 0 10px; }
 :where(html[data-nutrium-renderer="A"]) .history-period-control button { font-size: .75rem; }
-:where(html[data-nutrium-renderer="A"]) .chart-readout {
-    display: grid; align-items: center; min-height: 6.2rem; padding: 8px 11px; margin: 9px 0 4px;
-    background: var(--metric-fill, var(--accent-light)); border: 1px solid var(--ink); border-radius: 5px;
-    font-variant-numeric: tabular-nums;
+:where(html[data-nutrium-renderer="A"]) .chart-tile[data-chart] {
+    --reading-weight: 850; --reading-size: 1.85rem;
+    --plot-mean: #673eb2; --plot-weight: var(--weight); --plot-target: var(--ink);
+    --guide-radius: 0; --point-border: var(--ink);
 }
-:where(html[data-nutrium-renderer="A"]) .chart-readout > * { grid-area: 1 / 1; min-width: 0; }
-:where(html[data-nutrium-renderer="A"]) .chart-overview {
-    display: grid; gap: 2px;
-}
-:where(html[data-nutrium-renderer="A"]) .chart-overview .metric { font-size: clamp(1.7rem, 6vw, 2.7rem); }
-:where(html[data-nutrium-renderer="A"]) .chart-overview .metric small { font-size: .83rem; letter-spacing: 0; }
-:where(html[data-nutrium-renderer="A"]) .chart-overview.selection-active { visibility: hidden; }
-:where(html[data-nutrium-renderer="A"]) .chart-range { font-size: .72rem; }
-:where(html[data-nutrium-renderer="A"]) .history-viewport { position: relative; isolation: isolate; margin: 5px 0 0; }
-:where(html[data-nutrium-renderer="A"]) .history-plot { display: block; width: 100%; overflow: hidden; pointer-events: none; user-select: none; }
-:where(html[data-nutrium-renderer="A"]) .history-scroll {
-    position: absolute; inset: 0 var(--plot-right) 0 var(--plot-left); z-index: 2; direction: ltr; overflow-x: auto; overflow-y: hidden;
-    scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; user-select: none; -webkit-touch-callout: none;
-    cursor: crosshair;
-}
-:where(html[data-nutrium-renderer="A"]) .history-scroll.mouse-dragging { cursor: grabbing; }
-:where(html[data-nutrium-renderer="A"]) .history-scroll:focus-visible { outline-width: 2px; outline-offset: -2px; border-radius: 3px; }
-:where(html[data-nutrium-renderer="A"]) .history-scroll::-webkit-scrollbar { display: none; }
-:where(html[data-nutrium-renderer="A"]) .history-scroll-track { display: flex; height: 100%; pointer-events: none; }
-:where(html[data-nutrium-renderer="A"]) .history-chunk { flex: none; height: 100%; }
-:where(html[data-nutrium-renderer="A"]) .history-chunk svg { display: block; width: 100%; height: 100%; overflow: visible; }
-:where(html[data-nutrium-renderer="A"]) .history-scroll.page-scroll:not(.mouse-dragging) { scroll-snap-type: x mandatory; }
-:where(html[data-nutrium-renderer="A"]) .history-scroll.page-scroll .history-chunk { scroll-snap-align: start; }
-:where(html[data-nutrium-renderer="A"]) .history-plot text, :where(html[data-nutrium-renderer="A"]) .history-chunk text, :where(html[data-nutrium-renderer="A"]) .report-weight-plot text { font-size: 10px; fill: var(--muted); font-variant-numeric: tabular-nums; }
-:where(html[data-nutrium-renderer="A"]) .selection-line {
-    position: absolute; z-index: 1; top: -9px; bottom: var(--plot-bottom); width: 1.5px;
-    background: var(--ink); left: var(--selection-x); translate: -50%; pointer-events: none;
-}
-:where(html[data-nutrium-renderer="A"]) .selection-line::before {
-    content: ''; position: absolute; top: 0; left: 50%; translate: -50%; width: 8px; height: 5px; background: var(--ink);
-}
-:where(html[data-nutrium-renderer="A"]) .chart-selection { font-size: .75rem; line-height: 1.2; }
-:where(html[data-nutrium-renderer="A"]) .selection-value { font-size: 1.32rem; font-weight: 820; margin-block: 2px; }
-:where(html[data-nutrium-renderer="A"]) .chart-selection small { display: block; font-size: .7rem; }
+:where(html[data-nutrium-renderer="A"]) .chart-readout { background: var(--metric-fill, var(--accent-light)); border: 1px solid var(--ink); border-radius: 5px; }
+:where(html[data-nutrium-renderer="A"]) .chart-readout.inspecting { box-shadow: inset 3px 0 var(--ink); }
+:where(html[data-nutrium-renderer="A"]) .macro-bar { stroke: var(--ink); stroke-width: .7; }
+:where(html[data-nutrium-renderer="A"]) .report-weight-plot text { font-size: 10px; fill: var(--muted); font-variant-numeric: tabular-nums; }
 :where(html[data-nutrium-renderer="A"]) .chart-empty {
     display: grid; place-items: center; min-height: 96px; padding: 12px;
     border: 1px solid var(--line); border-top: 0; border-right: 0;
@@ -712,7 +693,6 @@
 :where(html[data-nutrium-renderer="A"]) .entry-energy { text-align: end; line-height: 1.24; max-width: 13ch; }
 :where(html[data-nutrium-renderer="A"]) .entry-energy small { font-size: .73rem; font-weight: 500; }
 :where(html[data-nutrium-renderer="A"]) .entry-macros { grid-column: 2/-1; font-variant-numeric: tabular-nums; }
-:where(html[data-nutrium-renderer="A"]) .history-series .excluded { opacity: .56; }
 @media (max-width: 355px) {
     :where(html[data-nutrium-renderer="A"]) .food-line { grid-template-columns: minmax(0, 1fr); }
     :where(html[data-nutrium-renderer="A"]) .food-line.has-nutrition { grid-template-columns: minmax(0, 1fr) auto; }

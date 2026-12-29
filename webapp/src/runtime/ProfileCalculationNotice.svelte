@@ -3,5 +3,5 @@
     export let preview:ProfilePreview|undefined;
 </script>
 {#if preview}
-    <p class="notice">{preview.reason || 'Не удалось рассчитать дневные цели. Проверьте данные.'}</p>
+    <p class="notice">{preview.reason || 'Не удалось рассчитать цели питания. Проверьте данные.'}</p>
 {/if}

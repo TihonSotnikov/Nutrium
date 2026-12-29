@@ -307,6 +307,9 @@
 </div>
 
 <style>
+ .expense-chart .selection-active{visibility:hidden}
+ .expense-chart .chart-overview{display:grid;gap:3px}
+ .expense-chart .chart-range{display:block;margin-top:3px}
  .expense-chart .history-viewport{position:relative;isolation:isolate;margin-top:8px;max-width:none}
  .expense-chart .history-plot{display:block;width:100%;height:auto;overflow:visible}
  .expense-chart .history-scroll{position:absolute;inset:0 10.625%;overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y;scrollbar-width:none;z-index:2;direction:ltr}

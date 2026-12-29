@@ -15,7 +15,7 @@
     export let bootstrap: Bootstrap;
 
     const {
-        adminRows,
+        adminPanel,
         boundary,
         boundaryRevision,
         mealPlan,
@@ -313,6 +313,6 @@
             >{/if}
     </div>
 {:else if $settingsPage === 'admin'}
-    <AdminPanel/>
+    <AdminPanel bind:this={$adminPanel}/>
 
 {/if}

@@ -136,7 +136,7 @@ test('history, settings, reports and repeated renderer switching', async ({page}
     await open();
     await button(page, 'Статистика').click();
     const weightChart = page.locator('[data-chart=weight]');
-    const chart = weightChart.getByRole('region', {name: /Используйте стрелки/});
+    const chart = weightChart.getByRole('region', {name: /Просмотр графика/});
     await chart.press('ArrowLeft');
     await expect(page.locator('.chart-selection')).toBeVisible();
     expect((await weightChart.locator('.chart-selection').boundingBox()).y).toBeLessThan((await chart.boundingBox()).y);
@@ -149,9 +149,10 @@ test('history, settings, reports and repeated renderer switching', async ({page}
     await touch.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x, y}]});
     const readout = weightChart.locator('.chart-selection');
     await expect(readout).toBeVisible(); // Deliberate hold, using the real touch timer.
-    const first = await readout.getAttribute('data-selected-index');
+    const guide = weightChart.locator('.selection-line');
+    const first = await guide.getAttribute('data-selected-index');
     await touch.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x: x - graph.width * .42, y}]});
-    await expect(readout).not.toHaveAttribute('data-selected-index', first);
+    await expect(guide).not.toHaveAttribute('data-selected-index', first);
     await touch.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
     await expect(readout).toBeVisible();
     await weightChart.getByRole('button', {name: 'Месяц'}).click();

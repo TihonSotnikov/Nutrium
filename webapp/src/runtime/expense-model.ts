@@ -10,7 +10,7 @@ export function providerColor(id:string){return palette[({polza:0,nodul:1,router
 export function rub(v:number|null|undefined){return v==null?'—':v.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});}
 export function confirmedCost(cost:Pick<Cost,'reported'|'calls'|'unknown'>){return cost.calls>0&&cost.calls===cost.unknown?null:cost.reported;}
 export function confirmedText(cost:Pick<Cost,'reported'|'calls'|'unknown'>){const value=confirmedCost(cost);return value===null?'Нет данных':rub(value)+' ₽';}
-export function uncertainText(cost:Pick<Cost,'unknown'|'estimated'|'estimated_count'>){return `Без подтверждённой стоимости: ${cost.unknown}`+(cost.estimated_count?` · оценка ${rub(cost.estimated)} ₽ (${cost.estimated_count} попыток)`:'')+(cost.unknown>cost.estimated_count?` · без оценки: ${cost.unknown-cost.estimated_count}`:'');}
+export function uncertainText(cost:Pick<Cost,'unknown'|'estimated'|'estimated_count'>){return `Без подтверждённой стоимости: ${cost.unknown}`+(cost.estimated_count?` · оценка ${rub(cost.estimated)} ₽ (попыток — ${cost.estimated_count})`:'')+(cost.unknown>cost.estimated_count?` · без оценки: ${cost.unknown-cost.estimated_count}`:'');}
 export function expenseDays(data:Expenses):ExpenseDay[]{
  const result:ExpenseDay[]=[];const byDate=new Map<string,ExpenseDay>();
  for(let t=Date.parse(data.from_date+'T00:00:00Z');t<=Date.parse(data.today+'T00:00:00Z');t+=86400000){const date=new Date(t).toISOString().slice(0,10),day={date,start:date,hours:Array.from({length:24},()=>[] as Bucket[])};result.push(day);byDate.set(date,day);}

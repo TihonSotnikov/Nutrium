@@ -54,8 +54,14 @@ def seed_audit(factory, settings):
 
                 db.add(PilotTester(chat=chat))
                 db.flush()
-            app = TelegramDiary.for_chat(db, active_settings, chat, now, create=True)
-            preview = dispatch(app, "profile_preview", {"profile": profile})
+            enrolled = now - timedelta(days=7) if chat == PROPOSAL_CANCEL else now
+            app = TelegramDiary.for_chat(db, active_settings, chat, enrolled, create=True)
+            answers = (
+                {**profile, "goal": "lose", "goal_weight": 74}
+                if chat == PROPOSAL_CANCEL
+                else profile
+            )
+            preview = dispatch(app, "profile_preview", {"profile": answers})
             dispatch(
                 app,
                 "profile_confirm",
@@ -122,7 +128,13 @@ def seed_audit(factory, settings):
                 }
             if chat in (SURVEY, DEFER):
                 app.record("mini_test", "enrolled").created = now - timedelta(days=8)
-            if chat in (PROPOSAL, PROPOSAL_CANCEL):
+            if chat == PROPOSAL_CANCEL:
+                # This proposal changes the weight goal, even without a new expenditure estimate.
+                app.now = now
+                for days_ago in (5, 2, 0):
+                    app.measure(app.day_at(now - timedelta(days=days_ago)), "weight", 73.9)
+                assert app.goal_reached()
+            if chat == PROPOSAL:
                 estimate = app.target().kcal + 500
                 check = app.record(
                     "check",
@@ -140,6 +152,7 @@ def seed_audit(factory, settings):
                     "estimate": estimate,
                 }
                 db.flush()
+            if chat in (PROPOSAL, PROPOSAL_CANCEL):
                 proposal = app.proposal()
                 assert proposal and app.proposal_valid(proposal.data)
                 metadata = app.record("proposal", proposal.data["proposal"])

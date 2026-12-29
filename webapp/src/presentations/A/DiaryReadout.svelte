@@ -1,5 +1,6 @@
 <script lang="ts">
     import { metrics } from '../../runtime/copy';
+    import { displayProgress } from '../../runtime/diary-model';
     import { nutritionDisplay, round, type Diary } from '../../runtime/state';
     import Icon from './Icon.svelte';
     import Meter from './Meter.svelte';
@@ -9,7 +10,7 @@
     export let openWeight: () => void;
 
     $: measurement = day.entries.find((entry) => entry.kind === 'weight');
-    $: remaining = day.target && day.total ? day.target.kcal - day.total.kcal : null;
+    $: balance = day.total && displayProgress(day.total.kcal, day.target?.kcal);
 </script>
 
 <section class="day-ledger" aria-label="Итоги дня">
@@ -18,13 +19,13 @@
             <h2>Калории</h2>
             <div class="energy-number">
                 <strong>{nutritionDisplay(day.total.kcal)}</strong>
-                <span>{day.target ? 'из ' + nutritionDisplay(day.target.kcal) + ' ' : ''}ккал</span>
+                <span>{balance ? 'из ' + nutritionDisplay(day.target?.kcal) + ' ' : ''}ккал</span>
             </div>
-            {#if day.target && remaining !== null}
+            {#if day.target && balance}
                 <Meter value={day.total.kcal} target={day.target.kcal} />
-                <div class="energy-balance">
-                    <span>{remaining < 0 ? 'Сверх цели' : 'Осталось'}</span>
-                    <strong>{nutritionDisplay(Math.abs(remaining))} ккал</strong>
+                <div class="energy-balance" class:over-target={balance.over}>
+                    <span>{balance.label}</span>
+                    {#if balance.difference}<strong>{nutritionDisplay(balance.difference)} ккал</strong>{/if}
                 </div>
             {/if}
         {:else}
@@ -38,12 +39,9 @@
                 {#each metrics.slice(1) as [key, label, unit]}
                     <div class="ledger-cell" data-metric={key}>
                         <span class="ledger-label">{label}</span>
-                        <strong
-                            >{nutritionDisplay(day.total[key])}{#if !day.target}
-                                <small>{unit}</small>{/if}</strong
-                        >
+                        <strong>{nutritionDisplay(day.total[key])}{#if !day.target} <small>{unit}</small>{/if}</strong>
                         {#if day.target}
-                            <small>из {nutritionDisplay(day.target[key])} {unit}</small>
+                            <small>{day.target[key] ? 'из' : 'Цель'} {nutritionDisplay(day.target[key])} {unit}</small>
                             <Meter value={day.total[key]} target={day.target[key]} />
                         {/if}
                     </div>

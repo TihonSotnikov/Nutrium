@@ -40,6 +40,9 @@
 :root[data-nutrium-keyboard] :is(.sheet,.capture-panel) {
     scroll-padding-block: 12px;
 }
+/* A horizontal scroller has no automatic minimum height in a flex column.
+   The sheet scrolls vertically when there are many saved or recent dishes. */
+:root[data-nutrium-renderer] .capture-meal-picker { flex-shrink: 0; }
 /* The header can scroll out of the way on a short keyboard viewport. */
 :root[data-nutrium-keyboard] :is(.sheet,.capture-panel) :is(.sheet-heading,.capture-header,.sheet-title) {
     position: relative;
@@ -64,7 +67,36 @@
   bottom:auto !important;
   z-index:41;
 }
-.gesture-loading-label { padding:calc(var(--safe-top,0px) + 32px) 20px 20px; text-align:center; font-size:1.1rem; font-weight:650; }
+/* Let the browser own vertical scrolling and pinch zoom during a diary drag. */
+:root[data-nutrium-renderer] main[data-nutrium-day] { touch-action:pan-y pinch-zoom; }
+:root[data-nutrium-renderer] main[data-nutrium-day].gesture-moving button:disabled { opacity:1; }
+:root[data-nutrium-renderer] main[data-nutrium-day].gesture-moving * { transition:none; }
+.gesture-loading-label {
+    position:absolute;
+    top:42%;
+    text-align:center;
+    white-space:pre;
+    font-size:.875rem;
+    line-height:1.6;
+    font-weight:600;
+    color:var(--muted,currentColor);
+}
+.gesture-loading-label::first-line { font-size:1rem; font-weight:750; }
+.day-loading {
+    position:fixed;
+    z-index:12;
+    top:calc(var(--safe-top) + 8px);
+    left:50%;
+    transform:translateX(-50%);
+    padding:8px 14px;
+    background:var(--ink,#211f28);
+    color:var(--paper,var(--canvas,#fff));
+    border-radius:12px;
+    font-size:.875rem;
+    font-weight:600;
+    white-space:nowrap;
+    pointer-events:none;
+}
 
 /* Compact native time fields. Keep the 44px target and iOS font floor;
    reserve enough width for the locale's AM/PM and native picker affordance. */

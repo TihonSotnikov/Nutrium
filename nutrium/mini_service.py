@@ -197,7 +197,7 @@ def goal_estimate(app, profile, today):
 def profile_preview(app, raw, *, remove_pins=False):
     previous = app.profile
     if not previous and not raw.get("goal"):
-        raise RuleError("Выберите цель.")
+        raise RuleError("Выберите цель по весу.")
     profile = ProfileData.model_validate(raw)
     if not profile.birth and not (previous and previous.age_years is not None):
         raise RuleError("Укажите дату рождения.")
@@ -885,7 +885,7 @@ def dispatch(app, action, data):
             and preview["target"]
             and data.get("use_target") is not True
         ):
-            raise RuleError("Подтвердите дневную цель.")
+            raise RuleError("Подтвердите цели питания.")
         if preview.get("removed_pins") and (
             target is None or data.get("confirm_remove_pins") is not True
         ):

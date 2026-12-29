@@ -8,7 +8,7 @@ function signed(id=70123){const values={auth_date:String(Math.floor(Date.now()/1
 test('synthetic Telegram launch, onboarding, reviewed food, repeat, settings and feedback',async({page})=>{
  await page.route('https://telegram.org/js/telegram-web-app.js',route=>route.fulfill({contentType:'application/javascript',body:`window.Telegram={WebApp:{initData:${JSON.stringify(signed())},ready(){},expand(){},isVersionAtLeast(){return true},requestFullscreen(){window.fullscreenRequested=true},disableVerticalSwipes(){window.verticalSwipesDisabled=true;document.documentElement.style.setProperty('--tg-safe-area-inset-top','59px');document.documentElement.style.setProperty('--tg-content-safe-area-inset-top','54px');},BackButton:{show(){},hide(){},onClick(){},offClick(){}},isActive:true}};`}));
  await page.goto('/');
- await expect(page.getByText('В благодарность за участие вы получите год бесплатного доступа к Nutrium.',{exact:true})).toBeVisible();
+ await expect(page.getByText(/год бесплатного доступа с момента, когда обычная версия Nutrium станет доступна участникам тестирования/)).toBeVisible();
  await page.getByRole('button',{name:'Продолжить',exact:true}).click();
  expect(await page.evaluate(()=>Boolean((window as any).fullscreenRequested&&(window as any).verticalSwipesDisabled))).toBe(true);
  expect((await page.locator('header').boundingBox())!.y).toBeGreaterThanOrEqual(113);
@@ -40,14 +40,14 @@ test('synthetic Telegram launch, onboarding, reviewed food, repeat, settings and
  await expect(page.getByRole('switch',{name:'Напоминать о взвешивании'})).toBeChecked();
  await expect(page.getByLabel('Время напоминания')).toHaveValue('08:00');
  await page.getByRole('button',{name:'Далее',exact:true}).click();
- await expect(page.getByRole('heading',{name:'Ваши дневные цели',exact:true})).toBeVisible();
- await expect(page.getByRole('button',{name:'Продолжить без дневной цели'})).toHaveCount(0);
+ await expect(page.getByRole('heading',{name:'Ваши цели питания',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:/Продолжить без (дневной цели|целей питания)/})).toHaveCount(0);
  await expect(page.getByText(/Записать вес за/)).toHaveCount(0);
  if(!await page.getByRole('button',{name:'Изменить: Цель по весу',exact:true}).isVisible())await page.getByText('Параметры расчёта',{exact:true}).click();
  await page.getByRole('button',{name:'Изменить: Цель по весу',exact:true}).click();
  await page.getByRole('radio',{name:'Набрать вес',exact:true}).click();
  await page.getByRole('button',{name:'Готово',exact:true}).click();
- await expect(page.getByRole('heading',{name:'Ваши дневные цели',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Ваши цели питания',exact:true})).toBeVisible();
  if(!await page.getByText('Набрать вес',{exact:true}).isVisible())await page.getByText('Параметры расчёта',{exact:true}).click();
  await expect(page.getByText('Набрать вес',{exact:true})).toBeVisible();
  await expect(page.getByText('180 см',{exact:true})).toBeVisible();
@@ -55,7 +55,7 @@ test('synthetic Telegram launch, onboarding, reviewed food, repeat, settings and
  await page.getByRole('button',{name:'Изменить: Цель по весу',exact:true}).click();
  await page.getByRole('radio',{name:'Поддерживать вес',exact:true}).click();
  await page.getByRole('button',{name:'Готово',exact:true}).click();
- await expect(page.getByRole('heading',{name:'Ваши дневные цели',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Ваши цели питания',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Начать вести дневник',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
  await expect(page.locator('.weight-summary')).toBeVisible();
@@ -95,10 +95,13 @@ test('synthetic Telegram launch, onboarding, reviewed food, repeat, settings and
    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  }
  await page.setViewportSize({width:390,height:844});
+ // Reverse immediately in screen coordinates. The arriving summary itself
+ // can still be outside the viewport when the date first changes.
+ const card=(await summary.locator('.nutrition-summary').boundingBox())!;
  const daySwipe=async(direction:number)=>{
-   const b=(await summary.locator('.nutrition-summary').boundingBox())!;
-   await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();
-   await page.mouse.move(b.x+b.width/2+direction*100,b.y+b.height/2,{steps:10});await page.mouse.up();
+   const x=card.x+card.width/2+(direction<0?100:0),y=card.y+card.height/2;
+   await page.mouse.move(x,y);await page.mouse.down();
+   await page.mouse.move(x+direction*100,y,{steps:10});await page.mouse.up();
  };
  await daySwipe(1);
  await expect(page.locator('.date-picker span')).toHaveText('Вчера');
@@ -349,7 +352,7 @@ test('synthetic Telegram launch, onboarding, reviewed food, repeat, settings and
  await expect(page.getByRole('button',{name:'Изменить: Повседневная активность'})).toBeVisible();
  await expect(page.getByText('Умеренно активный',{exact:true})).toBeVisible();
  await expect(page.getByText('Уровень активности',{exact:true})).toHaveCount(0);
- await expect(page.getByRole('heading',{name:'Ваши дневные цели',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('heading',{name:'Ваши цели питания',exact:true})).toHaveCount(0);
  const updated=await apiRead('bootstrap');
  expect(updated.profile.everyday_routine).toBe('seated_mobile');
  expect(updated.diary.target).toEqual(before.diary.target);

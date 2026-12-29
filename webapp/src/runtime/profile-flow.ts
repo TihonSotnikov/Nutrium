@@ -47,12 +47,12 @@ export function resumeQuestionnaireStep(step:number, profile:Profile, preference
 export function validateStep(raw: Profile, step: number, initial=false): Profile {
     const profile = {...raw};
     if (step === 0) {
-        if (!goals.some(([value]) => value === profile.goal)) throw new Error('Выберите цель.');
+        if (!goals.some(([value]) => value === profile.goal)) throw new Error('Выберите цель по весу.');
         if (profile.goal === 'maintain') { profile.goal_weight = null; profile.pace = null; profile.goal_months = null; }
         else {
             profile.goal_weight = String(profile.goal_weight ?? '').trim() ? number(profile.goal_weight) : null;
-            if (profile.goal_weight !== null && (profile.goal_weight <= 0 || profile.goal_weight > 1000))
-                throw new Error('Проверьте желаемый вес в килограммах.');
+            if (profile.goal_weight !== null && (profile.goal_weight < 2 || profile.goal_weight > 700))
+                throw new Error('Укажите желаемый вес от 2 до 700 кг.');
             profile.goal_months = profile.goal_weight ? (profile.goal_months || 6) : null;
             if (profile.goal_months) profile.pace = null;
             if (profile.pace && Math.sign(profile.pace) !== (profile.goal === 'lose' ? -1 : 1)) profile.pace = null;
@@ -71,11 +71,11 @@ export function validateStep(raw: Profile, step: number, initial=false): Profile
     }
     if (step === 2 || step === 10) {
         profile.height = number(profile.height ?? '');
-        if (profile.height < 35 || profile.height > 275) throw new Error('Проверьте рост в сантиметрах.');
+        if (profile.height < 35 || profile.height > 275) throw new Error('Укажите рост от 35 до 275 см.');
     }
     if (step === 2 || step === 11) {
         profile.weight = number(profile.weight ?? '');
-        if (profile.weight < 2 || profile.weight > 700) throw new Error('Проверьте вес в килограммах.');
+        if (profile.weight < 2 || profile.weight > 700) throw new Error('Укажите вес от 2 до 700 кг.');
     }
     if (initial && step === 2 && profile.goal_weight && profile.goal !== 'maintain'
         && (profile.goal === 'lose' ? profile.goal_weight >= profile.weight : profile.goal_weight <= profile.weight))

@@ -36,8 +36,9 @@
     }
 </script>
 
+{#key day.id}
 {#if visible}
-    <section class="day-completeness" bind:this={surface} data-nutrium-gesture-exclude
+    <section class="day-completeness" bind:this={surface}
         data-completeness-kind={kind}
         aria-label={question}
         out:slide={{duration:reducedMotion()?0:230,easing:cubicOut}}
@@ -66,3 +67,4 @@
         <small class="completeness-hint">{hint}</small>
     </section>
 {/if}
+{/key}

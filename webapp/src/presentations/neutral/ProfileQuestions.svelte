@@ -2,7 +2,7 @@
     import DateField from '../../runtime/DateField.svelte';
     import {durations, goals, routines, training} from '../../runtime/copy';
     import {deviceZone, localDate, type Profile} from '../../runtime/profile-flow';
-    import {round} from '../../runtime/state';
+    import GoalEstimate from '../../runtime/GoalEstimate.svelte';
     import {createGoalEstimate} from '../../runtime/goal-estimate';
     import {onDestroy} from 'svelte';
     import SettingsGroup from './SettingsGroup.svelte';
@@ -93,5 +93,5 @@
     {#if focused}{@render numericField('pace','Желаемый темп','кг/нед.')}{:else}<label>Желаемый темп, кг в неделю<input inputmode="decimal" bind:value={profile.pace}/></label>{/if}
 {/if}
 
-{#if $estimate}<div class="panel stack"><small>Ориентировочная дата достижения</small><strong>{new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"}).format(new Date($estimate.date+"T12:00:00Z"))}</strong><span>≈ {round(Math.abs($estimate.pace))} кг в неделю</span><small>Это ориентир. Расчёт дневной цели учитывает допустимые ограничения.</small></div>{/if}
+{#if $estimate}<GoalEstimate estimate={$estimate}/>{/if}
 {#if $estimateError}<small class="error">{$estimateError}</small>{/if}

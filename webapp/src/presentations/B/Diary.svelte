@@ -6,14 +6,13 @@
  import {disclosureMotion} from '../../motion/disclosure';
     import {round,nutritionDisplay,type Entry} from '../../runtime/state';
     import {metrics,units} from '../../runtime/copy';
-    import {dateLabel,mealGroup} from '../../runtime/diary-model';
+    import {dateLabel,displayProgress,mealGroup} from '../../runtime/diary-model';
     import {calorieBudgets,orderedPeriods} from '../../runtime/meal-plan';
     import Icon from './Icon.svelte';
     import type {RendererRuntime} from '../../runtime/contract';
     export let runtime:RendererRuntime;
     const {collapsedMeals, mealPlan, recoveryGroups, recoveryLocal, surveyOffer, boot, busy, currentDay}=runtime.state;
     const {ageReview, answerHeightReview, askDiscardRecovery, chooseDay, deferSurvey, editField, groupName, navigate, openCapture, openEntry, openProfile, openWeight, perform, resumeFoodRecovery, toggleMeal}=runtime.actions;
-    const ratio=(actual:number,goal:number)=>Math.max(0,Math.min(100,goal>0?actual/goal*100:0))/100;
     const relativeDates=['Позавчера','Вчера','Сегодня','Завтра','Послезавтра'];
     const calendarDay=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',timeZone:'UTC'});
 </script>
@@ -48,28 +47,29 @@
   {#if $currentDay.total}
     {@const actual=$currentDay.total}
     {@const target=$currentDay.target}
-    {@const difference=target?target.kcal-actual.kcal:0}
+    {@const balance=displayProgress(actual.kcal,target?.kcal)}
     <section class="nutrition-plate" aria-labelledby="daily-energy">
       <div class="energy">
         <h2 id="daily-energy">Калории</h2>
         <div class="energy-total">
           <strong>{nutritionDisplay(actual.kcal)}</strong>
-          <span>{target?'/ '+nutritionDisplay(target.kcal)+' ккал':'ккал'}</span>
+          <span>{balance?'/ '+nutritionDisplay(target?.kcal)+' ккал':'ккал'}</span>
         </div>
-        {#if target}
-          <div class="progress instrument-meter energy-meter" class:over-target={difference<0} aria-hidden="true"><span style:--fill={ratio(actual.kcal,target.kcal)}></span></div>
-          <p class="energy-balance" class:over-target={difference<0}>
-            <span>{difference<0?'Сверх цели':'Осталось'}</span>
-            <strong>{nutritionDisplay(Math.abs(difference))} ккал</strong>
+        {#if balance}
+          <div class="progress instrument-meter energy-meter" class:over-target={balance.over} aria-hidden="true"><span style:--fill={balance.fraction}></span></div>
+          <p class="energy-balance" class:over-target={balance.over}>
+            <span>{balance.label}</span>
+            {#if balance.difference}<strong>{nutritionDisplay(balance.difference)} ккал</strong>{/if}
           </p>
         {/if}
       </div>
       <dl class="macro-ledger">
         {#each metrics.slice(1) as [key,label,unit]}
+          {@const progress=displayProgress(actual[key],target?.[key])}
           <div>
             <dt>{label}</dt>
-            <dd><strong>{nutritionDisplay(actual[key])}</strong> <span>{target?'/ '+nutritionDisplay(target[key])+' '+unit:unit}</span></dd>
-            {#if target}<div class="progress instrument-meter" class:over-target={actual[key]>target[key]} aria-hidden="true"><span style:--fill={ratio(actual[key],target[key])}></span></div>{/if}
+            <dd><strong>{nutritionDisplay(actual[key])}</strong> <span>{target?(progress?'из ':'Цель ')+nutritionDisplay(target[key])+' '+unit:unit}</span></dd>
+            {#if progress}<div class="progress instrument-meter" class:over-target={progress.over} aria-hidden="true"><span style:--fill={progress.fraction}></span></div>{/if}
           </div>
         {/each}
       </dl>

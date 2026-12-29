@@ -3,10 +3,10 @@
  import './styles.css';
  export let runtime:RendererRuntime;
  const {screen,currentDay,inputText,busy,portionDraft,portionAmount,portionFood,meals,recentFoods,captureFoodTab,reviewGroups,reviewTotals,items,reviewAmounts,confirmAction,confirmation,weightDialog,entryWeight,entry,settingsPage,initializing}=runtime.state;
- const {chooseDay,openCapture,onBack,openMealPortion,recognize,perform,logMeal,confirmFood,openSettings,openDiary,screenMotion,dayStart,dayMove,dayEnd,cancelGesture,dismissCaptureGesture,confirmPendingAction,cancelPendingAction,confirmDraft,cancelConfirmation,openWeight,submitWeight,openRecentFood,reviewAmountKey}=runtime.actions;
+ const {chooseDay,openCapture,onBack,openMealPortion,recognize,perform,logMeal,confirmFood,openSettings,openDiary,screenMotion,dismissCaptureGesture,confirmPendingAction,cancelPendingAction,confirmDraft,cancelConfirmation,openWeight,submitWeight,openRecentFood,reviewAmountKey}=runtime.actions;
 </script>
 <!-- Architectural proof only. No production appearance or visual requirements. -->
-<main data-nutrium-surface="screen" data-nutrium-screen={$screen} data-nutrium-day={$screen==='diary'?$currentDay?.id:undefined} use:screenMotion={$screen} on:pointerdown={dayStart} on:pointermove={dayMove} on:pointerup={dayEnd} on:pointercancel={cancelGesture}>
+<main data-nutrium-surface="screen" data-nutrium-screen={$screen} data-nutrium-day={$screen==='diary'?$currentDay?.id:undefined} use:screenMotion={$screen}>
  {#if $initializing}<p role="status">Загрузка</p>
  {:else}
  <header><button on:click={onBack} aria-label="Назад">Назад</button><button data-nutrium-action="settings.open" on:click={openSettings}>Настройки</button></header>

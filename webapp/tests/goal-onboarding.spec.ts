@@ -18,12 +18,14 @@ test('combined goal question works in every presentation and resumes legacy ques
  const target=page.getByLabel('Желаемый вес (необязательно), кг',{exact:true});
  const duration=page.getByRole('slider',{name:'Срок, месяцев'});
  const next=page.getByRole('button',{name:'Далее',exact:true});
+ const progress=page.getByRole('progressbar',{name:'Заполнение анкеты'});
  const goal=page.getByRole('heading',{name:'Какая у вас цель по весу?'});
  for(const design of ['A','B','C','D','neutral']){
    await test.step(design,async()=>{
      await api('questionnaire',{profile:{zone:'Europe/Moscow'},step:0});
      await page.goto(design==='neutral'?'/':'/?renderer='+design);
      await expect(goal).toBeVisible();
+     await expect(progress).toHaveAttribute('aria-valuenow','1');
      await expect(page.locator('html')).toHaveAttribute('data-nutrium-renderer',design);
      await page.getByRole('radio',{name:'Снизить вес',exact:true}).check();
      await expect(target).toBeVisible();
@@ -77,6 +79,8 @@ test('combined goal question works in every presentation and resumes legacy ques
      await page.getByLabel('Текущий вес, кг').fill('65');
      await next.click();
      await expect(page.getByText('Желаемый вес не соответствует выбранной цели. Вернитесь к выбору цели или проверьте текущий вес.',{exact:true})).toBeVisible();
+     await page.getByLabel('Текущий вес, кг').fill('70,7');
+     await expect(page.getByText('Расчётный темп — менее 0,1 кг в неделю')).toBeVisible();
      await page.getByLabel('Текущий вес, кг').fill('75');
      await next.click();
      await expect(page.getByRole('heading',{name:'Какими тренировками вы занимаетесь?'})).toBeVisible();
@@ -103,10 +107,12 @@ test('combined goal question works in every presentation and resumes legacy ques
  await page.getByRole('radio',{name:/Большую часть дня сижу/}).check();
  await next.click();
  await expect(page.getByRole('heading',{name:'Приёмы пищи',exact:true})).toBeVisible();
+ await expect(progress).toHaveAttribute('aria-valuetext','Шаг 6 из 8');
  await next.click();
  await expect(page.getByRole('heading',{name:'Напоминание о взвешивании',exact:true})).toBeVisible();
+ await expect(progress).toHaveAttribute('aria-valuetext','Шаг 7 из 8');
  await next.click();
- await expect(page.getByRole('heading',{name:'Ваши дневные цели',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Ваши цели питания',exact:true})).toBeVisible();
  const draft=(await api('bootstrap')).drafts.find((d:any)=>d.kind==='mini_profile');
  expect(draft.preview.profile).toMatchObject({goal:'lose',goal_weight:70.5,goal_months:7});
  expect(draft.preview.profile.pace).toBeLessThan(0);
@@ -114,7 +120,8 @@ test('combined goal question works in every presentation and resumes legacy ques
  for(const design of ['A','B','C','D','neutral']){
    await test.step('results layout '+design,async()=>{
      await page.goto(design==='neutral'?'/':'/?renderer='+design);
-     await expect(page.getByRole('heading',{name:'Ваши дневные цели',exact:true})).toBeVisible();
+     await expect(page.getByRole('heading',{name:'Ваши цели питания',exact:true})).toBeVisible();
+     await expect(progress).toHaveAttribute('aria-valuetext','Шаг 8 из 8');
      const panel=page.locator('.reference-panel');
      const info=panel.getByRole('button',{name:'Что такое начальная оценка расхода'});
      const value=panel.locator('.reference-value');
@@ -129,6 +136,7 @@ test('combined goal question works in every presentation and resumes legacy ques
        expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
        await info.click();
        await expect(panel.getByRole('note')).toBeVisible();
+       await expect(panel.getByRole('note')).toContainText('Цель по калориям может отличаться');
        expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
        await info.click();
        await expect(panel.getByRole('note')).toHaveCount(0);

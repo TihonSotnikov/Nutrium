@@ -146,7 +146,7 @@ test('admin panel: Telegram identity, provider filters, feedback and authorizati
  await panel.getByRole('button',{name:'Опросы',exact:true}).click();await expect(panel.getByText('Рейтинг оформлений',{exact:true})).toBeVisible();
  await expect(panel.getByText('1 из 2 завершили',{exact:true})).toBeVisible();
  await expect(panel.getByText('Завершили предыдущую версию: 1',{exact:true})).toBeVisible();
- await expect(panel.getByText('По 1 полным визуальным ранжированиям, без оценки удобства.',{exact:true})).toBeVisible();
+ await expect(panel.getByText('Полных рейтингов — 1. Учитывается только внешний вид, без оценки удобства.',{exact:true})).toBeVisible();
  await expect(panel.getByText('Вели ли вы дневник питания до Nutrium? · 1/1',{exact:true})).toBeVisible();
  await expect(panel.getByText('Почему вы не пользовались известными вам функциями? · 0/1',{exact:true})).toBeVisible();
  await panel.getByRole('button',{name:'ID 70202 · Предыдущая версия',exact:true}).click();
@@ -450,9 +450,11 @@ test('signed proposal link: stale, valid, Back, confirmation and legacy profile 
  await expect(button(page,'Повторить загрузку предложения')).toHaveCount(0);
  await expect(dialog(page)).toBeVisible();
  await narrow(page);
- const comparison=dialog(page).getByRole('table',{name:'Сравнение дневных целей'});
+ await expect(dialog(page).getByRole('heading',{name:'Обновить цели питания?'})).toBeVisible();
+ await expect(dialog(page)).toContainText('новой оценки расхода энергии');
+ const comparison=dialog(page).getByRole('table',{name:'Сравнение целей питания'});
  await expect(comparison.getByRole('columnheader',{name:'Сейчас'})).toBeVisible();
- await expect(comparison.getByRole('columnheader',{name:'Предлагается'})).toBeVisible();
+ await expect(comparison.getByRole('columnheader',{name:'Будет'})).toBeVisible();
  const kcal=comparison.getByRole('row').filter({hasText:'Калории'});
  await expect(kcal.getByRole('cell')).toHaveText([proposed.previous.kcal.toLocaleString('ru-RU'),proposed.target.kcal.toLocaleString('ru-RU')]);
  await screenshot(page,'proposal');
@@ -477,15 +479,31 @@ test('signed proposal link: stale, valid, Back, confirmation and legacy profile 
  await screenshot(page,'proposal-legacy-review');
 });
 
-test('explicit proposal cancellation leaves the old target active',async({page})=>{
+test('explicit proposal cancellation leaves the old target and weight goal active',async({page})=>{
  const {api,request}=await launch(page,70131,'proposal_'+cancelProposal);
- await api('bootstrap');
+ expect((await api('bootstrap')).profile.goal).toBe('lose');
  const before=await api('export');
- await page.goto('/');
- await expect(dialog(page)).toBeVisible();
+ await page.setViewportSize({width:320,height:650});
+ for(const design of ['A','B','C','D']){
+   await page.goto('/?renderer='+design);
+   await expect(dialog(page).getByRole('heading',{name:'Перейти к поддержанию веса?'})).toBeVisible();
+   await expect(dialog(page)).toContainText('«Поддерживать вес»');
+   await expect(dialog(page)).not.toContainText('новой оценки расхода энергии');
+   const comparison=dialog(page).getByRole('table',{name:'Сравнение целей питания'});
+   await expect(comparison).toBeVisible();
+   await page.evaluate(()=>document.documentElement.style.fontSize='125%');
+   await expect(comparison.getByRole('columnheader')).toHaveText(['Цель','Сейчас','Будет']);
+   const lines=await comparison.getByRole('columnheader').evaluateAll(headers=>headers.map(cell=>{
+     const range=document.createRange();range.selectNodeContents(cell);
+     return range.getClientRects().length;
+   }));
+   expect(lines).toEqual([1,1,1]);
+   await narrow(page);
+ }
  await dialog(page).getByRole('button',{name:'Отмена',exact:true}).click();
  await expect(dialog(page)).toHaveCount(0);
  expect((await api('export')).targets).toEqual(before.targets);
+ expect((await api('bootstrap')).profile.goal).toBe('lose');
  expect((await request('proposal_get',{id:cancelProposal})).status).toBe(400);
  await page.reload();
  await expect(page.getByRole('alert')).toHaveText('Предложение устарело.');

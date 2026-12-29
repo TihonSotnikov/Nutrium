@@ -118,10 +118,10 @@
 :where(html[data-nutrium-renderer="C"]) .header-toolbar :is(.quiet,.back-control) { background: var(--panel); }
 :where(html[data-nutrium-renderer="C"]) .icon-control { flex: 0 0 44px; padding: 0; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; }
 :where(html[data-nutrium-renderer="C"]) .back-control { margin-right: auto; }
-:where(html[data-nutrium-renderer="C"]) .root-header { display: flex; align-items: center; min-height: 52px; gap: 8px; justify-content: space-between; }
-:where(html[data-nutrium-renderer="C"]) .root-header .header-toolbar { order: 2; margin: 0; }
+:where(html[data-nutrium-renderer="C"]) .root-header { display: flex; flex-flow: row-reverse wrap; align-items: center; min-height: 52px; gap: 8px; justify-content: space-between; }
+:where(html[data-nutrium-renderer="C"]) .root-header .header-toolbar { margin: 0; }
 :where(html[data-nutrium-renderer="C"]) .root-header .header-toolbar .grow { display: none; }
-:where(html[data-nutrium-renderer="C"]) .root-header h1 { min-width: 0; }
+:where(html[data-nutrium-renderer="C"]) .root-header h1 { margin-right: auto; max-width: 100%; }
 :where(html[data-nutrium-renderer="C"]) .nav {
     position: fixed; bottom: 0; inset-inline: 0; z-index: 5;
     display: grid; grid-template-columns: minmax(0, 1fr) 68px minmax(0, 1fr); align-items: center;
@@ -157,6 +157,8 @@
 }
 :where(html[data-nutrium-renderer="C"]) .energy-overview:has(.energy-content:only-child) { grid-template-columns: 1fr; }
 :where(html[data-nutrium-renderer="C"]) .energy-content { min-width: 0; }
+:where(html[data-nutrium-renderer="C"]) .energy-content:only-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 7px; }
+:where(html[data-nutrium-renderer="C"]) .energy-content:only-child h2 { width: 100%; }
 :where(html[data-nutrium-renderer="C"]) .energy-content h2 { font-size: .98rem; letter-spacing: .005em; margin: 0 0 3px; }
 :where(html[data-nutrium-renderer="C"]) .energy-content .calorie-value { font-size: clamp(2.35rem,11vw,3.65rem); line-height: 1.02; overflow-wrap: anywhere; }
 :where(html[data-nutrium-renderer="C"]) .energy-content > small { display: block; margin-top: 5px; color: #e8efff; }
@@ -164,22 +166,26 @@
 :where(html[data-nutrium-renderer="C"]) .energy-dial { display: grid; place-items: center; width: min(100%, 4.65rem); aspect-ratio: 1; }
 :where(html[data-nutrium-renderer="C"]) .energy-dial > * { grid-area: 1 / 1; }
 :where(html[data-nutrium-renderer="C"]) .energy-dial > span { font-size: .91rem; font-weight: 710; font-variant-numeric: tabular-nums; letter-spacing: -.025em; }
+:where(html[data-nutrium-renderer="C"]) .energy-dial > span.compact { font-size: .75rem; }
 :where(html[data-nutrium-renderer="C"]) .energy-dial small { margin-inline-start: 1px; font-size: .72em; }
 :where(html[data-nutrium-renderer="C"]) :is(.energy-dial,.energy-balance) small { color: #e8efff; }
-:where(html[data-nutrium-renderer="C"]) .energy-balance { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px 5px; }
+:where(html[data-nutrium-renderer="C"]) .energy-balance { display: grid; align-content: center; min-height: 2.15rem; gap: 2px; }
 :where(html[data-nutrium-renderer="C"]) .energy-balance strong { font-size: .84rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 :where(html[data-nutrium-renderer="C"]) .energy-ring { display: block; width: 100%; transform: rotate(-90deg); fill: none; stroke-width: 4; }
 :where(html[data-nutrium-renderer="C"]) .energy-ticks { stroke: #cfdcff78; stroke-width: 1.8; stroke-dasharray: .28 2.22; }
 :where(html[data-nutrium-renderer="C"]) .energy-track { stroke: #ffffff46; }
 :where(html[data-nutrium-renderer="C"]) .energy-fill { stroke: #fff; stroke-linecap: round; transition: stroke-dashoffset 295ms var(--ease); }
-:where(html[data-nutrium-renderer="C"]) .energy-fill.empty { stroke-linecap: butt; }
+:where(html[data-nutrium-renderer="C"]) .energy-fill.empty { stroke: none; }
 :where(html[data-nutrium-renderer="C"]) .over-goal :is(.energy-fill,.energy-dial > span) { stroke: #ffdaaa; color: #ffdaaa; }
 :where(html[data-nutrium-renderer="C"]) .macro-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); padding: 13px 15px 15px; column-gap: 13px; }
 :where(html[data-nutrium-renderer="C"]) .summary-metric { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 :where(html[data-nutrium-renderer="C"]) .macro-label { color: var(--metric-color); font-weight: 650; overflow-wrap: anywhere; }
 :where(html[data-nutrium-renderer="C"]) .macro-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; line-height: 1.25; }
 :where(html[data-nutrium-renderer="C"]) .macro-value strong { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
-:where(html[data-nutrium-renderer="C"]) .macro-value small { white-space: normal; font-size: .75rem; }
+:where(html[data-nutrium-renderer="C"]) .macro-value small { font-size: .78rem; }
+:where(html[data-nutrium-renderer="C"]) .macro-summary:has(.progress) .macro-value { display: grid; gap: 1px; }
+:where(html[data-nutrium-renderer="C"]) .summary-metric .progress { margin-top: auto; }
+:where(html[data-nutrium-renderer="C"]) .summary-metric .over-target > span { background: repeating-linear-gradient(120deg, var(--metric-color) 0 5px, transparent 5px 7px); }
 :where(html[data-nutrium-renderer="C"]) .tile-icon { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 11px; color: var(--accent); background: var(--accent-light); flex: none; }
 :where(html[data-nutrium-renderer="C"]) .weight-summary { display: flex; align-items: center; gap: 10px; text-align: left; border-radius: 15px; color: var(--ink); padding: 8px 13px 8px 10px; }
 :where(html[data-nutrium-renderer="C"]) .weight-summary > svg, :where(html[data-nutrium-renderer="C"]) .weight-empty { color: var(--accent); flex: none; }
@@ -398,26 +404,15 @@
 :where(html[data-nutrium-renderer="C"]) .chart-tile { margin-block: 0 13px; }
 :where(html[data-nutrium-renderer="C"]) .history-period-control { margin-block: 10px 13px; }
 :where(html[data-nutrium-renderer="C"]) .history-period-control button { hyphens: auto; }
-:where(html[data-nutrium-renderer="C"]) .chart-overview { display: grid; gap: 2px; }
-:where(html[data-nutrium-renderer="C"]) .chart-range { display: block; min-height: 1.3em; margin-top: 3px; }
-:where(html[data-nutrium-renderer="C"]) .history-viewport { position: relative; isolation: isolate; }
-:where(html[data-nutrium-renderer="C"]) .history-plot { display: block; width: 100%; margin-top: 8px; overflow: hidden; pointer-events: none; }
-:where(html[data-nutrium-renderer="C"]) .history-scroll { position: absolute; inset: 0 10.625%; z-index: 2; direction: ltr; overflow: auto hidden; scrollbar-width: none; overscroll-behavior-x: contain; user-select: none; -webkit-touch-callout: none; cursor: grab; }
-:where(html[data-nutrium-renderer="C"]) .history-scroll::-webkit-scrollbar { display: none; }
-:where(html[data-nutrium-renderer="C"]) .history-scroll-track { display: flex; height: 100%; pointer-events: none; }
-:where(html[data-nutrium-renderer="C"]) .history-chunk { flex: none; height: 100%; }
-:where(html[data-nutrium-renderer="C"]) .history-chunk svg { display: block; width: 100%; height: 100%; overflow: visible; }
-:where(html[data-nutrium-renderer="C"]) .history-scroll.page-scroll:not(.mouse-dragging) { scroll-snap-type: x mandatory; }
-:where(html[data-nutrium-renderer="C"]) .history-scroll.page-scroll .history-chunk { scroll-snap-align: start; }
-:where(html[data-nutrium-renderer="C"]) .history-scroll.mouse-dragging { cursor: grabbing; }
-:where(html[data-nutrium-renderer="C"]) :is(.history-plot,.history-chunk,.report-weight-plot) text { font-size: 10px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+:where(html[data-nutrium-renderer="C"]) .chart-tile[data-chart] {
+    --plot-weight: var(--accent); --plot-mean: #087c78; --plot-target: #4c587b;
+    --reading-weight: 730; --reading-size: 2.1rem; --guide-ink: var(--accent);
+}
+:where(html[data-nutrium-renderer="C"]) .chart-readout { border-radius: 13px; }
+:where(html[data-nutrium-renderer="C"]) .chart-readout.inspecting { background: #edf2ff; --reading-ink: var(--accent); }
+:where(html[data-nutrium-renderer="C"]) .macro-bar { rx: 1.8px; }
+:where(html[data-nutrium-renderer="C"]) .report-weight-plot text { font-size: 10px; fill: var(--muted); font-variant-numeric: tabular-nums; }
 :where(html[data-nutrium-renderer="C"]) .report-weight-plot { width: 100%; height: auto; }
-:where(html[data-nutrium-renderer="C"]) .chart-inspection { position: absolute; inset: 0; pointer-events: none; }
-:where(html[data-nutrium-renderer="C"]) .selection-line { position: absolute; z-index: 1; top: 0; bottom: 14%; left: var(--selection-x); width: 1px; background: var(--accent); }
-:where(html[data-nutrium-renderer="C"]) .chart-selection { position: absolute; z-index: 3; bottom: 100%; left: clamp(min(105px,50%),var(--selection-x),max(calc(100% - 105px),50%)); transform: translateX(-50%); width: min(210px,100%); background: var(--panel); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 4px 12px #17244a1c; border-radius: 12px; padding: 6px 10px; font-size: .76rem; }
-:where(html[data-nutrium-renderer="C"]) .chart-selection small { display: block; }
-:where(html[data-nutrium-renderer="C"]) .selection-value { font-size: 1.25rem; line-height: 1.25; color: var(--accent); font-weight: 720; font-variant-numeric: tabular-nums; }
-:where(html[data-nutrium-renderer="C"]) .selection-active { visibility: hidden; }
 :where(html[data-nutrium-renderer="C"]) .chart-legend { gap: 5px 12px; }
 :where(html[data-nutrium-renderer="C"]) .chart-legend small { display: inline-flex; align-items: center; gap: 5px; }
 :where(html[data-nutrium-renderer="C"]) :is(.legend-swatch,.weight-dot) { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 3px; }
@@ -461,7 +456,7 @@
     :where(html[data-nutrium-renderer="C"]) :is(.sheet,.capture-panel) { border-radius: 25px 25px 0 0; }
 }
 @media (max-width: 355px) {
-    :where(html[data-nutrium-renderer="C"]) .root-header h1 { font-size: 1.82rem; }
+    :where(html[data-nutrium-renderer="C"]) .root-header h1 { font-size: clamp(1.47rem, 7.6vw, 1.7rem); }
     :where(html[data-nutrium-renderer="C"]) .macro-summary { column-gap: 8px; padding-inline: 10px; }
     :where(html[data-nutrium-renderer="C"]) .date-picker svg { display: none; }
     :where(html[data-nutrium-renderer="C"]) .settings-panel.panel { padding-inline: 9px; }

@@ -279,8 +279,7 @@ html[data-nutrium-renderer="neutral"],:where(html[data-nutrium-renderer="neutral
 :where(html[data-nutrium-renderer="neutral"]) .feedback-fab.hint-left .feedback-hint span { left:57px; right:auto; }
 :where(html[data-nutrium-renderer="neutral"]) .feedback-fab.hint-above .feedback-hint { top:auto; bottom:calc(100% + 21px); }
 :where(html[data-nutrium-renderer="neutral"]) .feedback-fab.hint-above .feedback-hint span { top:auto; bottom:-23px; }
-:where(html[data-nutrium-renderer="neutral"]) .expenditure-label { position:relative; }
-:where(html[data-nutrium-renderer="neutral"]) .expenditure-tip { position:absolute; z-index:4; display:block; top:calc(100% + 6px); left:0; width:min(240px,calc(100vw - 66px)); background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px; box-shadow:0 3px 12px #0002; font-size:13px; font-weight:400; }
+:where(html[data-nutrium-renderer="neutral"]) .expenditure-tip { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px; box-shadow:0 3px 12px #0002; font-size:13px; font-weight:400; }
 :where(html[data-nutrium-renderer="neutral"]) .voice-levels { height:32px; max-width:144px; margin-inline:auto; overflow:hidden; }
 :where(html[data-nutrium-renderer="neutral"]) .voice-level-track { height:100%; width:calc(100% * 25 / 24); display:grid; grid-template-columns:repeat(25,minmax(0,1fr)); place-items:center; }
 :where(html[data-nutrium-renderer="neutral"]) .voice-level-track span { width:50%; height:26px; border-radius:2px; background:var(--accent); }

@@ -401,6 +401,19 @@ test('motion stays continuous and reversible during diary gestures and disclosur
      await active(page,design);
      await expect(surface).toHaveAttribute('data-nutrium-day',initial.id);
      await expect(page.locator('.nutrium-startup')).toHaveCount(0);
+     if(design!=='neutral'){
+       // A horizontal drag across the date is still a day gesture. Cancelling
+       // it must neither open the picker nor navigate.
+       const date=await page.getByRole('button',{name:/^Дата дневника/}).boundingBox();
+       const y=date!.y+date!.height/2;
+       await touch('touchStart',165,y);
+       await touch('touchMove',285,y);
+       await expect.poll(async()=>Math.abs(await offset()-120)).toBeLessThan(3);
+       await touch('touchCancel');
+       await expect(surface).not.toHaveClass(/gesture-moving/);
+       await expect(page.getByRole('dialog')).toHaveCount(0);
+       await expect(surface).toHaveAttribute('data-nutrium-day',initial.id);
+     }
      // Cancel after following the finger, including a change of direction.
      await touch('touchStart',110,270);
      for(const dx of [35,95,60,30]){
@@ -497,8 +510,10 @@ test('motion stays continuous and reversible during diary gestures and disclosur
        await expect(panel).toHaveCount(0);
        expect(samples.at(-1)).toBe(0);
        expect(samples.every((v,i)=>!i||v<=samples[i-1]+.01)).toBe(true);
-       // Back during entry must also remove the veil and unlock the page.
+       // Wait for the sheet to mount. Otherwise Back can race the initial
+       // list requests and the absence check can pass before entry starts.
        await page.locator('[data-nutrium-action="capture.open"]').click();
+       await expect(panel).toBeAttached();
        await nativeBack(page);
        await expect(panel).toHaveCount(0);
        await expect(page.locator('.capture-scrim,.modal-veil.visible')).toHaveCount(0);
@@ -512,6 +527,7 @@ test('motion stays continuous and reversible during diary gestures and disclosur
 test('capture shrinks to recognition content across renderers and keeps recovery usable',async({page},testInfo)=>{
  const {api}=await fixture(page,70151,'A');
  let pending:any=null,release=false,fail=false;
+ let retry=deferred<void>();
  await page.route('**/api',async route=>{
    const body=route.request().postDataJSON();
    if(body.action==='recognize'&&!body.data.retry){
@@ -524,6 +540,7 @@ test('capture shrinks to recognition content across renderers and keeps recovery
      await route.fulfill({json:{generation:body.generation,result:[draft]}});
      if(release&&!fail)pending=null;
    }else if(body.action==='recognize'&&body.data.retry){
+     await retry.promise;
      pending=null;
      const response=await route.fetch({postData:JSON.stringify({...body,action:'draft_update',data:{id:body.data.id,version:body.data.version,items:[{...food,name:'Проверка распознавания'}]}})});
      await route.fulfill({response});
@@ -584,9 +601,15 @@ test('capture shrinks to recognition content across renderers and keeps recovery
        release=true;
        if(fail){
          await expect(button(page,'Повторить распознавание')).toBeVisible();
+         retry=deferred<void>();
          await button(page,'Повторить распознавание').click();
+         try{
+           await expect(page.getByRole('status').filter({hasText:'Отправляем…'})).toBeVisible();
+           await expect(page.locator('.app-banner.banner-error')).toHaveCount(0);
+         }finally{retry.resolve();}
        }
        await expect(page.getByRole('heading',{name:'Проверка распознавания',exact:true})).toBeVisible();
+       await expect(page.getByText('Отправляем…',{exact:true})).toHaveCount(0);
        await button(page,'Записать').click();
        await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
      }
@@ -831,7 +854,13 @@ test('day completeness is a single persistent action after the readout in every 
      await page.screenshot({path:testInfo.outputPath('completeness-today-'+design+'.png'),fullPage:true,animations:'disabled'});
      // Unanswered automatic question survives closing/relaunching.
      await page.reload();await expect(block).toHaveAttribute('aria-label',yesterdayQuestion);
-     await button(page,'Предыдущий день').click();
+     const cdp=await page.context().newCDPSession(page);
+     const answer=(await yes.boundingBox())!;
+     const y=answer.y+answer.height/2, x=answer.x+answer.width/2;
+     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+     for(const dx of [35,95,160])await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+dx,y}]});
+     await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+     await cdp.detach();
      await expect(block).toHaveCount(1);await expect(block).toHaveAttribute('aria-label',pastQuestion);
      await expect(yes).toHaveAttribute('aria-pressed','false');
      await button(page,'Следующий день').click();await expect(block).toHaveAttribute('aria-label',yesterdayQuestion);
@@ -952,6 +981,8 @@ test('weekly follow-up: shared multiline growth and current synthetic diary prev
 
 test('manual nutrition basis and consumed amount stay independent in all presentations',async({page})=>{
  const {api}=await fixture(page,70165,'A');
+ await api('settings',{meal_grouped:true});
+ for(let i=0;i<7;i++)await api('meal_save',{food:{...food,name:'Блюдо '+i}});
  await page.emulateMedia({reducedMotion:'reduce'});
  await page.setViewportSize({width:320,height:740});
  for(const renderer of ['A','B','C','D','neutral']){
@@ -959,6 +990,13 @@ test('manual nutrition basis and consumed amount stay independent in all present
    await page.goto('/?renderer='+renderer);
    await expect(page.locator('html')).toHaveAttribute('data-nutrium-renderer',renderer);
    await button(page,'Записать еду').click();
+   // A scrolling list must not collapse the horizontally scrollable meal picker.
+   const picker=page.getByRole('group',{name:'Приём пищи',exact:true});
+   const lunch=picker.getByRole('button',{name:'Обед',exact:true});
+   await expect(lunch).toBeVisible();
+   expect(await picker.evaluate(el=>el.clientHeight>=el.scrollHeight-1)).toBe(true);
+   await lunch.tap();
+   await expect(lunch).toHaveAttribute('aria-pressed','true');
    await button(page,'Ввести вручную').click();
    const name='Ручная порция '+renderer;
    await page.getByLabel('Название',{exact:true}).fill(name);
@@ -984,6 +1022,7 @@ test('manual nutrition basis and consumed amount stay independent in all present
    await button(page,'Готово').click();await button(page,'Записать').click();
    await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
    const entry=(await api('diary')).entries.find((e:any)=>e.data.name===name);
+   expect(entry.meal_period.name).toBe('Обед');
    expect(entry.data.actual.kcal).toBeCloseTo(360);
    expect(entry.data.actual.protein).toBeCloseTo(24);
    await page.getByRole('button',{name:new RegExp(name)}).click();
@@ -1084,3 +1123,263 @@ for(const scenario of [
   expect(await api('drafts')).toEqual([]);
  });
 }
+
+test('admin detail Back restores the actual parent across native, header and iOS edge navigation',async({page})=>{
+ const api=await fixtureSession(page,70129);
+ await api('feedback',{text:'Проверка возврата к списку отзывов',images:[]});
+ const panel=page.locator('[data-admin-panel]');
+ const testers=panel.locator('.admin-list');
+ const cdp=await page.context().newCDPSession(page);
+ const edge=async(cancel=false)=>{
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:6,y:365}]});
+   for(const x of [40,89,155])await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:365}]});
+   await expect(page.locator('.gesture-preview')).toBeVisible();
+   await cdp.send('Input.dispatchTouchEvent',{type:cancel?'touchCancel':'touchEnd',touchPoints:[]});
+   await expect(page.locator('.gesture-preview')).toHaveCount(0);
+ };
+ for(const design of ['A','B','C','D']){
+   await test.step(design,async()=>{
+     await page.goto('/?renderer='+design);await active(page,design);
+     await button(page,'Настройки').click();
+     await button(page,'Админ-панель').click();
+     await button(page,'Тестировщики').click();
+     await panel.getByLabel('Сортировка').selectOption('created');
+     const row=testers.filter({hasText:'ID 70129'});
+     await row.scrollIntoViewIfNeeded();
+     const top=await page.evaluate(()=>window.scrollY);
+     await row.click();
+     await expect(button(page,'Отзывы тестировщика')).toBeVisible();
+     await edge(true);
+     await expect(button(page,'Отзывы тестировщика')).toBeVisible();
+     await button(page,'Анкета тестировщика').click();
+     await expect(button(page,'К тестировщику')).toBeVisible();
+     await nativeBack(page);
+     await button(page,'Отзывы тестировщика').click();
+     await testers.filter({hasText:'Проверка возврата к списку отзывов'}).click();
+     await button(page,'Удалить отзыв').click();
+     await nativeBack(page);
+     await expect(button(page,'Подтвердить удаление')).toHaveCount(0);
+     await expect(button(page,'Удалить отзыв')).toBeVisible();
+     await button(page,'Назад').click();
+     await expect(panel.getByRole('combobox',{name:'Тестировщик',exact:true})).not.toHaveValue('');
+     await edge();
+     await expect(button(page,'Отзывы тестировщика')).toBeVisible();
+     await edge();
+     await expect(row).toBeFocused();
+     await expect(panel.getByLabel('Сортировка')).toHaveValue('created');
+     await expect.poll(async()=>Math.abs(await page.evaluate(()=>window.scrollY)-top)).toBeLessThan(2);
+     await nativeBack(page);
+     await expect(page.getByRole('heading',{name:'Настройки',exact:true})).toBeVisible();
+   });
+ }
+ await cdp.detach();
+});
+
+test('a late cost error stays in its expense range',async({page})=>{
+ await fixtureSession(page,70129);
+ const started=deferred<void>(),release=deferred<void>();
+ let fail=true;
+ await page.route('**/api',async route=>{
+   if(route.request().postDataJSON().action!=='admin_provider_stats'||!fail)return route.fallback();
+   started.resolve();await release.promise;
+   await route.fulfill({status:400,json:{error:'Не удалось загрузить расходы.'}});
+ });
+ await page.goto('/?renderer=A');await active(page,'A');
+ const panel=page.locator('[data-admin-panel]');
+ await button(page,'Настройки').click();
+ await button(page,'Админ-панель').click();
+ const reply=page.waitForResponse(r=>r.url().endsWith('/api')&&r.request().postDataJSON().action==='admin_provider_stats');
+ try{
+   await started.promise;
+   await button(page,'Тестировщики').click();
+   await expect(panel.getByLabel('Telegram ID')).toBeEnabled();
+ }finally{release.resolve();}
+ await (await reply).finished();
+ await expect(panel.getByRole('alert')).toHaveCount(0);
+ await button(page,'Расходы').click();
+ await expect(panel.getByRole('alert')).toHaveText('Не удалось загрузить расходы.');
+ fail=false;
+ await button(page,'Месяц').click();
+ await expect(panel.getByRole('alert')).toHaveCount(0);
+ await expect(panel.getByText('Подтверждённые расходы за период').first().locator('..')).toContainText('₽');
+});
+
+test('empty tester feedback keeps the filter and Back cancels a late survey error',async({page})=>{
+ await fixtureSession(page,70129);
+ const started=deferred<void>(),release=deferred<void>();
+ await page.route('**/api',async route=>{
+   const {action,generation}=route.request().postDataJSON();
+   if(action==='admin_feedback')return route.fulfill({json:{generation,result:{items:[],truncated:false}}});
+   if(action==='admin_surveys'){
+     started.resolve();await release.promise;
+     return route.fulfill({status:400,json:{error:'Не удалось загрузить анкеты.'}});
+   }
+   await route.fallback();
+ });
+ await page.goto('/?renderer=D');await active(page,'D');
+ const panel=page.locator('[data-admin-panel]');
+ await button(page,'Настройки').click();
+ await button(page,'Админ-панель').click();
+ await button(page,'Тестировщики').click();
+ await panel.locator('.admin-list').filter({hasText:'ID 70129'}).click();
+ await button(page,'Отзывы тестировщика').click();
+ await expect(panel.getByText('В загруженном списке нет подходящих отзывов.')).toBeVisible();
+ const filter=panel.getByRole('combobox',{name:'Тестировщик',exact:true});
+ await expect(filter.locator('option:checked')).toHaveText('ID 70129');
+ await button(page,'К тестировщику').click();
+ const survey=button(page,'Анкета тестировщика');
+ await survey.click();
+ const reply=page.waitForResponse(r=>r.url().endsWith('/api')&&r.request().postDataJSON().action==='admin_surveys');
+ try{
+   await started.promise;
+   await expect(button(page,'К тестировщику')).toBeVisible();
+   await nativeBack(page);
+   await expect(survey).toBeFocused();
+ }finally{release.resolve();}
+ await (await reply).finished();
+ await expect(panel.getByRole('alert')).toHaveCount(0);
+ await expect(survey).toBeEnabled();
+});
+
+test('weight entry, editing and deletion are explicit across A–D',async({page})=>{
+ const {api}=await fixture(page,70154,'A');
+ await page.setViewportSize({width:320,height:568});
+ await page.emulateMedia({reducedMotion:'reduce'});
+ const sheet=(name:string)=>page.getByRole('dialog',{name,exact:true});
+ const day=(await api('diary')).previous.id;
+ const weights=async()=>(await api('diary',{day})).entries.filter((e:any)=>e.kind==='weight').map((e:any)=>e.data.value);
+ await button(page,'Предыдущий день').click();
+ await expect(button(page,'Записать вес')).toBeVisible();
+ for(const design of ['A','B','C','D']){
+   await test.step(design,async()=>{
+     expect(['switched','unchanged']).toContain(await switchRenderer(page,design));
+     await active(page,design);
+     await button(page,'Записать вес').click();
+     const add=sheet('Запись веса'),field=add.getByLabel('Вес, кг',{exact:true});
+     await field.fill('701');
+     await expect(field).toHaveAttribute('aria-invalid','true');
+     await expect(add.getByText('Укажите вес от 2 до 700 кг.')).toBeVisible();
+     await expect(add.getByRole('button',{name:'Записать',exact:true})).toBeDisabled();
+     await field.fill('74,5');
+     await field.press('Enter');
+     await expect(add).toHaveCount(0);
+     await button(page,'Изменить вес').click();
+     const edit=sheet('Запись'),change=edit.getByRole('button',{name:'Изменить вес'});
+     const value=edit.getByLabel('Новый вес, кг');
+     await expect(value).toHaveValue('74,5');
+     await expect(change).toBeDisabled();
+     await value.fill('74.6');
+     await change.click();
+     await expect(edit).toHaveCount(0);
+     for(const action of ['Отмена','Удалить']){
+       await button(page,'Изменить вес').click();
+       await edit.getByRole('button',{name:'Удалить',exact:true}).click();
+       const confirm=sheet('Подтверждение');
+       await expect(confirm.getByRole('heading')).toHaveText('Удалить запись?');
+       await confirm.getByRole('button',{name:action,exact:true}).click();
+       await expect(confirm).toHaveCount(0);
+       await expect(button(page,action==='Отмена'?'Изменить вес':'Записать вес')).toBeEnabled();
+       expect(await weights()).toEqual(action==='Отмена'?[74.6]:[]);
+     }
+   });
+ }
+});
+
+test('statistics retry, saved weights and inspection on a compact phone across A–D',async({page})=>{
+ await page.setViewportSize({width:320,height:650});
+ await page.emulateMedia({reducedMotion:'reduce'});
+ const {api}=await fixture(page,70153,'A');
+ await api('settings',{weight_recording:false});
+ await page.reload();
+ await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
+ const points:HistoryPoint[]=Array.from({length:60},(_,i)=>{
+   const start=new Date(Date.UTC(2026,11,28-59+i,1)).toISOString();
+   return {day:start,date:start.slice(0,10),start,target:null,estimate:null,
+     actual:{kcal:i===58?0:2100,protein:100,fat:100,carbs:200,weight:i===0?105:i===58?null:80+i%3/10},
+     closed:i<59,comparable:false,completeness:i===57?'incomplete':'complete'};
+ });
+ const release=deferred<void>();let first=true;
+ await page.route('**/api',async route=>{
+   if(route.request().postDataJSON().action!=='history')return route.fallback();
+   if(first){
+     first=false;await release.promise;
+     return route.fulfill({status:400,json:{error:'История недоступна.'}});
+   }
+   const response=await route.fetch();
+   await route.fulfill({response,json:{...await response.json(),result:points}});
+ });
+ await button(page,'Статистика').click();
+ try{await expect(page.getByLabel('Загрузка статистики')).toBeVisible();}
+ finally{release.resolve();}
+ await expect(page.getByText('Не удалось загрузить статистику.')).toBeVisible();
+ await expect(page.locator('.chart-tile')).toHaveCount(0);
+ await button(page,'Попробовать снова').click();
+ const weight=page.locator('[data-chart=weight]'),kcal=page.locator('[data-chart=kcal]');
+ await expect(weight).toBeVisible();
+ for(const design of ['A','B','C','D']){
+   await test.step(design,async()=>{
+     expect(['switched','unchanged']).toContain(await switchRenderer(page,design));
+     await active(page,design);
+     await expect(weight).toContainText('Запись веса отключена.');
+     await expect(weight.getByRole('button',{name:'Включить запись веса'})).toBeVisible();
+     await weight.getByRole('button',{name:'Неделя',exact:true}).click();
+     const labels=await weight.locator('.history-plot text').allTextContents();
+     expect(Number(labels.at(-1)!.replace(',','.'))).toBeLessThan(83);
+     for(const tile of [weight,kcal]){
+       await tile.getByRole('button',{name:'Неделя',exact:true}).click();
+       if(tile===kcal){
+         if(design!=='A'){
+           await expect(tile).toContainText('Учтено дней — 7 из 7');
+           await tile.getByRole('region').press('PageDown');
+         }
+         await expect(tile).toContainText('Учтено дней — 5 из 7');
+         await page.evaluate(()=>document.documentElement.style.fontSize='20px');
+       }
+       const plot=tile.getByRole('region');
+       await plot.evaluate(el=>el.scrollIntoView({block:'center'}));
+       const reading=tile.locator('.reading-number');
+       const position=()=>plot.evaluate(el=>el.getBoundingClientRect().top-el.closest('.chart-tile')!.getBoundingClientRect().top);
+       const top=await position(),size=await reading.evaluate(el=>getComputedStyle(el).fontSize);
+       await plot.locator('svg text').last().tap();
+       const selected=tile.locator('.chart-selection');
+       await expect(selected).toContainText('28.12.2026');
+       await expect(reading).toHaveCSS('font-size',size);
+       expect(await position()).toBeCloseTo(top,1);
+       if(tile===weight)await expect(selected).toContainText('Среднее за неделю');
+       else await expect(selected).toContainText('День не завершён');
+       await plot.press('ArrowLeft');
+       await expect(reading).toHaveText(tile===weight?'Нет измерения':'0 ккал');
+       if(tile===kcal){
+         await plot.press('ArrowLeft');
+         await expect(selected).toContainText('Записано не всё');
+       }
+       await plot.press('Escape');
+       await expect(selected).toHaveCount(0);
+       if(tile===kcal)await page.evaluate(()=>document.documentElement.style.removeProperty('font-size'));
+       await tile.getByRole('button',{name:'Месяц',exact:true}).click();
+       const monday=plot.locator('svg text').filter({hasText:'28 дек.'});
+       await plot.evaluate(el=>el.scrollIntoView({block:'center'}));
+       await monday.tap();
+       await expect(selected).toContainText('28.12.2026');
+       await tile.getByRole('button',{name:'Год',exact:true}).click();
+       const yearTop=await position();
+       await plot.press('End');
+       await expect(selected).toContainText('Среднее за декабрь');
+       expect(await position()).toBeCloseTo(yearTop,1);
+     }
+     await kcal.getByRole('button',{name:'Неделя',exact:true}).click();
+     const region=kcal.getByRole('region');
+     await region.press('PageUp');
+     const range=kcal.locator('.chart-range');
+     await expect(range).toContainText('21.12.2026');
+     await button(page,'Отчёты').click();
+     await expect(region).toHaveCount(0);
+     await nativeBack(page);
+     await expect(range).toContainText('21.12.2026');
+     await button(page,'Настройки').click();
+     await expect(region).toHaveCount(0);
+     await nativeBack(page);
+     await expect(range).toContainText('21.12.2026');
+   });
+ }
+});

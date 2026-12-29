@@ -1,13 +1,18 @@
 <script lang="ts">
+    import QuestionnaireProgress from '../../runtime/QuestionnaireProgress.svelte';
     import DateField from '../../runtime/DateField.svelte';
  import ApplicabilityNotice from '../../runtime/ApplicabilityNotice.svelte';
     import WeeklySurvey from "../../runtime/WeeklySurvey.svelte";
     import SurveyBanner from "../../runtime/SurveyBanner.svelte";
     import {autosize} from "../../platform/autosize";
+ import GoalEstimate from '../../runtime/GoalEstimate.svelte';
  import ProfileCalculationNotice from '../../runtime/ProfileCalculationNotice.svelte';
  import {captureResize} from '../../motion/capture-resize';
  import {dialogFade} from '../../motion/dialog';
- import InitialExpenditure from '../../runtime/InitialExpenditure.svelte';
+ import WeightForm from '../../runtime/WeightForm.svelte';
+ import ExpenditureEstimate from '../../runtime/ExpenditureEstimate.svelte';
+ import TargetComparison from '../../runtime/TargetComparison.svelte';
+ import DraftConfirmation, {confirmationTitle} from '../../runtime/DraftConfirmation.svelte';
  import NotificationBanner from '../../runtime/NotificationBanner.svelte';
  import PilotWelcome from '../../runtime/PilotWelcome.svelte';
  import BrandLogo from '../../runtime/BrandLogo.svelte';
@@ -18,9 +23,7 @@
     import { dialogFocus } from './dialog-focus';
     import Diary from './Diary.svelte';
     import Settings from './Settings.svelte';
-    import Meter from './Meter.svelte';
     import './styles.css';
-    import { tick } from 'svelte';
     import { privacyOnly, round, nutritionDisplay, fullDate, type Draft, type Food, type Meal } from '../../runtime/state';
     import { labels, metrics, survey, units } from '../../runtime/copy';
     import { clockText, orderedPeriods } from '../../runtime/meal-plan';
@@ -35,7 +38,7 @@
     import SwipeCard from './SwipeCard.svelte';
     import Composer from './Composer.svelte';
     import RecognitionStatus from './RecognitionStatus.svelte';
-    import HistoryChart from './HistoryChart.svelte';
+    import Statistics from '../../runtime/Statistics.svelte';
     import About from './About.svelte';
     import ProfileQuestions from './ProfileQuestions.svelte';
     import ProfileSummary from './ProfileSummary.svelte';
@@ -62,7 +65,6 @@
         editingMeal,
         energy,
         entry,
-        entryWeight,
         expenditureHelp,
         feedback,
         feedbackBusy,
@@ -71,7 +73,6 @@
         feedbackText,
         galleryInput,
         hasDialog,
-        historyLoading,
         initializationError,
         initializing,
         inputText,
@@ -103,7 +104,6 @@
         profileEditTitle,
         readyCount,
         recentFoods,
-        recentHistory,
         recording,
         replaceWeight,
         report,
@@ -164,7 +164,6 @@
         askDeleteEntry,
         askDeleteSavedMeal,
         cancelConfirmation,
-        cancelGesture,
         cancelPendingAction,
         changeReviewDay,
         chooseDay,
@@ -176,14 +175,10 @@
         confirmPendingAction,
         createReport,
         createSavedMeal,
-        dayEnd,
-        dayMove,
-        dayStart,
         discardPausedRecognition,
         dismissCaptureGesture,
         dismissUpdate, openReleaseReport,
         displayReviewFood,
-        doEntry,
         editField,
         editMissing,
         editReviewAnswer,
@@ -239,8 +234,6 @@
         showReport,
         startOnboarding,
         stopRecognitionWaiting,
-        submitWeight,
-        submitWeightEdit,
         targetPreview,
         toggleDifficulty,
         validItems,
@@ -468,15 +461,6 @@
         data-nutrium-screen={$displayScreen}
         data-nutrium-day={$displayScreen === 'diary' ? $currentDay?.id : undefined}
         use:screenMotion={$displayScreen+':'+($displayScreen==='settings'?$settingsPage:$displayScreen==='profile'||$displayScreen==='onboarding'?$step:$displayScreen==='report'?($report?'detail':'list'):$displayScreen==='review'?String($valueEditor):'')}
-        on:pointerdown={dayStart}
-        on:pointermove={dayMove}
-        on:pointerup={dayEnd}
-        on:pointercancel={(e) => {
-            if (e.pointerType !== 'touch') cancelGesture();
-        }}
-        on:lostpointercapture={(e) => {
-            if (e.pointerType !== 'touch' && e.target === e.currentTarget) cancelGesture();
-        }}
         class:welcome-layout={$screen === 'welcome'}
     >
         <header class="masthead">
@@ -551,14 +535,7 @@
                     </h1>
                 {/if}
             {/if}
-            {#if ($screen === 'onboarding' || $screen === 'profile') && (!$editProfile || $ageSetup) && !$reviewEdit}
-                <div class="onboarding-progress">
-                    <Meter
-                        value={Math.max(0, [0, 1, 2, 3, 4, 6, 7, 14, 15, 8].indexOf($step) + 1)}
-                        target={10}
-                    />
-                </div>
-            {/if}
+            <QuestionnaireProgress {runtime}/>
             {#if $screen === 'meal'}{@render createMealButton()}{/if}
 
     {/if}
@@ -657,8 +634,7 @@
                         <div>
                             <h2>Индивидуальный подход</h2>
                             <p>
-                                Nutrium рассчитывает и уточняет ваши дневные цели на основе записей о питании
-                                и динамики веса.
+                                Nutrium подбирает цели питания по анкете. Записи о питании и весе помогают уточнять расчёты.
                             </p>
                         </div>
                     </div>
@@ -749,45 +725,18 @@
                 {:else if $step === 8}
                     <h2>
                         {$editProfile && !$ageSetup
-                            ? 'Изменение дневных целей'
+                            ? 'Изменение целей питания'
                             : $preview?.preview?.target
-                              ? 'Ваши дневные цели'
+                              ? 'Ваши цели питания'
                               : 'Проверьте данные'}
                     </h2>
-                    {#if $preview?.preview?.goal_estimate}{@const estimate = $preview.preview.goal_estimate}
-                        <div class="panel stack">
-                            <p>Выбранный срок: до {fullDate(estimate.date)}</p>
-                            <p>
-                                Расчётный темп для этого срока: ≈ {round(Math.abs(estimate.pace))} кг в неделю
-                            </p>
-                            <small>Это ориентир. Дневная цель учитывает допустимые границы расчёта.</small>
-                        </div>{/if}
+                    {#if $preview?.preview?.goal_estimate}<GoalEstimate estimate={$preview.preview.goal_estimate}/>{/if}
 
                     {#if $preview?.preview?.target}<div class="panel">
                             <h3>
-                                {$preview.preview.unchanged ? 'Текущие цели сохраняются' : 'Дневные цели'}
+                                {$preview.preview.unchanged ? 'Текущие цели сохраняются' : 'Калории и БЖУ на день'}
                             </h3>
-                            {#if $editProfile && !$ageSetup && $boot.diary?.target}<table
-                                    class="proposal-comparison"
-                                    aria-label="Сравнение дневных целей"
-                                >
-                                    <thead
-                                        ><tr><th>Показатель</th><th>Сейчас</th><th>Предлагается</th></tr
-                                        ></thead
-                                    ><tbody
-                                        >{#each metrics as [key, label, unit]}<tr
-                                                ><th scope="row">{label}, {unit}</th><td
-                                                    >{nutritionDisplay($boot.diary.target[key])}</td
-                                                ><td
-                                                    ><strong
-                                                        >{nutritionDisplay(
-                                                            $preview.preview.target[key],
-                                                        )}</strong
-                                                    ></td
-                                                ></tr
-                                            >{/each}</tbody
-                                    >
-                                </table>{:else if !$boot.profile}<div class="initial-target-preview">
+                            {#if $editProfile && !$ageSetup && $boot.diary?.target}<TargetComparison current={$boot.diary.target} proposed={$preview.preview.target}/>{:else if !$boot.profile}<div class="initial-target-preview">
                                     <div class="metric calorie-value">
                                         {nutritionDisplay($preview.preview.target.kcal)}
                                         <small>ккал в день</small>
@@ -801,8 +750,7 @@
                                             </div>{/each}
                                     </div>
                                     <small
-                                        >Начальные значения рассчитаны по вашей анкете. Nutrium сможет
-                                        уточнить их по мере накопления данных.</small
+                                        >Цели рассчитаны по вашей анкете. Позже Nutrium может предложить изменения. Вы решаете, применять ли их.</small
                                     >
                                 </div>{:else}{#each metrics as [key, label, unit]}<div class="row spread">
                                         <span
@@ -822,7 +770,7 @@
                                 >Пересчитать без ручных значений</button
                             >{/if}{/if}
                     {#if $preview?.preview?.initial_reference != null}
-                        <InitialExpenditure reference={$preview.preview.initial_reference} observed={$preview.preview.observed}
+                        <ExpenditureEstimate reference={$preview.preview.initial_reference} observed={$preview.preview.observed}
                             expanded={$expenditureHelp} toggle={() => ($expenditureHelp = !$expenditureHelp)} />
                     {/if}
                     {#if Object.keys($preview?.preview?.removed_pins || {}).length}<p class="notice">
@@ -904,7 +852,7 @@
                     {#if $boot.profile && !$ageSetup && $preview?.preview?.target && !$preview.preview.unchanged && !Object.keys($preview.preview.removed_pins || {}).length}<button
                             disabled={$busy}
                             on:click={() => perform(() => finishProfile(false))}
-                            >Сохранить профиль без новой цели</button
+                            >Сохранить профиль без изменения целей питания</button
                         >{/if}
                 {:else}<ProfileQuestions
                         bind:profile={$profile}
@@ -1199,27 +1147,8 @@
                     </p>{/each}
             </div>
         {:else if $displayScreen === 'stats'}
-            {#if $historyLoading}<div
-                        class="spinner"
-                        aria-label="Загрузка статистики"
-                    ></div>{:else}{#if $boot.weight_recording}<HistoryChart
-                            points={$recentHistory}
-                            metric="weight"
-                        />{:else}<div class="panel">
-                            <h2>Вес</h2>
-                            <p class="muted">Запись веса отключена.</p>
-                            <button
-                                class="full"
-                                on:click={() => {
-                                    openSettings();
-                                    void tick().then(() =>
-                                        document
-                                            .getElementById('weight-recording-settings')
-                                            ?.scrollIntoView({ block: 'center' }),
-                                    );
-                                }}>Включить запись веса</button
-                            >
-                        </div>{/if}<HistoryChart points={$recentHistory} metric="kcal" />{/if}{#if $boot.personal_available}<button
+            <Statistics {runtime} compact />
+            {#if $boot.personal_available}<button
                     class="full"
                     disabled={$busy}
                     on:click={() => perform(() => openReport())}>Отчёты</button
@@ -1241,26 +1170,10 @@
                             : 'Автоматически'}
                         action={() => openGoalField(13)}
                     />{/if}
-                <div class="settings-row">
-                    <span class="settings-label expenditure-label"
-                        >Расход энергии <button
-                            data-nutrium-info
-                            class="info-button"
-                            aria-label="Что такое оценка расхода"
-                            aria-expanded={$expenditureHelp}
-                            on:click={() => ($expenditureHelp = !$expenditureHelp)}>i</button
-                        >{#if $expenditureHelp}<span class="expenditure-tip" role="note"
-                                >Оценочное количество калорий, необходимое для поддержания вашего веса.
-                                Уточняется на основе записей о питании и динамики веса</span
-                            >{/if}</span
-                    ><strong
-                        >{$energy.estimate != null || $energy.initial != null
-                            ? nutritionDisplay($energy.estimate ?? $energy.initial) + ' ккал'
-                            : '—'}</strong
-                    >
-                </div>
+                <ExpenditureEstimate settings reference={$energy.initial} observed={$energy.estimate}
+                expanded={$expenditureHelp} toggle={()=>($expenditureHelp=!$expenditureHelp)}/>
             </SettingsGroup>
-            <SettingsGroup title="Дневные цели">
+            <SettingsGroup title="Калории и БЖУ на день">
                 {#each metrics as [key, label, unit]}
                     <SettingsRow
                         {label}
@@ -1278,8 +1191,7 @@
                 {/each}
             </SettingsGroup>
             <p class="settings-note">
-                Перед применением Nutrium покажет рассчитанные цели. Автоматические значения могут измениться
-                при пересчёте.
+                При пересчёте Nutrium сохранит значения, заданные вручную. Новые цели вступят в силу только после вашего подтверждения.
             </p>
             <button class="primary full" disabled={$busy} on:click={() => perform(targetPreview)}
                 >Рассчитать</button
@@ -1579,16 +1491,7 @@
                 aria-label="Запись веса"
             >
                 {@render sheetHeading('Вес')}
-                {#if $currentDay?.id !== $currentDay?.today}<small
-                        >Дата записи: {fullDate($currentDay?.date)}</small
-                    >{/if}<input
-                    aria-label="Вес, кг"
-                    inputmode="decimal"
-                    placeholder="Вес, кг"
-                    bind:value={$entryWeight}
-                /><button class="primary" disabled={!$entryWeight || $busy} on:click={submitWeight}
-                    >Записать</button
-                ><button disabled={$busy} on:click={onBack}>Отменить</button>
+                <WeightForm {runtime}/>
             </div>
         </div>{/if}
     {#if $boot && $entry}<div class="overlay weight-overlay">
@@ -1618,22 +1521,7 @@
                         >
                     </div>
                 </div>
-                {#if $boot?.can_weigh}{#if $currentDay?.id !== $currentDay?.today}<small
-                            >Дата записи: {fullDate($currentDay?.date)}</small
-                        >{/if}<label class="row spread"
-                        >Новый вес, кг<input
-                            class="weight-input"
-                            inputmode="decimal"
-                            bind:value={$entryWeight}
-                        /></label
-                    >{#if Number.isFinite(Number($entryWeight.replace(',', '.'))) && Number($entryWeight.replace(',', '.')) > 0 && Number($entryWeight.replace(',', '.')) !== Number($entry.data.value)}<button
-                            class="primary"
-                            disabled={$busy}
-                            on:click={submitWeightEdit}>Изменить вес</button
-                        >{/if}{/if}<button
-                    class="danger"
-                    on:click={() => perform(() => doEntry('entry_delete'))}>Удалить</button
-                >
+                <WeightForm {runtime}/>
             </div>
         </div>{/if}
     {#if $boot && $duplicateMeal}<div class="overlay" transition:dialogFade>
@@ -1676,52 +1564,9 @@
                 aria-modal="true"
                 aria-label="Подтверждение"
             >
-                {@render sheetHeading($confirmation.proposal
-                    ? 'Обновить дневные цели?'
-                    : $confirmation.kind === 'target'
-                      ? 'Применить дневные цели?'
-                      : 'Подтвердить изменение?')}
-                {#if $confirmation.kind === 'delete_entry'}<p>
-                        Запись будет удалена.
-                    </p>{:else if $confirmation.kind === 'measure'}<p>
-                        Измерение за этот день будет заменено.
-                    </p>{:else if $confirmation.kind === 'move'}<p>
-                        {$confirmation.replacement
-                            ? 'Измерение в выбранном дне будет заменено.'
-                            : 'Запись будет перенесена.'}
-                    </p>{:else if $confirmation.target && ($confirmation.previous || ($screen === 'target' && $energy?.target))}<table
-                        class="proposal-comparison"
-                        aria-label="Сравнение дневных целей"
-                    >
-                        <thead
-                            ><tr
-                                ><th scope="col">Показатель</th><th scope="col">Сейчас</th><th scope="col"
-                                    >Предлагается</th
-                                ></tr
-                            ></thead
-                        ><tbody
-                            >{#each metrics as [key, label, unit]}<tr
-                                    ><th scope="row">{label}, {unit}</th><td
-                                        >{nutritionDisplay(
-                                            ($confirmation.previous || $energy.target)[key],
-                                        )}</td
-                                    ><td><strong>{nutritionDisplay($confirmation.target[key])}</strong></td
-                                    ></tr
-                                >{/each}</tbody
-                        >
-                    </table>{:else if $confirmation.target}{#each metrics as [key, label, unit]}<div
-                            class="row spread"
-                        >
-                            <span>{label}</span><strong
-                                >{nutritionDisplay($confirmation.target[key])} {unit}</strong
-                            >
-                        </div>{/each}{/if}<button
-                    class:primary={$confirmation.kind !== 'delete_entry'}
-                    class:danger={$confirmation.kind === 'delete_entry'}
-                    disabled={$busy}
-                    on:click={() => perform(confirmDraft)}
-                    >{$confirmation.kind === 'target' ? 'Применить' : 'Подтвердить'}</button
-                ><button on:click={cancelConfirmation}>Отмена</button>
+                {@render sheetHeading(confirmationTitle($confirmation))}
+                <DraftConfirmation draft={$confirmation} current={$screen==='target' ? $energy?.target : null}
+                    busy={$busy} confirm={()=>perform(confirmDraft)} cancel={cancelConfirmation}/>
             </div>
         </div>{/if}
     {#if $boot && $targetEditor}

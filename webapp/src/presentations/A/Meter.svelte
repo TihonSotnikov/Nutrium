@@ -1,9 +1,12 @@
 <script lang="ts">
+    import { displayProgress } from '../../runtime/diary-model';
     export let value: number;
     export let target: number;
-    $: fraction = target > 0 ? Math.max(0, Math.min(1, value / target)) : 0;
+    $: progress = displayProgress(value, target);
 </script>
 
-<div class="meter" class:over-target={value > target} aria-hidden="true">
-    <span style:transform={'scaleX(' + fraction + ')'}></span>
-</div>
+{#if progress}
+    <div class="meter" class:over-target={progress.over} aria-hidden="true">
+        <span style:transform={'scaleX(' + progress.fraction + ')'}></span>
+    </div>
+{/if}

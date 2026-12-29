@@ -22,7 +22,6 @@
     class="date-field {className}"
     aria-label={value ? label + ', ' + fullDate(value) : label}
     aria-haspopup="dialog"
-    data-nutrium-gesture-exclude
     data-date={value}
     {disabled}
     on:click={event => open({label, value, initial, min, max, confirmLabel, change, trigger: event.currentTarget})}

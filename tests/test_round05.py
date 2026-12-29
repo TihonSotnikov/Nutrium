@@ -874,6 +874,39 @@ def test_review_nutrition_correction_preserves_unmentioned_fields(factory, monke
     assert c.send("diary")["total"]["kcal"] == 0
 
 
+def test_maintenance_proposal_notification(factory, monkeypatch):
+    settings = SETTINGS.model_copy(update={"miniapp_url": "https://example.test"})
+    start = datetime(2026, 11, 23, 5, tzinfo=UTC)
+    now = start + timedelta(days=7)
+    with factory.begin() as db:
+        app = TelegramDiary.for_chat(db, settings, OWNER, start, create=True)
+        profile = ProfileData.model_validate({**PROFILE, "goal": "lose", "goal_weight": 74})
+        app.confirm_profile(profile, app.target_plan(profile)[0])
+        app.now = now
+        for days_ago in (5, 2, 0):
+            app.measure(app.day_at(now - timedelta(days=days_ago)), "weight", 73.9)
+        queue_due(app)
+        key = db.scalar(select(Job.id).where(Job.kind == "proposal"))
+        assert key
+        owner = app.owner
+
+    sent = []
+
+    class Bot:
+        async def send_message(self, chat, text, reply_markup):
+            assert chat == OWNER
+            sent.append((text, reply_markup.inline_keyboard[0][0]))
+            return SimpleNamespace(message_id=1)
+
+    monkeypatch.setattr(worker, "now", lambda: now)
+    asyncio.run(worker.run_job(factory, settings, Bot(), key, owner))
+    [(text, button)] = sent
+    assert "поддержанию веса" in text and "вашего подтверждения" in text
+    assert "расхода энергии" not in text
+    assert button.text == "Сравнить цели питания"
+    assert "?destination=proposal_" in button.web_app.url
+
+
 def test_mini_notifications(factory, monkeypatch):
     settings = SETTINGS.model_copy(update={"miniapp_url": "https://example.test"})
     start = datetime(2026, 11, 23, 5, tzinfo=UTC)
@@ -945,6 +978,7 @@ def test_mini_notifications(factory, monkeypatch):
     assert len(sent) == 1
     schedule(gap, lambda app: app.apply_settings({"weight_gap": True}))
     assert len(sent) == 2 and "последние три дня" in sent[-1][0]
+    assert "оценку расхода энергии" in sent[-1][0]
     schedule(gap + timedelta(days=1))
     assert len(sent) == 2
 

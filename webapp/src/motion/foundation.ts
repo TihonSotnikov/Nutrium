@@ -20,3 +20,21 @@ export const gestureThresholds = {intent:10,flick:46,commit:65,sheetCommit:80,ed
 export function animateSurface(node:HTMLElement, frames:Keyframe[], timing:KeyframeAnimationOptions){
     return node.animate(frames,{...timing,duration:reducedMotion()?0:timing.duration});
 }
+
+export type ScreenPreview = {node: HTMLElement; top: number; scrollLeft: number[]; navigation?: Element};
+export function captureScreen(top = window.scrollY, includeNavigation = false): ScreenPreview | undefined {
+    const main = document.querySelector<HTMLElement>('[data-nutrium-surface=screen]');
+    if (!main) return;
+    const node = main.cloneNode(true) as HTMLElement;
+    node.inert = true;
+    node.setAttribute('aria-hidden', 'true');
+    node.classList.remove('gesture-moving');
+    node.style.translate = '';
+    // cloneNode copies the chart markup but resets its horizontal scroll.
+    const scrollLeft = Array.from(main.querySelectorAll('[data-nutrium-preview-scroll]'), el => el.scrollLeft);
+    const preview: ScreenPreview = {node, top, scrollLeft};
+    if (includeNavigation && main.nextElementSibling?.matches('nav')) {
+        preview.navigation = main.nextElementSibling.cloneNode(true) as Element;
+    }
+    return preview;
+}

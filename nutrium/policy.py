@@ -69,8 +69,12 @@ def validate_profile(profile: ProfileData, today: date):
 
 def validate_measurement(kind: str, value: float):
     bounds = {"weight": (2, 700), "height": (35, 275)}
-    if kind not in bounds or not bounds[kind][0] <= value <= bounds[kind][1]:
+    if kind not in bounds:
         raise RuleError("Проверьте число и единицу измерения.")
+    low, high = bounds[kind]
+    if not low <= value <= high:
+        name, unit = ("вес", "кг") if kind == "weight" else ("рост", "см")
+        raise RuleError(f"Укажите {name} от {low} до {high} {unit}.")
 
 
 def resting_energy(profile: ProfileData, age: int) -> float:
@@ -186,7 +190,7 @@ def parameters(
             or (goal == "gain" and pace > 0)
             or (goal == "maintain" and pace == 0)
         ):
-            raise RuleError("Темп должен соответствовать выбранной цели.")
+            raise RuleError("Темп должен соответствовать выбранной цели по весу.")
         offset = min(surplus, max(-deficit, 7700 * pace / 7))
     if not (existing or manual_energy):
         if goal == "lose":
@@ -200,7 +204,7 @@ def parameters(
             maximum = min(maximum, floor(base + ENERGY_INCREMENT))
     if minimum > maximum:
         raise RuleError(
-            "Оценка расхода и допустимые границы калорийности не дают цели для этого режима."
+            "С учётом оценки расхода энергии не удалось подобрать калорийность для этой цели по весу."
         )
     unrounded = min(TARGET_STORAGE_MAX + ENERGY_INCREMENT, base + offset)
     desired = min(maximum, max(minimum, rounded(unrounded / ENERGY_INCREMENT) * ENERGY_INCREMENT))
@@ -342,7 +346,7 @@ def plan_target(
             "Укажите целые числа. Калорий должно быть больше нуля, а граммов белков, жиров и углеводов — не меньше нуля."
         )
     if any(value > TARGET_STORAGE_MAX for value in pins.values()):
-        raise RuleError("Числа слишком велики для сохранения дневной цели.")
+        raise RuleError("Значения слишком велики для сохранения целей питания.")
     p = parameters(
         profile,
         today,
@@ -369,12 +373,12 @@ def plan_target(
         energy = macro_energy(pins)
     if not low <= energy <= high:
         if energy > TARGET_STORAGE_MAX:
-            raise RuleError("Числа слишком велики для сохранения дневной цели.")
+            raise RuleError("Значения слишком велики для сохранения целей питания.")
         if high == TARGET_STORAGE_MAX:
-            raise RuleError(f"Для вашей дневной цели нужно не меньше {low} ккал.")
+            raise RuleError(f"Цель по калориям должна быть не меньше {low} ккал в день.")
         raise RuleError(
             f"Указанные значения дают {energy} ккал. "
-            f"Для вашей дневной цели доступно от {low} до {high} ккал."
+            f"Укажите цель по калориям от {low} до {high} ккал в день."
         )
     alternatives = [energy]
     if 0 < len(pins) < len(MACRO_NAMES) and "kcal" not in pins:
@@ -406,7 +410,7 @@ def plan_target(
                 "transition": transition,
             }
     if len(alternatives) > 1:
-        raise RuleError(f"{error} Допустимый диапазон цели — {low}–{high} ккал.")
+        raise RuleError(f"{error} Допустимая калорийность — {low}–{high} ккал в день.")
     raise error
 
 
@@ -432,13 +436,15 @@ def validate_target(
         existing=existing,
     )
     if any(key not in METRICS or getattr(target, key) != value for key, value in pins.items()):
-        raise RuleError("Цель должна учитывать установленные вручную значения.")
+        raise RuleError("Цели питания должны учитывать значения, заданные вручную.")
     if not existing and abs(target.kcal - macro_energy(target.model_dump())) > MACRO_ROUNDING_KCAL:
-        raise RuleError("Калории цели не совпадают с энергией из белков, жиров и углеводов.")
+        raise RuleError(
+            "Цель по калориям не совпадает с суммой калорий из белков, жиров и углеводов."
+        )
     if not p.minimum <= target.kcal <= p.maximum or any(
         not low <= getattr(target, key) <= high
         for key, (low, high) in p.ranges(target.kcal, manual=bool(pins)).items()
     ):
         raise RuleError(
-            "Эти значения калорий, белков, жиров и углеводов выходят за границы для вашей цели и данных."
+            "Эти цели питания выходят за допустимые пределы для вашего профиля и цели по весу."
         )
