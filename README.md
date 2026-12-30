@@ -1,20 +1,13 @@
-<p align="center">
-  <b>A Telegram Mini App for daily nutrition tracking.</b><br>
-  Log meals from text, photos or voice, track calories and macronutrients, and review how nutrition goals change over time.
-</p>
+# Nutrium
 
-<p align="center">
-  <img alt="Python" src="https://img.shields.io/badge/Python-a8c8f0?style=flat&amp;logo=python&amp;logoColor=white">
-  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-a8c8f0?style=flat&amp;logo=typescript&amp;logoColor=white">
-  <img alt="Svelte" src="https://img.shields.io/badge/Svelte-b8e0d2?style=flat&amp;logo=svelte&amp;logoColor=white">
-  <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-b8e0d2?style=flat&amp;logo=postgresql&amp;logoColor=white">
-  <img alt="Telegram Mini Apps" src="https://img.shields.io/badge/Telegram-Mini%20Apps-f5d5b8?style=flat&amp;logo=telegram&amp;logoColor=white">
-</p>
+Nutrium is a nutrition diary for Telegram. Log meals from text, photos or voice, review the portions and nutrition before saving, and track intake and weight against your goals. The app is in closed beta and its interface is in Russian.
+
+See the [latest released version](https://github.com/TihonSotnikov/Nutrium/releases/latest) or try it locally in the Lab below.
 
 <p align="center">
   <img src="docs/assets/appearances.webp" width="1000" alt="The same synthetic nutrition diary rendered in four closed-beta Nutrium appearances">
 </p>
-<p align="center"><sub>Four closed-beta appearances, captured from the running app with synthetic data.</sub></p>
+<p align="center"><sub>The diary in the four beta appearances, captured from the v0.3.2 Lab with synthetic data.</sub></p>
 
 ## Features
 
@@ -24,26 +17,28 @@
 - Historical statistics, weekly reports and configurable reminders.
 - Four selectable closed-beta appearances sharing the same application logic and data.
 
-Nutrium is in closed beta. The interface is in Russian.
+## Run the released version locally
 
-## Local demo
-
-The synthetic Lab runs all four appearances against the real application backend with isolated test data. No Telegram bot token, provider keys or production database are required.
+The Lab runs all four appearances on the application's own backend with disposable synthetic data. It requires no Telegram bot token, provider keys or production database. The Lab builds the source in its checkout. For a production comparison, use a separate checkout at the tag listed in the [latest GitHub Release](https://github.com/TihonSotnikov/Nutrium/releases/latest).
 
 Requirements: Python 3.13, [uv](https://docs.astral.sh/uv/), Node.js 22 and npm.
 
 ```bash
-git clone https://github.com/TihonSotnikov/Nutrium.git
-cd Nutrium
+# Replace v0.3.2 with the tag of the release you want to test.
+git clone --branch v0.3.2 --single-branch https://github.com/TihonSotnikov/Nutrium.git Nutrium-Release
+cd Nutrium-Release
+export VITE_NUTRIUM_VERSION="$(python3 ops/release-id.py --version)"
 uv sync --locked
 cd webapp
 npm ci
-npm run build -- --mode test --outDir dist-lab
+VITE_NUTRIUM_RELEASE=local npm run build -- --mode test --outDir dist-lab
 cd ..
 uv run --locked python -m webapp.lab.server
 ```
 
-The Lab is available at [http://127.0.0.1:18750/lab](http://127.0.0.1:18750/lab). On macOS, `Nutrium Lab.command` also provides a local launcher with frontend watching. It requires ports 18750–18754 to be free and checks locked dependencies on startup. The build indicator identifies the checkout and build time on hover, warns when frontend inputs are newer than the build, and requires a restart after backend or dependency changes. Inspect the terminal if compilation fails; close the launcher before starting another checkout.
+Open [Nutrium Lab](http://127.0.0.1:18750/lab). The version is in the Settings footer of each appearance. If another Lab is already open, hover over the build indicator to see its checkout and build time, then close that instance before launching the release checkout.
+
+On macOS, `Nutrium Lab.command` starts the Lab from its own checkout and watches frontend edits. It requires ports 18750–18754 to be free. Run it from a release checkout with the version variable above, or from a development checkout to preview local changes. Restart after backend or dependency changes.
 
 Select or reset scenarios to create independent synthetic accounts. The synchronized mode relays matching controls across appearances; reset after divergence or disable synchronization for independent inspection. Simulated recognition, latency, failures, platform and clock allow testing without live services. Close the launcher process to stop the server. Lab uses loopback-only isolated storage and explicit synthetic settings, not the production environment. Its fictional history is not scientific validation. Gesture, keyboard, media and native Telegram behavior still require appropriate independent or physical-device checks.
 
