@@ -57,7 +57,12 @@ def test_report_immutable_paired_history_complete_zero_and_weight_comparison(fac
         for day, value in zip(current[:3], [75, 76, 74], strict=True):
             add(day, "weight", {"value": value})
         first_day = current[0].id
+    preview = c.send("report_status", {"include_range": True})
     report = c.send("report", {"period": 7})
+    assert preview == {
+        "status": "available",
+        "range": {"start": report["start"], "end": report["end"]},
+    }
     nutrition = report["nutrition_summary"]
     assert nutrition["complete_count"] == 3
     assert nutrition["paired_count"] == 2

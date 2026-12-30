@@ -24,8 +24,8 @@ from nutrium.policy import AGE_COPY, SCOPE_VERSION, TRACKER_COPY, plan_target, v
 from nutrium.scheduling import (
     next_report,
     release_report,
+    report_preview,
     report_source,
-    report_status,
     request_report,
 )
 from nutrium.storage import Day, Draft, Entry, Job, Record, SavedMeal, TimeSetting, effective_limit
@@ -390,7 +390,8 @@ def quota_status(app):
 def bootstrap(app, *, offer_prompt=True):
     from nutrium.admin_panel import available
 
-    if app.access() == "blocked":
+    access = app.access()
+    if access == "blocked":
         # A former tester may manage their data, but must not receive diary,
         # profile, survey, quota or administrative state on ordinary startup.
         design = app.account.settings.get("appearance")
@@ -429,7 +430,7 @@ def bootstrap(app, *, offer_prompt=True):
         # Also reconcile old profiles whose restriction predates this build.
         app.deactivate_personal()
     result = {
-        "access": app.access(),
+        "access": access,
         "pilot": app.settings.pilot,
         "profile": app.account.profile or None,
         "profile_review_required": review_required,
@@ -443,7 +444,7 @@ def bootstrap(app, *, offer_prompt=True):
         "show_meal_update": bool(profile and not app.account.settings.get("meal_update_seen")),
         "show_update": bool(
             profile
-            and app.access() in ("paid", "trial")
+            and access in ("paid", "trial")
             and not review_required
             and (
                 app.account.settings.get("update_notice_seen") != UPDATE_NOTICE
@@ -468,7 +469,7 @@ def bootstrap(app, *, offer_prompt=True):
     }
     if profile and app.age_review_pending:
         app.clear_active_target()
-    if app.access() in ("onboarding", "paid", "trial"):
+    if access in ("onboarding", "paid", "trial"):
         result["drafts"] = [
             draft_view(row, app)
             for row in app.open_drafts()
@@ -476,7 +477,7 @@ def bootstrap(app, *, offer_prompt=True):
             and row.data.get("mini")
             and row.data.get("policy") == PROFILE_PREVIEW_POLICY
         ]
-    if profile and not review_required and app.access() in ("paid", "trial"):
+    if profile and not review_required and access in ("paid", "trial"):
         result["diary"] = diary(app)
         result["has_food"] = (
             app.db.scalar(
@@ -1518,13 +1519,8 @@ def dispatch(app, action, data):
         row = app.proposal()
         return draft_view(row, app) if row else None
     if action == "report_status":
-        status = report_status(app)
-        result = {"status": status}
-        if data.get("include_range") and status != "disabled":
-            points = history_series(app, period=8)[:-1]
-            if points:
-                result["range"] = {"start": points[0].date, "end": points[-1].date}
-        return result
+        preview = report_preview(app)
+        return preview if data.get("include_range") else {"status": preview["status"]}
     if action == "report":
         row = request_report(app, 7)
         return report_view(row)

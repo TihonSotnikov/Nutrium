@@ -8,6 +8,9 @@ from nutrium.storage import TelegramSession
 
 
 class TelegramDiary(Diary):
+    # Keep the authenticated link for this locked operation, never the grant.
+    _identity: TelegramSession | None = None
+
     @classmethod
     def for_chat(cls, db, settings, chat, now, *, create=False):
         if db.bind.dialect.name == "postgresql":
@@ -15,18 +18,23 @@ class TelegramDiary(Diary):
         session = db.scalar(select(TelegramSession).where(TelegramSession.chat == chat))
         if session:
             app = cls.open(db, settings, session.owner, now)
+            if app:
+                app._identity = session
             return app
         if not create or not admitted(db, settings, chat):
             return None
         # Legacy accounts keep their IDs. New account IDs have no relationship to chat IDs.
         app = cls.create(db, settings, now)
-        db.add(TelegramSession(owner=app.owner, chat=chat))
+        app._identity = TelegramSession(owner=app.owner, chat=chat)
+        db.add(app._identity)
         db.flush()
         return app
 
     @property
     def identity(self):
-        return self.db.get(TelegramSession, self.owner)
+        if self._identity is None:
+            self._identity = self.db.get(TelegramSession, self.owner)
+        return self._identity
 
     @property
     def chat(self):

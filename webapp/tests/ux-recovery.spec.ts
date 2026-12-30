@@ -29,19 +29,65 @@ test('unsent text and photo, reviewed portions, and lost response survive safely
  const button=(name:string)=>page.getByRole('button',{name,exact:true});
  await button('Записать еду').click();
  await page.getByLabel('Опишите еду',{exact:true}).fill('Незавершённый обед');
- await page.getByLabel('Галерея',{exact:true}).setInputFiles({name:'food.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yQAAAAASUVORK5CYII=','base64')});
+ const photo=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yQAAAAASUVORK5CYII=','base64');
+ await page.getByLabel('Галерея',{exact:true}).setInputFiles({name:'food.png',mimeType:'image/png',buffer:photo});
  await expect(page.getByAltText('Фото еды')).toBeVisible();
  // Wait for the actual IndexedDB transaction, not an arbitrary sleep.
- async function stored(){return page.evaluate(async()=>new Promise<any>((resolve,reject)=>{const req=indexedDB.open('nutrium-food-draft',1);req.onerror=()=>reject(req.error);req.onsuccess=()=>{const db=req.result;const read=db.transaction('drafts').objectStore('drafts').getAll();read.onsuccess=()=>{resolve(read.result.map(x=>({text:x.text,photos:x.photos.length,amounts:x.amounts})));db.close();};read.onerror=()=>reject(read.error);};}));}
+ async function stored(){return page.evaluate(()=>new Promise((resolve,reject)=>{
+   const req=indexedDB.open('nutrium-food-draft',1);
+   req.onerror=()=>reject(req.error);
+   req.onsuccess=()=>{
+     const db=req.result;
+     const read=db.transaction('drafts').objectStore('drafts').getAll();
+     read.onsuccess=()=>resolve(read.result.map(x=>({text:x.text,photos:x.photoBytes?.length??x.photos.length,amounts:x.amounts})));
+     read.onerror=()=>reject(read.error);
+     db.close();
+   };
+ }));}
  await expect.poll(async()=>await stored()).toEqual([expect.objectContaining({text:'Незавершённый обед',photos:1})]);
+ const food={name:'Рис',amount:100,unit:'g',basis_amount:100,basis_unit:'g',basis:{kcal:100,protein:4,fat:4,carbs:12}};
+ await api('confirm_food',{items:[{...food,name:'Завтрак'}]});
+ await page.reload();
+ // Working with a confirmed entry must leave the separate unsent capture intact.
+ const breakfast=page.getByRole('button',{name:/Завтрак/});
+ await breakfast.click();
+ await button('Назад').click();
+ await expect(button('Продолжить запись')).toBeVisible();
+ await breakfast.click();
+ await page.getByText('Редактировать',{exact:true}).click();
+ await page.getByLabel('Количество',{exact:true}).fill('120');
+ await button('Готово').click();
+ await button('Сохранить').click();
+ await expect(button('Продолжить запись')).toBeVisible();
+ await breakfast.click();
+ await button('Удалить запись').click();
+ await page.getByRole('dialog',{name:'Подтверждение'}).getByRole('button',{name:'Удалить',exact:true}).click();
+ await expect(breakfast).toHaveCount(0);
  await page.reload();
  await button('Продолжить запись').click();
  await expect(page.getByLabel('Опишите еду',{exact:true})).toHaveValue('Незавершённый обед');
  await expect(page.getByAltText('Фото еды')).toBeVisible();
+ // Simulate a WebView that accepts IndexedDB writes except for binary File objects.
+ await page.evaluate(()=>{
+   const put=IDBObjectStore.prototype.put;
+   IDBObjectStore.prototype.put=function(value,key){
+     if(value.photos?.[0] instanceof File)throw new DOMException('File rejected','DataCloneError');
+     return put.call(this,value,key);
+   };
+ });
+ await page.getByLabel('Опишите еду',{exact:true}).fill('Обед с фото');
+ await expect.poll(stored).toEqual([expect.objectContaining({text:'Обед с фото',photos:1})]);
+ await page.reload();
+ await button('Продолжить запись').click();
+ await expect(page.getByLabel('Опишите еду',{exact:true})).toHaveValue('Обед с фото');
+ const restored=await page.getByAltText('Фото еды').evaluate(async image=>{
+   const blob=await (await fetch((image as HTMLImageElement).src)).blob();
+   return {type:blob.type,bytes:Array.from(new Uint8Array(await blob.arrayBuffer()))};
+ });
+ expect(restored).toEqual({type:'image/png',bytes:Array.from(photo)});
  await button('Закрыть').click();
  await page.getByRole('dialog',{name:'Подтверждение'}).getByRole('button',{name:'Подтвердить',exact:true}).click();
  await expect.poll(async()=>await stored()).toEqual([]);
- const food={name:'Рис',amount:100,unit:'g',basis_amount:100,basis_unit:'g',basis:{kcal:100,protein:4,fat:4,carbs:12}};
  await api('manual_prepare',{items:[food,{...food,name:'Овощи'}]});
  await page.reload();
  await button('Продолжить запись').click();
@@ -66,6 +112,16 @@ test('unsent text and photo, reviewed portions, and lost response survive safely
  // Local edits from an older review must not override a server edit made
  // after the recovery banner appeared (e.g. in a second window).
  const [draft]=await api('manual_prepare',{items:[{...food,name:'Гречка'}]});
+ await page.reload();
+ await page.getByRole('button',{name:/Рис/}).click();
+ await page.getByLabel('Уточнение',{exact:true}).fill('Без масла');
+ await button('Отправить').click();
+ // The fixture rejects recognition after the entry edit has been created.
+ await expect(page.getByText('Распознавание сейчас недоступно. Запишите вручную.')).toBeVisible();
+ await button('Назад').click();
+ await page.getByRole('dialog',{name:'Подтверждение'}).getByRole('button',{name:'Подтвердить',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
+ expect(await api('drafts')).toEqual([draft]);
  await page.reload();await button('Продолжить запись').click();
  await page.getByLabel('Количество: Гречка').fill('180');
  await expect.poll(async()=>JSON.stringify(await stored())).toContain('180');

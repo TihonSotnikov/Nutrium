@@ -323,22 +323,21 @@ def report_for_date(app, end, source="manual"):
     )
 
 
-def report_status(app, period=7):
+def report_preview(app, period=7):
     app.require_personal()
     if not app.weight_recording or app.age_review_pending:
-        return "disabled"
-    # The status check must not create or close historical diary days.
+        return {"status": "disabled"}
+    # Derive status and dates together without creating or closing historical days.
     points = history_series(app, period=period + 1)[:-1]
-    if points and report_for_date(app, points[-1].date):
-        return "duplicate"
-    return (
-        "available"
-        if any(
-            point.actual["kcal"] is not None or point.actual["weight"] is not None
-            for point in points
-        )
-        else "insufficient"
-    )
+    if not points:
+        return {"status": "insufficient"}
+    if report_for_date(app, points[-1].date):
+        status = "duplicate"
+    elif any(p.actual["kcal"] is not None or p.actual["weight"] is not None for p in points):
+        status = "available"
+    else:
+        status = "insufficient"
+    return {"status": status, "range": {"start": points[0].date, "end": points[-1].date}}
 
 
 def request_report(app, period=7):
@@ -370,7 +369,7 @@ def release_report(app):
     latest = max(weekly, default=None, key=lambda row: row.data["end"])
     if latest or not app.weight_recording:
         return latest
-    if report_status(app) == "available":
+    if report_preview(app)["status"] == "available":
         return request_report(app)
     return None
 

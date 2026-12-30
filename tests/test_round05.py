@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 from pydantic import SecretStr
 from sqlalchemy import select
-from test_miniapp_stage2 import OWNER, PROFILE, SETTINGS, Client, refs
+from test_miniapp_stage2 import OWNER, PROFILE, SETTINGS, Client, refs, run_food_job
 
 from nutrium import mini_recognition, worker
 from nutrium.domain import ProfileData, RuleError
@@ -124,11 +124,7 @@ def test_independent_label_basis_and_consumption(factory, monkeypatch, fields, e
         ),
     )
     c.send("recognize", {"text": "Тестовый продукт"})
-    with factory() as db:
-        job = db.scalar(select(Job).where(Job.kind == "mini_food", Job.status == "ready"))
-        owner, key = job.owner, job.id
-    assert worker.claim(factory, SETTINGS, key, owner) == "mini_food"
-    mini_recognition.run(factory, SETTINGS, owner, key)
+    run_food_job(factory)
     (draft,) = c.send("drafts")
     assert not draft.get("error") and not draft.get("question")
     (food,) = draft["items"]
@@ -250,11 +246,7 @@ def test_fresh_label_replaces_conflicting_catalogue_not_user_evidence(factory, m
 
     def run(data):
         c.send("recognize", data)
-        with factory() as db:
-            job = db.scalar(select(Job).where(Job.kind == "mini_food", Job.status == "ready"))
-            owner, key = job.owner, job.id
-        assert worker.claim(factory, SETTINGS, key, owner) == "mini_food"
-        mini_recognition.run(factory, SETTINGS, owner, key)
+        run_food_job(factory)
         return c.send("drafts")[0]
 
     draft = run({"text": "Молоко"})
@@ -418,15 +410,7 @@ def test_recognition_transient_retry(factory, monkeypatch, scenario):
         ),
     )
 
-    def run():
-        with factory() as db:
-            job = db.scalar(select(Job).where(Job.kind == "mini_food", Job.status == "ready"))
-            owner, key = job.owner, job.id
-        assert worker.claim(factory, SETTINGS, key, owner) == "mini_food"
-        mini_recognition.run(factory, SETTINGS, owner, key)
-        return key
-
-    key = run()
+    _, key = run_food_job(factory)
     expected_calls = (
         3
         if scenario in ("two_failures_then_success", "three_timeouts")
@@ -480,7 +464,7 @@ def test_recognition_transient_retry(factory, monkeypatch, scenario):
             ),
         )
         c.send("recognize", {**refs(review)[0], "retry": True})
-        run()
+        run_food_job(factory)
         (review,) = c.send("drafts")
         assert not review.get("error") and len(review["items"]) == 1
     c.send("food_review_save", {"groups": refs(review)})
@@ -616,11 +600,7 @@ def test_mini_barcode_fallback(factory, monkeypatch, scenario, decoded, found, b
             else "",
         },
     )
-    with factory() as db:
-        job = db.scalar(select(Job).where(Job.kind == "mini_food", Job.status == "ready"))
-        owner, key = job.owner, job.id
-    assert worker.claim(factory, SETTINGS, key, owner) == "mini_food"
-    mini_recognition.run(factory, SETTINGS, owner, key)
+    _, key = run_food_job(factory)
     rows = c.send("drafts")
     assert len(rows) == 1 and not rows[0]["processing"]
     draft = rows[0]
@@ -686,11 +666,7 @@ def test_portion_estimate_uses_existing_card_warning(factory, monkeypatch, estim
         "recognize",
         {"text": "Чай с молоком 3,5%, молоко 25%" + ("" if estimated else ", всего 300 мл")},
     )
-    with factory() as db:
-        job = db.scalar(select(Job).where(Job.kind == "mini_food", Job.status == "ready"))
-        owner, key = job.owner, job.id
-    assert worker.claim(factory, SETTINGS, key, owner) == "mini_food"
-    mini_recognition.run(factory, SETTINGS, owner, key)
+    run_food_job(factory)
     rows = c.send("drafts")
     assert len(rows) == 1 and not rows[0].get("error") and not rows[0].get("question")
     draft = rows[0]
@@ -730,11 +706,7 @@ def test_label_missing_name_and_explicit_correction(factory, monkeypatch):
 
     def process(data):
         c.send("recognize", data)
-        with factory() as db:
-            job = db.scalar(select(Job).where(Job.kind == "mini_food", Job.status == "ready"))
-            owner, key = job.owner, job.id
-        assert worker.claim(factory, SETTINGS, key, owner) == "mini_food"
-        mini_recognition.run(factory, SETTINGS, owner, key)
+        run_food_job(factory)
         return c.send("drafts")[0]
 
     d = process({"text": "40 грамм с этикетки"})
@@ -844,11 +816,7 @@ def test_review_nutrition_correction_preserves_unmentioned_fields(factory, monke
 
     def process(data):
         c.send("recognize", data)
-        with factory() as db:
-            job = db.scalar(select(Job).where(Job.kind == "mini_food", Job.status == "ready"))
-            owner, key = job.owner, job.id
-        assert worker.claim(factory, SETTINGS, key, owner) == "mini_food"
-        mini_recognition.run(factory, SETTINGS, owner, key)
+        run_food_job(factory)
         return c.send("drafts")[0]
 
     d = process({"text": "Напиток 450 мл"})

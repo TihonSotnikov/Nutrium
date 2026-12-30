@@ -5,6 +5,9 @@ export type LocalFoodDraft = {
   day?:string; meal:string; started:number; items:Food[]; manual:boolean; group?:{id:string;version:number};
   reviewDate:string; editor?:boolean;editorIndex?:number;editorBefore?:Food|null; amounts?:Record<string,string>; groupVersions?:Record<string,number>;
 };
+type StoredDraft = LocalFoodDraft & {
+  photoBytes?:{name:string;type:string;lastModified:number;bytes:ArrayBuffer}[];
+};
 const dbName='nutrium-food-draft';
 const maxAge=24*60*60*1000;
 let connection:Promise<IDBDatabase>|undefined;
@@ -22,26 +25,60 @@ async function run<T>(mode:IDBTransactionMode,fn:(store:IDBObjectStore)=>IDBRequ
     const tx=database.transaction('drafts',mode);
     const req=fn(tx.objectStore('drafts'));
     tx.oncomplete=()=>resolve(req.result);
-    tx.onerror=()=>reject(tx.error);
+    req.onerror=()=>reject(req.error);
     tx.onabort=()=>reject(tx.error);
   });
 }
 export async function readFoodDraft(key:string):Promise<LocalFoodDraft|null>{
   try{
-    const found=await run('readonly',s=>s.get(key)) as LocalFoodDraft|undefined;
+    const found=await run('readonly',s=>s.get(key)) as StoredDraft|undefined;
     if(found&&Date.now()-found.savedAt>maxAge){await clearFoodDraft(key);return null;}
+    if(found?.photoBytes){
+      found.photos=found.photoBytes.map(({bytes,name,...options})=>new File([bytes],name,options));
+      delete found.photoBytes;
+    }
     return found??null;
   }catch{return null;}
 }
-export async function writeFoodDraft(key:string,value:LocalFoodDraft){
-  if(!key)return;
-  try{await run('readwrite',s=>s.put(value,key));}catch{/* Storage may be disabled or full. Server drafts remain available. */}
+// Some WebKit stores accept ordinary IndexedDB values but reject File and Blob.
+// Only convert on those stores, once per attachment even while the user types.
+let usePhotoBytes=false;
+const buffers=new WeakMap<File,ArrayBuffer>();
+async function encodePhoto(file:File){
+  const bytes=buffers.get(file)??await file.arrayBuffer();
+  buffers.set(file,bytes);
+  return {bytes,name:file.name,type:file.type,lastModified:file.lastModified};
 }
-export async function clearFoodDraft(key:string){
-  if(!key)return;
-  try{await run('readwrite',s=>s.delete(key));}catch{}
+async function storeDraft(key:string,value:LocalFoodDraft){
+  const put=(draft:StoredDraft)=>run('readwrite',s=>s.put(draft,key));
+  if(!usePhotoBytes||!value.photos.length){
+    try{await put(value);return;}
+    catch(error){
+      if(!value.photos.length||!(error instanceof DOMException)||!['UnknownError','DataCloneError'].includes(error.name))throw error;
+    }
+  }
+  const photoBytes=await Promise.all(value.photos.map(encodePhoto));
+  await put({...value,photos:[],photoBytes});
+  usePhotoBytes=true;
 }
+// Keep writes ordered. While storage is busy, only the latest pending snapshot
+// needs to serialize its attachments. Always execute explicit clears.
+let pendingWrite=Promise.resolve();
+let revision=0;
+export function writeFoodDraft(key:string,value:LocalFoodDraft|null){
+  if(!key)return pendingWrite;
+  const current=++revision;
+  pendingWrite=pendingWrite.then(async()=>{
+    try{
+      if(!value)await run('readwrite',s=>s.delete(key));
+      else if(current===revision)await storeDraft(key,value);
+    }catch{/* Storage may be disabled or full. Server drafts remain available. */}
+  });
+  return pendingWrite;
+}
+export function clearFoodDraft(key:string){return writeFoodDraft(key,null);}
 export async function pruneFoodDrafts(key:string){
+  await pendingWrite;
   try{
     const database=await db();
     await new Promise<void>((resolve,reject)=>{

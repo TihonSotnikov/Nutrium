@@ -9,9 +9,9 @@ import httpx
 import pytest
 from pydantic import SecretStr
 from sqlalchemy import select
-from test_miniapp_stage2 import FOOD, SETTINGS, Client, refs
+from test_miniapp_stage2 import FOOD, SETTINGS, Client, refs, run_food_job
 
-from nutrium import mini_recognition, providers, worker
+from nutrium import mini_recognition, providers
 from nutrium.config import Settings
 from nutrium.integrations import chat_completion
 from nutrium.ops import metrics
@@ -283,11 +283,7 @@ def test_worker_failover_keeps_quota_and_draft(factory, monkeypatch, scenario):
             settings.recognition_routes[0], category, payload, image
         ),
     )
-    with factory() as db:
-        job = db.scalar(select(Job).where(Job.kind == "mini_food", Job.status == "ready"))
-        owner, key = job.owner, job.id
-    assert worker.claim(factory, SETTINGS, key, owner) == "mini_food"
-    mini_recognition.run(factory, SETTINGS, owner, key)
+    owner, key = run_food_job(factory)
     expected = ["polza", "nodul", "routerai"] if scenario in ("success", "all_fail") else ["polza"]
     assert [name for name, _ in calls] == expected
     assert all(payload == calls[0][1] for _, payload in calls)

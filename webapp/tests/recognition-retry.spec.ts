@@ -8,6 +8,7 @@ test('retry recognition uses retained server input after a timeout',async({page}
  const raw=new URLSearchParams({...values,hash:createHmac('sha256',secret).update(check).digest('hex')}).toString();
  await page.route('https://telegram.org/js/telegram-web-app.js',route=>route.fulfill({contentType:'application/javascript',body:`window.Telegram={WebApp:{initData:${JSON.stringify(raw)},ready(){},expand(){},BackButton:{show(){},hide(){},onClick(){},offClick(){}},isActive:true}};`}));
  let failed:any=null,completed:any=null,requests:any[]=[];
+ let resultReads=0, interruptedReads=0;
  const food={name:'Сыр',amount:250,unit:'g',basis_amount:100,basis_unit:'g',basis:{kcal:320,protein:24,fat:24,carbs:2}};
  await page.route('**/api',async route=>{
    const body=route.request().postDataJSON();
@@ -18,14 +19,20 @@ test('retry recognition uses retained server input after a timeout',async({page}
      if(body.data.retry){
        expect(body.data).toEqual({id:failed.id,version:failed.version,retry:true});
        const response=await route.fetch({postData:JSON.stringify({...body,action:'draft_update',data:{id:failed.id,version:failed.version,items:[food]}})});
-       expect(response.ok()).toBe(true);const json=await response.json();completed=json.result;await route.fulfill({response,json});
+       expect(response.ok()).toBe(true);const json=await response.json();completed=json.result;
+       await route.fulfill({response,json:{...json,result:{...completed,processing:true}}});
      }else{
        const response=await route.fetch({postData:JSON.stringify({...body,action:'new_food',data:{day:body.data.day,items:[food]}})});
        expect(response.ok()).toBe(true);const json=await response.json();failed={...json.result,items:[],manual_input:null,processing:false,error:'Распознавание заняло слишком много времени. Повторите попытку.',retry_available:true};
        await route.fulfill({response,json:{...json,result:{...failed,processing:true}}});
      }
    }else if(body.action==='drafts'&&failed&&!completed){
+     resultReads++;
      await route.fulfill({json:{generation:body.generation,result:[failed]}});
+   }else if(body.action==='drafts'&&completed&&interruptedReads<4){
+     // Exhaust the first status request's retries after the server accepted the retry.
+     interruptedReads++;
+     await route.abort('failed');
    }else await route.continue();
  });
  await page.goto('/');
@@ -43,8 +50,10 @@ test('retry recognition uses retained server input after a timeout',async({page}
  await page.getByRole('dialog',{name:'Запись еды'}).getByRole('button',{name:'Отправить',exact:true}).click();
  await expect(page.getByRole('button',{name:'Повторить распознавание'})).toBeVisible();
  await expect(page.locator('.food-warning')).toContainText('слишком много времени');
+ expect(resultReads).toBe(1);
  await page.getByRole('button',{name:'Повторить распознавание'}).click();
- await expect(page.getByRole('heading',{name:'Сыр',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Сыр',exact:true})).toBeVisible({timeout:15000});
+ expect(interruptedReads).toBe(4);
  await expect(page.getByRole('button',{name:'Повторить распознавание'})).toHaveCount(0);
  expect(requests).toHaveLength(2);
  expect((await request('diary')).entries.filter((e:any)=>e.kind==='food')).toHaveLength(0);

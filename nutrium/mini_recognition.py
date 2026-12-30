@@ -328,15 +328,19 @@ def enqueue(app, data):
     return row
 
 
+def running_attempt(app, job, attempt):
+    return (
+        app is not None
+        and job is not None
+        and job.owner == app.owner
+        and job.generation == app.account.generation
+        and job.status == "running"
+        and job.attempts == attempt
+    )
+
+
 def current(app, job, attempt):
-    if (
-        not app
-        or not job
-        or job.generation != app.account.generation
-        or job.status != "running"
-        or job.attempts != attempt
-        or app.access() not in ("trial", "paid")
-    ):
+    if not running_attempt(app, job, attempt) or app.access() not in ("trial", "paid"):
         return None
     row = app.db.get(Draft, job.data.get("draft"))
     if (
@@ -551,17 +555,15 @@ def preserve_catalogue(recognition, labels, *, only_catalogue=False):
     )
 
 
-def run(factory, settings, owner, key):
+def run(factory, settings, owner, key, attempt):
     now = lambda: datetime.now(UTC)
     with factory.begin() as db:
         app = TelegramDiary.open(db, settings, owner, now())
         job = db.get(Job, key)
-        if not job:
-            return
-        attempt = job.attempts
         row = current(app, job, attempt)
         if not row:
-            job.status, job.data = "canceled", {}
+            if running_attempt(app, job, attempt):
+                job.status, job.data = "canceled", {}
             return
         data = dict(row.data)
         source = app.record("mini_source", data.get("workflow") or data["reservation"])
@@ -923,15 +925,14 @@ def run(factory, settings, owner, key):
         job.status, job.data = "done", {}
 
 
-def run_voice(factory, settings, owner, key):
+def run_voice(factory, settings, owner, key, attempt):
     """Transcribe before food recognition; provider accounting is independent of food quota."""
     now = lambda: datetime.now(UTC)
     with factory.begin() as db:
         app = TelegramDiary.open(db, settings, owner, now())
         job = db.get(Job, key)
-        if not app or not job or job.status != "running":
+        if not running_attempt(app, job, attempt):
             return
-        attempt = job.attempts
         if not prepare_model_call(app, job, "voice"):
             job.status, job.data = (
                 "failed",
@@ -944,13 +945,7 @@ def run_voice(factory, settings, owner, key):
         record_model_result(db, key, attempt, result, now())
         app = TelegramDiary.open(db, settings, owner, now())
         job = db.get(Job, key)
-        if (
-            not app
-            or not job
-            or job.status != "running"
-            or job.attempts != attempt
-            or job.generation != app.account.generation
-        ):
+        if not running_attempt(app, job, attempt):
             return
         if result.value:
             job.status, job.data = "done", {"text": str(result.value)}

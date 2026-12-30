@@ -6,7 +6,9 @@ import json
 import logging
 import re
 import secrets
+from bisect import bisect_right
 from datetime import UTC, date, datetime, timedelta
+from functools import cached_property
 from statistics import median
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -214,13 +216,24 @@ class Diary:
         self.db.add(row)
         return row
 
-    def config_at(self, instant):
-        return self.db.scalar(
-            select(TimeSetting)
-            .where(TimeSetting.owner == self.owner, TimeSetting.effective <= instant)
-            .order_by(TimeSetting.effective.desc())
-            .limit(1)
+    @cached_property
+    def _clocks(self) -> tuple[TimeSetting, ...]:
+        # A Diary lives within one account lock. Reuse its clock history for
+        # day boundaries, profile checks and scheduling within this operation.
+        return tuple(
+            self.db.scalars(
+                select(TimeSetting)
+                .where(TimeSetting.owner == self.owner)
+                .order_by(TimeSetting.effective)
+            )
         )
+
+    def _next_clock_index(self, instant):
+        return bisect_right(self._clocks, instant, key=lambda clock: clock.effective)
+
+    def config_at(self, instant):
+        index = self._next_clock_index(instant)
+        return self._clocks[index - 1] if index else None
 
     def day_at(self, instant):
         config = self.config_at(instant)
@@ -242,14 +255,10 @@ class Diary:
         while following <= day.start:
             label += timedelta(days=1)
             following = boundary(label, config.minute, config.zone)
-        switch = self.db.scalar(
-            select(func.min(TimeSetting.effective)).where(
-                TimeSetting.owner == self.owner, TimeSetting.effective > day.start
-            )
-        )
-        if switch is not None and switch.tzinfo is None:
-            switch = switch.replace(tzinfo=UTC)
-        return min(following, switch) if switch else following
+        index = self._next_clock_index(day.start)
+        if index < len(self._clocks):
+            return min(following, self._clocks[index].effective)
+        return following
 
     def resolve_day(self, value=None, *, clarify=False):
         current = self.day_at(self.now)
@@ -274,11 +283,7 @@ class Diary:
             label = date.fromisoformat(value)
         except ValueError as error:
             raise RuleError("Укажите дату в формате ГГГГ-ММ-ДД.") from error
-        configs = self.db.scalars(
-            select(TimeSetting)
-            .where(TimeSetting.owner == self.owner)
-            .order_by(TimeSetting.effective)
-        ).all()
+        configs = self._clocks
         matches = []
         for i, config in enumerate(configs):
             start = boundary(label, config.minute, config.zone)
@@ -307,12 +312,8 @@ class Diary:
             return self.now
         day = self.day_at(self.now)
         effective = self.end_of(day)
-        pending = self.db.scalar(
-            select(TimeSetting).where(
-                TimeSetting.owner == self.owner, TimeSetting.effective == effective
-            )
-        )
-        if pending is None:
+        pending = self.config_at(effective)
+        if pending.effective != effective:
             current = self.config_at(self.now)
             if (zone, minute) == (current.zone, current.minute):
                 return effective
@@ -321,6 +322,7 @@ class Diary:
             )
             self.db.add(pending)
             self.db.flush()
+            del self._clocks
         elif (pending.zone, pending.minute) == (zone, minute):
             return effective
         # Future diary days may already contain entries. Keep their calendar dates

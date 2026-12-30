@@ -1,6 +1,6 @@
 """Isolated synthetic history and transient review contracts."""
 
-from test_miniapp_stage2 import FOOD, OWNER, SETTINGS, Client
+from test_miniapp_stage2 import FOOD, OWNER, SETTINGS, Client, run_food_job
 
 
 def test_runtime_fixture_removed_and_isolated_seed_duplicate_safe(factory):
@@ -55,13 +55,10 @@ def test_abandon_and_direct_entry_updates(factory):
 
 def test_shared_correction_targets_only_selected_foods(factory, monkeypatch):
     from pydantic import SecretStr
-    from sqlalchemy import select
 
     from nutrium import mini_recognition
     from nutrium.integrations import Outcome
     from nutrium.recognition import parse_mini_food
-    from nutrium.storage import Job
-    from nutrium.worker import claim
 
     monkeypatch.setattr(SETTINGS, "polza_key", SecretStr("mock-only"))
     client = Client(factory)
@@ -107,14 +104,7 @@ def test_shared_correction_targets_only_selected_foods(factory, monkeypatch):
 
     monkeypatch.setattr(mini_recognition, "polza", provider)
 
-    def run_job():
-        with factory() as db:
-            job = db.scalar(select(Job).where(Job.kind == "mini_food", Job.status == "ready"))
-            owner, key = job.owner, job.id
-        assert claim(factory, SETTINGS, key, owner) == "mini_food"
-        mini_recognition.run(factory, SETTINGS, owner, key)
-
-    run_job()
+    run_food_job(factory)
     rows = {d["items"][0]["name"]: d for d in client.send("drafts")}
     assert rows["Яичница"]["uncertainty"] == [
         "Недостаточно данных для точной оценки пищевой ценности. Количество масла оценено."
@@ -131,7 +121,7 @@ def test_shared_correction_targets_only_selected_foods(factory, monkeypatch):
             "text": "Хлеба 100 граммов, яичница без масла, ещё яблоко",
         },
     )
-    run_job()
+    run_food_job(factory)
     after = {d["id"]: d for d in client.send("drafts")}
     assert after[rows["Хлеб"]["id"]]["items"][0]["amount"] == 100
     assert after[rows["Яичница"]["id"]]["items"][0]["name"] == "Яичница без масла"
@@ -153,14 +143,11 @@ def test_shared_correction_targets_only_selected_foods(factory, monkeypatch):
 
 def test_new_food_cannot_silently_replace_existing_food(factory, monkeypatch):
     from pydantic import SecretStr
-    from sqlalchemy import select
     from test_miniapp_stage2 import refs
 
     from nutrium import mini_recognition
     from nutrium.integrations import Outcome
     from nutrium.recognition import parse_mini_food
-    from nutrium.storage import Job
-    from nutrium.worker import claim
 
     monkeypatch.setattr(SETTINGS, "polza_key", SecretStr("mock-only"))
     c = Client(factory)
@@ -186,11 +173,7 @@ def test_new_food_cannot_silently_replace_existing_food(factory, monkeypatch):
         if rows:
             data.update(refs(anchor or rows[0])[0], groups=refs(*rows))
         c.send("recognize", data)
-        with factory() as db:
-            job = db.scalar(select(Job).where(Job.kind == "mini_food", Job.status == "ready"))
-            owner, key = job.owner, job.id
-        assert claim(factory, SETTINGS, key, owner) == "mini_food"
-        mini_recognition.run(factory, SETTINGS, owner, key)
+        run_food_job(factory)
         return c.send("drafts")
 
     rows = recognize("Творог и сгущёнка", [candidate(n) for n in names[:2]])
@@ -227,8 +210,7 @@ def test_model_review_saved_template_charges_without_diary_write(factory, monkey
     from nutrium import mini_recognition
     from nutrium.integrations import Outcome
     from nutrium.recognition import parse_mini_food
-    from nutrium.storage import Job, Record
-    from nutrium.worker import claim
+    from nutrium.storage import Record
 
     monkeypatch.setattr(SETTINGS, "polza_key", SecretStr("mock-only"))
     client = Client(factory)
@@ -244,11 +226,7 @@ def test_model_review_saved_template_charges_without_diary_write(factory, monkey
             {"result": "ok", "cost_rub": 0},
         ),
     )
-    with factory() as db:
-        job = db.scalar(select(Job).where(Job.kind == "mini_food", Job.status == "ready"))
-        owner, key = job.owner, job.id
-    assert claim(factory, SETTINGS, key, owner) == "mini_food"
-    mini_recognition.run(factory, SETTINGS, owner, key)
+    run_food_job(factory)
     draft = client.send("drafts")[0]
     meal = client.send(
         "meal_save",

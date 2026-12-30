@@ -546,14 +546,27 @@ def test_survey_rejects_stale_editor_and_preserves_receipt(factory):
     assert first.send("bootstrap")["survey"]["draft"] == b
 
 
+def run_food_job(factory):
+    """Run the fixture's single ready food job without swallowing provider assertions."""
+    from nutrium import mini_recognition, worker
+    from nutrium.storage import Job
+
+    with factory() as db:
+        owner, key = db.execute(
+            select(Job.owner, Job.id).where(Job.kind == "mini_food", Job.status == "ready")
+        ).one()
+    kind, attempt = worker.claim(factory, SETTINGS, key, owner)
+    assert kind == "mini_food"
+    mini_recognition.run(factory, SETTINGS, owner, key, attempt)
+    return owner, key
+
+
 def test_worker_recognition_preview_and_one_charge(factory, monkeypatch):
     from pydantic import SecretStr
 
     from nutrium import mini_recognition
     from nutrium.integrations import Outcome
     from nutrium.recognition import MiniFoodRecognition
-    from nutrium.storage import Job
-    from nutrium.worker import claim
 
     monkeypatch.setattr(SETTINGS, "polza_key", SecretStr("mock-only"))
     c = Client(factory)
@@ -561,9 +574,6 @@ def test_worker_recognition_preview_and_one_charge(factory, monkeypatch):
     draft = c.send("recognize", {"text": "Тестовое блюдо"})
     assert draft["processing"]
     assert c.send("diary")["total"]["kcal"] == 0
-    with factory() as db:
-        job = db.scalar(select(Job).where(Job.kind == "mini_food"))
-        owner, key = job.owner, job.id
 
     def fake_provider(settings, category, payload, image=None):
         assert category == "mini_food"
@@ -584,8 +594,7 @@ def test_worker_recognition_preview_and_one_charge(factory, monkeypatch):
         )
 
     monkeypatch.setattr(mini_recognition, "polza", fake_provider)
-    assert claim(factory, SETTINGS, key, owner) == "mini_food"
-    mini_recognition.run(factory, SETTINGS, owner, key)
+    run_food_job(factory)
     reviewed = c.send("drafts")[0]
     assert not reviewed["processing"]
     assert reviewed["items"][0]["actual"]["kcal"] == 320
@@ -743,7 +752,7 @@ def test_profile_review_interrupts_pending_recognition_without_losing_draft(fact
     with factory() as db:
         job = db.scalar(select(Job).where(Job.kind == "mini_food"))
         key, owner = job.id, job.owner
-    assert claim(factory, SETTINGS, key, owner) == "mini_food"
+    assert claim(factory, SETTINGS, key, owner) == ("mini_food", 1)
     c.send(
         "profile_birth_correct",
         {
@@ -944,8 +953,6 @@ def test_partial_recognition_preserves_unresolved_and_workflow(factory, monkeypa
     from nutrium import mini_recognition
     from nutrium.integrations import Outcome
     from nutrium.recognition import MiniFoodRecognition
-    from nutrium.storage import Job
-    from nutrium.worker import claim
 
     monkeypatch.setattr(SETTINGS, "polza_key", SecretStr("mock-only"))
     c = Client(factory)
@@ -971,14 +978,7 @@ def test_partial_recognition_preserves_unresolved_and_workflow(factory, monkeypa
         lambda *args, **kwargs: Outcome(next(responses), {"result": "ok", "cost_rub": 0}),
     )
 
-    def run_job():
-        with factory() as db:
-            job = db.scalar(select(Job).where(Job.kind == "mini_food", Job.status == "ready"))
-            owner, key = job.owner, job.id
-        assert claim(factory, SETTINGS, key, owner) == "mini_food"
-        mini_recognition.run(factory, SETTINGS, owner, key)
-
-    run_job()
+    run_food_job(factory)
     drafts = c.send("drafts")
     assert len(drafts) == 2
     ready = next(d for d in drafts if d["items"])
@@ -998,11 +998,11 @@ def test_partial_recognition_preserves_unresolved_and_workflow(factory, monkeypa
     assert c.send("diary")["total"]["kcal"] == 320
     assert c.send("drafts")[0]["id"] == unresolved["id"]
     c.send("recognize", {"id": unresolved["id"], "version": unresolved["version"], "text": "100 г"})
-    run_job()
+    run_food_job(factory)
     failed = c.send("drafts")[0]
     assert failed["retry_available"] and failed["question"]
     c.send("recognize", {"id": failed["id"], "version": failed["version"], "retry": True})
-    run_job()
+    run_food_job(factory)
     reviewed = c.send("drafts")[0]
     c.send("confirm_food", {k: reviewed[k] for k in ("id", "version", "items")})
     assert c.send("diary")["total"]["kcal"] == 640
@@ -1023,8 +1023,7 @@ def test_combined_capture_normalization_failure_retry_and_cancel(factory, monkey
     from nutrium import mini_recognition
     from nutrium.integrations import Outcome
     from nutrium.recognition import MiniFoodRecognition
-    from nutrium.storage import Draft, Job
-    from nutrium.worker import claim
+    from nutrium.storage import Draft
 
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         pytest.skip("ffmpeg and ffprobe are needed for actual audio normalization")
@@ -1088,21 +1087,14 @@ def test_combined_capture_normalization_failure_retry_and_cancel(factory, monkey
 
     monkeypatch.setattr(mini_recognition, "polza", recognize)
 
-    def run_job():
-        with factory() as db:
-            job = db.scalar(select(Job).where(Job.kind == "mini_food", Job.status == "ready"))
-            owner, key = job.owner, job.id
-        assert claim(factory, SETTINGS, key, owner) == "mini_food"
-        mini_recognition.run(factory, SETTINGS, owner, key)
-
-    run_job()
+    run_food_job(factory)
     failed = c.send("drafts")[0]
     assert failed["retry_available"] and failed["error"]
     with factory() as db:
         assert db.get(Draft, failed["id"]).data["media"]
         assert db.scalar(select(Record).where(Record.kind == "quota")).data["state"] == "released"
     c.send("recognize", {"id": failed["id"], "version": failed["version"], "retry": True})
-    run_job()
+    run_food_job(factory)
     reviewed = c.send("drafts")[0]
     assert reviewed["items"][0]["actual"]["kcal"] == 320
     assert c.send("diary")["total"]["kcal"] == 0
@@ -1120,8 +1112,7 @@ def test_mini_cancel_during_provider_call_does_not_resurrect(factory, monkeypatc
     from nutrium import mini_recognition
     from nutrium.integrations import Outcome
     from nutrium.recognition import MiniFoodRecognition
-    from nutrium.storage import Draft, Job
-    from nutrium.worker import claim
+    from nutrium.storage import Draft
 
     monkeypatch.setattr(SETTINGS, "polza_key", SecretStr("mock-only"))
     c = Client(factory)
@@ -1137,17 +1128,51 @@ def test_mini_cancel_during_provider_call_does_not_resurrect(factory, monkeypatc
         )
 
     monkeypatch.setattr(mini_recognition, "polza", late_provider)
-    with factory() as db:
-        job = db.scalar(select(Job).where(Job.kind == "mini_food"))
-        owner, key = job.owner, job.id
-    assert claim(factory, SETTINGS, key, owner) == "mini_food"
-    mini_recognition.run(factory, SETTINGS, owner, key)
+    run_food_job(factory)
     assert not c.send("drafts")
     assert c.send("diary")["total"]["kcal"] == 0
     with factory() as db:
         assert db.get(Draft, draft["id"]).state == "canceled"
         assert not db.get(Draft, draft["id"]).data
         assert db.scalar(select(Record).where(Record.kind == "quota")).data["state"] == "released"
+
+
+def test_late_recognition_failure_leaves_the_new_worker_in_charge(factory, monkeypatch):
+    from pydantic import SecretStr
+
+    from nutrium import mini_recognition, worker
+    from nutrium.storage import Job
+
+    monkeypatch.setattr(SETTINGS, "polza_key", SecretStr("mock-only"))
+    c = Client(factory)
+    c.enroll()
+    c.send("recognize", {"text": "Тестовое блюдо"})
+    with factory() as db:
+        job = db.scalar(select(Job).where(Job.kind == "mini_food"))
+        owner, key = job.owner, job.id
+
+    def late_failure(*args, **kwargs):
+        # A second consumer takes over at lease expiry while the first is in flight.
+        with factory() as db:
+            due = db.get(Job, key).due
+        monkeypatch.setattr(worker, "now", lambda: due)
+        worker.claim(factory, SETTINGS, key, owner)
+        raise RuntimeError("Late provider failure")
+
+    monkeypatch.setattr(mini_recognition, "polza", late_failure)
+    asyncio.run(worker.run_job(factory, SETTINGS, None, key, owner))
+    # A delayed start with the expired claim must also leave attempt 2 untouched.
+    mini_recognition.run(factory, SETTINGS, owner, key, 1)
+    with factory() as db:
+        job = db.get(Job, key)
+        assert job.attempts == 2
+        assert job.status == "running"
+        assert job.due == worker.now() + worker.LEASE
+    assert c.send("drafts")[0]["processing"]
+    worker.crash_job(factory, SETTINGS, owner, key, 2)
+    with factory() as db:
+        job = db.get(Job, key)
+        assert job.status == "ready" and job.due == worker.now() + timedelta(seconds=4)
 
 
 def test_abandoned_mini_draft_expiry_clears_input(factory, monkeypatch):
@@ -1291,8 +1316,6 @@ def test_partial_provider_schema_and_selected_correction(factory, monkeypatch):
     from nutrium import mini_recognition
     from nutrium.integrations import Outcome
     from nutrium.recognition import parse_mini_food
-    from nutrium.storage import Job
-    from nutrium.worker import claim
 
     monkeypatch.setattr(SETTINGS, "polza_key", SecretStr("mock-only"))
     c = Client(factory)
@@ -1331,14 +1354,7 @@ def test_partial_provider_schema_and_selected_correction(factory, monkeypatch):
 
     monkeypatch.setattr(mini_recognition, "polza", provider)
 
-    def run_job():
-        with factory() as db:
-            job = db.scalar(select(Job).where(Job.kind == "mini_food", Job.status == "ready"))
-            owner, key = job.owner, job.id
-        assert claim(factory, SETTINGS, key, owner) == "mini_food"
-        mini_recognition.run(factory, SETTINGS, owner, key)
-
-    run_job()
+    run_food_job(factory)
     drafts = c.send("drafts")
     assert len(drafts) == 3
     a = next(d for d in drafts if d.get("candidate_hint") == "Овсянка")
@@ -1347,19 +1363,19 @@ def test_partial_provider_schema_and_selected_correction(factory, monkeypatch):
     assert unresolved["candidate_hint"] == "Неизвестный продукт"
     c.send("recognize", {**refs(a)[0], "text": "Исправь порцию"})
     c.send("recognize", {**refs(b)[0], "text": "Параллельное уточнение"}, status=400)
-    run_job()
+    run_food_job(factory)
     failed = next(d for d in c.send("drafts") if d["id"] == a["id"])
     assert failed["error"] and failed["items"] == a["items"]
     assert sent[-1]["source_text"] == source and sent[-1]["selected_candidate"] == "Овсянка"
     c.send("recognize", {**refs(failed)[0], "retry": True})
-    run_job()
+    run_food_job(factory)
     fixed = next(d for d in c.send("drafts") if d["id"] == a["id"])
     assert fixed["items"][0]["actual"]["kcal"] == 160
     assert next(d for d in c.send("drafts") if d["id"] == b["id"]) == b
     c.send("food_review_save", {"groups": refs(fixed, b)})
     assert c.send("diary")["total"]["kcal"] == 480
     c.send("recognize", {**refs(unresolved)[0], "text": "Уточнение"})
-    run_job()
+    run_food_job(factory)
     assert sent[-1]["selected_candidate"] == unresolved["candidate_hint"]
     final = c.send("drafts")[0]
     c.send("confirm_food", {**refs(final)[0], "items": final["items"]})
@@ -1375,8 +1391,6 @@ def test_conflicting_label_preserves_known_basis_and_other_candidate(factory, mo
     from nutrium import mini_recognition
     from nutrium.integrations import Outcome
     from nutrium.recognition import MiniFoodRecognition
-    from nutrium.storage import Job
-    from nutrium.worker import claim
 
     monkeypatch.setattr(SETTINGS, "polza_key", SecretStr("mock-only"))
     c = Client(factory)
@@ -1416,25 +1430,18 @@ def test_conflicting_label_preserves_known_basis_and_other_candidate(factory, mo
         ),
     )
 
-    def run_job():
-        with factory() as db:
-            job = db.scalar(select(Job).where(Job.kind == "mini_food", Job.status == "ready"))
-            owner, key = job.owner, job.id
-        assert claim(factory, SETTINGS, key, owner) == "mini_food"
-        mini_recognition.run(factory, SETTINGS, owner, key)
-
     c.send("recognize", {"text": "Творог и другое блюдо"})
-    run_job()
+    run_food_job(factory)
     drafts = c.send("drafts")
     pending = next(d for d in drafts if d.get("pending"))
     ready = next(d for d in drafts if d["items"])
     c.send("recognize", {**refs(pending)[0], "text": "150 г"})
-    run_job()
+    run_food_job(factory)
     failed = next(d for d in c.send("drafts") if d["id"] == pending["id"])
     assert failed["error"] and failed["pending"] == pending["pending"]
     assert next(d for d in c.send("drafts") if d["id"] == ready["id"]) == ready
     c.send("recognize", {**refs(failed)[0], "retry": True})
-    run_job()
+    run_food_job(factory)
     corrected = next(d for d in c.send("drafts") if d["id"] == pending["id"])
     assert corrected["items"][0]["actual"] == {"kcal": 180, "protein": 22.5, "fat": 7.5, "carbs": 6}
     assert corrected["label_source"]["nutrition"]["kcal"] == 120
@@ -1558,8 +1565,9 @@ def test_round_one_voice_transcript_is_editable_before_recognition(factory, monk
     assert c.send("voice_status", job) == {"status": "processing"}
     with factory() as db:
         owner = db.get(Job, job["id"]).owner
-    assert claim(factory, SETTINGS, job["id"], owner) == "mini_voice"
-    mini_recognition.run_voice(factory, SETTINGS, owner, job["id"])
+    kind, attempt = claim(factory, SETTINGS, job["id"], owner)
+    assert kind == "mini_voice"
+    mini_recognition.run_voice(factory, SETTINGS, owner, job["id"], attempt)
     assert c.send("voice_status", job) == {"status": "done", "text": "Сто граммов"}
     assert c.send("bootstrap")["quota"]["remaining"] == initial
     assert c.send("diary")["total"]["kcal"] == 0
@@ -2238,7 +2246,7 @@ def test_clear_diary_preserves_only_unsent_survey_notices(
     monkeypatch.setattr("nutrium.worker.now", lambda: evening)
     for key in (first_id, daily_id):
         assert claim(factory, settings, key, owner) == (
-            "mini_survey_notice" if key in expected else None
+            ("mini_survey_notice", 1) if key in expected else None
         )
         asyncio.run(
             notify(

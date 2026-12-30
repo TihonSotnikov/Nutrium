@@ -108,7 +108,7 @@ def delivery_record(app, job, status):
         row.data = {**row.data, "delivery": status, "delivered": status == "delivered"}
 
 
-def claim(factory, settings, key, owner):
+def claim(factory, settings, key, owner) -> tuple[str, int] | None:
     with factory.begin() as db:
         app = Diary.open(db, settings, owner, now())
         job = db.get(Job, key)
@@ -147,14 +147,22 @@ def claim(factory, settings, key, owner):
         job.status = "sending" if job.kind in DELIVERY_KINDS else "running"
         job.attempts += 1
         job.due = app.now + LEASE
-        return job.kind
+        return job.kind, job.attempts
 
 
-def crash_job(factory, settings, owner, key):
+def crash_job(factory, settings, owner, key, attempt):
     with factory.begin() as db:
         app = Diary.open(db, settings, owner, now())
         job = db.get(Job, key)
-        if not app or not job or job.owner != owner or job.status not in ("running", "sending"):
+        # A long provider call can fail after another consumer reclaimed the job.
+        if (
+            not app
+            or not job
+            or job.owner != owner
+            or job.generation != app.account.generation
+            or job.attempts != attempt
+            or job.status not in ("running", "sending")
+        ):
             return
         if job.status == "sending":
             delivery_record(app, job, "uncertain")
@@ -169,7 +177,7 @@ def crash_job(factory, settings, owner, key):
                 fail(
                     app,
                     job,
-                    current(app, job, job.attempts),
+                    current(app, job, attempt),
                     "Не удалось завершить распознавание. Попробуйте снова.",
                 )
             elif job.kind == "mini_voice":
@@ -182,8 +190,12 @@ def crash_job(factory, settings, owner, key):
 
 
 async def run_job(factory, settings, bot, key, owner):
+    attempt = None
     try:
-        kind = await asyncio.to_thread(claim, factory, settings, key, owner)
+        claimed = await asyncio.to_thread(claim, factory, settings, key, owner)
+        if not claimed:
+            return
+        kind, attempt = claimed
         if kind in DELIVERY_KINDS:
             from nutrium.telegram import notify
 
@@ -191,14 +203,15 @@ async def run_job(factory, settings, bot, key, owner):
         elif kind == "mini_voice":
             from nutrium.mini_recognition import run_voice
 
-            await asyncio.to_thread(run_voice, factory, settings, owner, key)
+            await asyncio.to_thread(run_voice, factory, settings, owner, key, attempt)
         elif kind == "mini_food":
             from nutrium.mini_recognition import run as run_mini_food
 
-            await asyncio.to_thread(run_mini_food, factory, settings, owner, key)
+            await asyncio.to_thread(run_mini_food, factory, settings, owner, key, attempt)
     except Exception as error:  # noqa: BLE001 - keep independent jobs recoverable
         log.error("Job failed (%s)", type(error).__name__)
-        await asyncio.to_thread(crash_job, factory, settings, owner, key)
+        if attempt is not None:
+            await asyncio.to_thread(crash_job, factory, settings, owner, key, attempt)
 
 
 async def consume(factory, settings, bot, *, delivery):

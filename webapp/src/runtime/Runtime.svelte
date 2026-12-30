@@ -96,18 +96,18 @@
  let portionAmount=writable<string>('');
  let reviewAmounts=writable<Record<string, string>>({});
  let recoveryLocal=writable<LocalFoodDraft | null>(null);let recoveryGroups=writable<Draft[]>([]);let recoveryLoaded=false;
- let draftWrite:Promise<void>=Promise.resolve();
  let storedDraftKey='';
+ // Viewing or editing an existing entry or template never owns the recoverable capture.
+ function ownsCaptureDraft(){return !$templateMode&&!$viewedEntry&&!$editingMeal;}
  function saveLocalFoodDraft(mode:Screen,active:Draft|null,foodItems:Food[],text:string,attachments:typeof $photos,extra:string,day:string|undefined,meal:string,started:Date,isManual:boolean,date:string,amounts:Record<string,string>,groups:Draft[],editor:boolean,editorIndex:number,editorBefore:Food|null){
-   if(!recoveryLoaded||!storedDraftKey||!['capture','review'].includes(mode)||$templateMode||$viewedEntry||$editingMeal)return;
-   if(mode==='capture'&&!text.trim()&&!attachments.length&&!active){const key=storedDraftKey;draftWrite=draftWrite.then(()=>clearFoodDraft(key));return;}
+   if(!recoveryLoaded||!storedDraftKey||!['capture','review'].includes(mode)||!ownsCaptureDraft())return;
+   if(mode==='capture'&&!text.trim()&&!attachments.length&&!active){void clearFoodDraft(storedDraftKey);return;}
    if(mode==='review'&&!active&&!isManual)return;
-   if(mode==='review'&&emptyManual(foodItems,isManual,$templateMode,$viewedEntry,active,groups,amounts,extra,date)){const key=storedDraftKey;draftWrite=draftWrite.then(()=>clearFoodDraft(key));return;}
-   const key=storedDraftKey;
+   if(mode==='review'&&emptyManual(foodItems,isManual,$templateMode,$viewedEntry,active,groups,amounts,extra,date)){void clearFoodDraft(storedDraftKey);return;}
    const data:LocalFoodDraft={savedAt:Date.now(),mode:mode as 'capture'|'review',text,photos:attachments.map(p=>p.file),correction:extra,day,meal,started:started.getTime(),items:structuredClone(foodItems),manual:isManual,group:active?{id:active.id,version:active.version}:undefined,reviewDate:date,editor,editorIndex,editorBefore:structuredClone(editorBefore),amounts:structuredClone(amounts),groupVersions:Object.fromEntries(groups.map(g=>[g.id,g.version]))};
-   draftWrite=draftWrite.then(()=>writeFoodDraft(key,data));
+   void writeFoodDraft(storedDraftKey,data);
  }
- function forgetLocalFoodDraft(){const key=storedDraftKey;$recoveryLocal=null;$recoveryGroups=[];draftWrite=draftWrite.then(()=>clearFoodDraft(key));return draftWrite;}
+ function forgetLocalFoodDraft(){$recoveryLocal=null;$recoveryGroups=[];return clearFoodDraft(storedDraftKey);}
  $: if(recoveryLoaded&&$boot?.profile)saveLocalFoodDraft($screen,$activeDraft,$items,$inputText,$photos,$correction,$captureDay,$mealOverride,manualStarted,$manual,reviewDate,$reviewAmounts,$reviewGroups,$valueEditor,$valueIndex,valueBefore);
  const recoverableFood=(drafts:Draft[])=>drafts.filter(d=>d.kind==='food'&&d.state==='open'&&!d.template);
  function compatibleLocalFood(local:LocalFoodDraft,groups:Draft[]){
@@ -126,7 +126,8 @@
    const drafts=await api<Draft[]>('drafts');
    for(const draft of drafts.filter(d=>d.kind==='food'&&d.state==='open'&&d.template))await api('draft_cancel',{id:draft.id,version:draft.version});
    $recoveryGroups=recoverableFood(drafts);
-   if(recovered?.committed&&['food_review_save','confirm_food','abandon_food'].includes(recovered.action||'')&&!$recoveryGroups.length)$recoveryLocal=null;
+   // confirm_food saves an edit to a confirmed entry, independent of this capture.
+   if(recovered?.committed&&['food_review_save','abandon_food'].includes(recovered.action||'')&&!$recoveryGroups.length)$recoveryLocal=null;
    // Never apply local edits or metadata to a newer or already closed server draft.
    if($recoveryLocal&&!compatibleLocalFood($recoveryLocal,$recoveryGroups))await discardStaleLocalFood();
    if($recoveryLocal?.mode==='review'&&!$recoveryLocal.group&&!$recoveryLocal.manual)$recoveryLocal=null;
@@ -232,19 +233,24 @@
  async function answerOffer(id:string,accept:boolean){await api('offer_answer',{id,accept});offers=offers.filter(offer=>offer.id!==id);offers=await api('offers');if(accept)notify('Блюдо сохранено');}
  async function dismissUpdate(){await api('update_seen');boot.update(b=>b?{...b,show_update:false,show_meal_update:false}:b);}
  function error(e:unknown){failure.set(e instanceof Error?e.message:'Не удалось выполнить действие.');}
- async function showDraft(draft:Draft){
+ async function showDraft(draft:Draft,snapshot?:Draft[]){
    const request=++reviewRequest;clearTimeout(pollTimer);
    if(get(screen)!=='review'){$reviewGroups=[draft];reviewOrigin=draft.origin_day||(get(screen)==='capture'?$captureDay:get(currentDay)?.id);}
    applyDraft(draft);$reviewLoading=true;
    if(get(screen)!=='review')navigate('review');
    try{
-     const ds=await api<Draft[]>('drafts');
+     const ds=snapshot??await api<Draft[]>('drafts');
      if(request!==reviewRequest||get(screen)!=='review')return;
      $reviewGroups=ds.filter(d=>d.kind===draft.kind&&(draft.kind!=='edit'||d.id===draft.id));
      const current=$reviewGroups.find(d=>d.id===draft.id);
      if(!current){if($reviewGroups[0])applyDraft($reviewGroups[0]);else {await finishReview(reviewOrigin,false);return;}}
      else applyDraft(current);
      if(get(activeDraft)?.processing)poll();else if(get(activeDraft))finishRecognition(get(activeDraft)!);
+   }catch(e){
+     // An accepted recognition is still running if the first status read fails.
+     if(!(e instanceof UncertainOperationError)||!get(activeDraft)?.processing)throw e;
+     if(request!==reviewRequest||get(screen)!=='review')return;
+     poll();
    }finally{if(request===reviewRequest)$reviewLoading=false;}
  }
  async function syncClock(b:Bootstrap){
@@ -566,8 +572,10 @@
    $mealOverride='';manualStarted=new Date();captureRoot="diary";$templateMode=false;$editingMeal=null;$viewedEntry=e;$originalFood=canonicalBasis(e.data);$items=[structuredClone($originalFood)];$reviewGroups=[];activeDraft.set(null);$manual=true;$valueEditor=false;reviewOrigin=get(currentDay)?.id;navigate('review');
  }
  async function deleteEntry(e:Entry){
-   await api('entry_delete_now',{id:e.id,version:e.version});
-   await finishReview(get(currentDay)?.id,false,true);notify('Запись удалена');
+   const edit=get(activeDraft);
+   if(edit?.kind==='edit')await api('entry_delete_edit',{id:edit.id,version:edit.version});
+   else await api('entry_delete_now',{id:e.id,version:e.version});
+   await finishReview(get(currentDay)?.id,false);notify('Запись удалена');
  }
 
  async function saveEditedMeal(){
@@ -618,20 +626,37 @@
        if(request!==reviewRequest||!['review','capture'].includes(get(screen))||get(activeDraft)?.id!==id)return;
        $reviewGroups=drafts.filter(d=>get(activeDraft)?.kind==='edit'?d.id===id:d.kind==='food');
        const draft=$reviewGroups.find(d=>d.id===id);
-       if(!draft){if($reviewGroups[0])await showDraft($reviewGroups[0]);else{await finishReview(reviewOrigin,false);notify('Запись больше недоступна.');}return;}
-       if(!draft.processing&&get(screen)==='capture'){await showDraft(draft);return;}applyDraft(draft);finishRecognition(draft);if(draft.processing)poll();
+       if(!draft){if($reviewGroups[0])await showDraft($reviewGroups[0],drafts);else{await finishReview(reviewOrigin,false);notify('Запись больше недоступна.');}return;}
+       if(!draft.processing&&get(screen)==='capture'){await showDraft(draft,drafts);return;}
+       applyDraft(draft);finishRecognition(draft);if(draft.processing)poll();
      }catch(e){if(request===reviewRequest&&['review','capture'].includes(get(screen))){if(!(e instanceof UncertainOperationError))error(e);if(get(activeDraft)?.processing)poll();}}
    },1400);
  }
+ function resetReview(){
+   resetCapture();activeDraft.set(null);
+   $items=[];$reviewGroups=[];reviewDate='';$reviewLoading=false;ambiguousGroup=null;
+   $viewedEntry=null;$originalFood=null;$valueEditor=false;valueBefore=null;
+ }
  async function leaveReview(forceAbandon=false){
    ++reviewRequest;clearTimeout(pollTimer);
-   if(forceAbandon||get(activeDraft)||$reviewGroups.length){
+   const active=get(activeDraft);
+   if($viewedEntry){
+     // Only the edit belongs to this screen. A pending recognition may have
+     // advanced its version while we were waiting for cancellation.
+     if(active?.kind==='edit'){
+       const edit=forceAbandon||active.processing
+         ?(await api<Draft[]>('drafts')).find(d=>d.id===active.id)
+         :active;
+       if(edit)await api('draft_cancel',{id:edit.id,version:edit.version});
+     }
+   }else if(forceAbandon||active||$reviewGroups.length){
      const groups=recoverableFood($reviewGroups);
-     await api('abandon_food',!forceAbandon&&!$templateMode&&groups.length&&!groups.some(d=>d.processing)?{groups:groups.map(d=>({id:d.id,version:d.version}))}:{});
+     const checkVersions=!forceAbandon&&!active?.processing&&!$templateMode&&groups.length&&!groups.some(d=>d.processing);
+     await api('abandon_food',checkVersions?{groups:groups.map(d=>({id:d.id,version:d.version}))}:{});
    }
-   if(!$templateMode){recoveryLoaded=false;await forgetLocalFoodDraft();}
+   if(ownsCaptureDraft()){recoveryLoaded=false;await forgetLocalFoodDraft();}
    if($templateMode)await refreshMealsInPlace();
-   resetCapture();activeDraft.set(null);$items=[];$reviewGroups=[];reviewDate='';$manual=false;$viewedEntry=null;$originalFood=null;$valueEditor=false;valueBefore=null;$reviewLoading=false;ambiguousGroup=null;
+   resetReview();
    if($templateMode){
      $templateMode=false;$editingMeal=null;$mealEditor=null;
      if(suspendedCapture){
@@ -644,7 +669,7 @@
        while(get(screen)!=='meal'&&get(stack).includes('meal'))back();
        if(get(screen)!=='meal'){navigate('diary',true);navigate('meal');}
      }
-   }else navigate(captureRoot==='stats'&&!$viewedEntry?'stats':'diary',true);
+   }else navigate(captureRoot==='stats'?'stats':'diary',true);
    recoveryLoaded=true;
  }
  function emptyManual(values:Food[],isManual:boolean,template:boolean,existing:Entry|null,draft:Draft|null,groups:Draft[],amounts:Record<string,string>,extra:string,date:string){
@@ -754,11 +779,17 @@
      await showDraft(result);
    }else if($items.length>1){combine();if(get(activeDraft))await persistReview(true);}
  }
- async function finishReview(destination?:string,saved=true,isolated=false){
-   if(!saved&&(get(activeDraft)||$reviewGroups.length))await api('abandon_food');
+ async function finishReview(destination?:string,saved=true){
    ++reviewRequest;clearTimeout(pollTimer);
-   recoveryLoaded=false;await forgetLocalFoodDraft();
-   try{await refresh(destination||$currentDay?.id);}finally{$captureDay=undefined;navigate('diary',true);activeDraft.set(null);$items=[];resetCapture();reviewDate='';$manual=false;$reviewGroups=[];$viewedEntry=null;$originalFood=null;$valueEditor=false;valueBefore=null;$reviewLoading=false;ambiguousGroup=null;recoveryLoaded=true;}if(saved)notify('Запись сохранена');offers=await api('offers');
+   recoveryLoaded=false;
+   if(ownsCaptureDraft())await forgetLocalFoodDraft();
+   try{await refresh(destination||$currentDay?.id);}
+   finally{
+     $captureDay=undefined;navigate('diary',true);
+     resetReview();recoveryLoaded=true;
+   }
+   if(saved)notify('Запись сохранена');
+   offers=await api('offers');
  }
  async function confirmFood(){
    await flushReviewAmounts();
@@ -785,7 +816,7 @@
      if($correction.trim()||audio||$photos.length||$recording||$transcribing)throw new Error('Сначала отправьте или удалите уточнение.');
      if(!validItems($items))throw new Error('Заполните блюдо.');
      const result=await api<{day:string}>('confirm_food',{items:$items,id:draft.id,version:draft.version,...(reviewDate?{day:reviewDate}:{}),...($mealChanged?{meal_id:$mealOverride}:{})});
-     await finishReview(result.day,true,true);return;
+     await finishReview(result.day);return;
    }
    const chosenMeal=$mealOverride||($manual?$selection:'');
    if($manual){await stageManual();draft=get(activeDraft);}
@@ -1617,7 +1648,7 @@
 
  function askClearDiary(){$confirmAction={title:'Очистить дневник?',label:'Очистить',destructive:true,description:'Будут удалены записи еды и веса, незавершённые операции, история наблюдений и отчётов. Профиль, рост, настройки, блюда и доступ сохранятся. Nutrium может пересчитать автоматические цели питания.',run:async()=>{await api('clear',{confirm:true});const b=await refresh();await loadFoodRecovery(b,null);navigate('diary',true);}};}
 
- function askDeleteAccount(){$confirmAction={title:'Удалить аккаунт?',label:'Удалить',destructive:true,description:'Все данные аккаунта в Nutrium будут удалены. Это действие нельзя отменить.',run:async()=>{const key=draftStorageKey();await api('delete_account',{confirm:true});draftWrite=draftWrite.then(()=>clearFoodDraft(key));await draftWrite;boot.set(null);currentDay.set(null);activeDraft.set(null);screen.set('error');$accountDeleted=true;}};}
+ function askDeleteAccount(){$confirmAction={title:'Удалить аккаунт?',label:'Удалить',destructive:true,description:'Все данные аккаунта в Nutrium будут удалены. Это действие нельзя отменить.',run:async()=>{const key=draftStorageKey();await api('delete_account',{confirm:true});await clearFoodDraft(key);boot.set(null);currentDay.set(null);activeDraft.set(null);screen.set('error');$accountDeleted=true;}};}
 
  function answerHeightReview(answer:'unchanged'|'skip'){return perform(async()=>{await api('height_review',{answer});await refresh($currentDay?.id);});}
  async function answerCompleteness(status:'complete'|'incomplete'){

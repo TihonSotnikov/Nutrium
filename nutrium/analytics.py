@@ -1,6 +1,6 @@
 """Read models for nutrition statistics, independent of presentation."""
 
-from bisect import bisect_left, bisect_right
+from bisect import bisect_left
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from itertools import pairwise
@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 
 from nutrium.domain import METRICS, DailyFact, RuleError, boundary, diary_label
-from nutrium.storage import Day, Entry, Record, TargetVersion, TimeSetting
+from nutrium.storage import Day, Entry, Record, TargetVersion
 
 MEASUREMENTS = ("weight", "height")
 
@@ -89,10 +89,6 @@ def history_series(
         # Older actual history remains available to horizontal panning.
         remaining = minimum + lookback - 1 if minimum else None
 
-    configs = app.db.scalars(
-        select(TimeSetting).where(TimeSetting.owner == app.owner).order_by(TimeSetting.effective)
-    ).all()
-    effective = [config.effective for config in configs]
     dates = [(current.start, current.label)]
     while not period or remaining is None or remaining > 0:
         instant = dates[-1][0] - timedelta(microseconds=1)
@@ -100,7 +96,7 @@ def history_series(
             break
         if instant < lower and (remaining is None or remaining <= 0):
             break
-        config = configs[bisect_right(effective, instant) - 1]
+        config = app.config_at(instant)
         label = diary_label(instant, config.minute, config.zone)
         start = max(config.effective, boundary(label, config.minute, config.zone))
         dates.append((start, label.isoformat()))
@@ -199,7 +195,7 @@ def history_series(
                     entries,
                     start,
                     dates[i + 1][0] if i + 1 < len(dates) else current_end,
-                    ZoneInfo(configs[bisect_right(effective, start) - 1].zone),
+                    ZoneInfo(app.config_at(start).zone),
                 )
                 if intraday
                 else None,
