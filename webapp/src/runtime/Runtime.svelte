@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {portionInput, portionText, reviewPortion, withPortion} from './portion';
  import type {RendererRuntime,VoiceControlPort,MealSettingsPort,AdminPanelPort} from './contract';
  import {createAppearanceHost,designIds,type DesignId,type SwitchResult,type RendererId,type RendererDefinition,type RendererRegistry} from './appearance';
  import {neutralMotion,reducedMotion,animateSurface,gestureThresholds,captureScreen,type ScreenPreview} from '../motion/foundation';
@@ -11,7 +12,7 @@
  import {beforeUpdate,onMount,setContext,tick} from 'svelte';
  import {get, writable, readonly} from 'svelte/store';
  import {privacyOnly,activeDraft,ambiguous,api,connectionWaiting,recognitionWaiting,recognitionInterrupted,stopRecognitionWaiting,draftStorageKey,sessionEpoch,sessionVersion,checkSession,UncertainOperationError,recoverOperation,back,blankFood,canonicalBasis,boot,busy,currentDay,failure,fileBase64,navigate,number,perform,refresh,round,nutritionDisplay,fullDate,screen,selectDay,stack,telegram,total,type Bootstrap,type Diary,type Day,type Draft,type Entry,type Food,type HistoryPoint,type Meal,type Screen} from './state';
- import {goals,labels,metrics,survey,units} from './copy';
+ import {goals,labels,metrics,survey} from './copy';
  import {SURVEY_CONFLICT} from './weekly-survey';
  import {captureDiagnostics,technicalEvent,telegramDeviceDetails,type FeedbackDiagnostics} from './diagnostics';
  import {createReleaseUpdater} from './release-update';
@@ -158,7 +159,7 @@
    if(local?.amounts)$reviewAmounts=Object.fromEntries(Object.entries(local.amounts).filter(([k])=>k.startsWith('local:')&&!group||$recoveryGroups.some(g=>k.startsWith(g.id+':')&&local?.groupVersions?.[g.id]===g.version)||$reviewGroups.some(g=>k.startsWith(g.id+':')&&local?.groupVersions?.[g.id]===g.version)));
    $mealOverride=local?.meal||'';manualStarted=local?new Date(local.started):new Date();$recoveryLocal=null;$recoveryGroups=[];}catch(e){if(epoch===sessionVersion()){++reviewRequest;clearTimeout(pollTimer);resetCapture();activeDraft.set(null);$reviewGroups=[];$recoveryLocal=local;$recoveryGroups=savedGroups;navigate('diary',true);}throw e;}finally{if(epoch===sessionVersion())recoveryLoaded=true;}
  }
- $: $reviewFoods=$reviewGroups.length?$reviewGroups.flatMap(g=>(g.id===$activeDraft?.id?$items:editableItems(g)).map((f,i)=>displayReviewFood(f,g,i,$reviewAmounts))):$items.map((f,i)=>displayReviewFood(f,null,i,$reviewAmounts));
+ $: $reviewFoods=$reviewGroups.length?$reviewGroups.flatMap(g=>(g.id===$activeDraft?.id?$items:editableItems(g)).map((f,i)=>reviewPortion(f,g,i,$reviewAmounts).shown)):$items.map((f,i)=>reviewPortion(f,null,i,$reviewAmounts).shown);
  $: $invalidAmounts=Object.keys($reviewAmounts).length>0&&!validItems($reviewFoods);
  $: $reviewTotals=validItems($reviewFoods)?$reviewFoods.reduce((sum,f)=>{const v=total(f);for(const [k] of metrics)sum[k]+=v[k];return sum;},{kcal:0,protein:0,fat:0,carbs:0}):{kcal:0,protein:0,fat:0,carbs:0};
  $: $portionFood=$portionDraft?withPortion($portionDraft.meal.food,$portionAmount):null;
@@ -228,7 +229,10 @@
  function groupName(d:Draft){return d.manual_input?.name||d.items?.map(i=>i.name).join(', ')||d.pending?.name as string||d.candidate_hint||'Неопознанное блюдо';}
  function applyDraft(d:Draft){activeDraft.set(d);$items=editableItems(d);reviewDate='';$manual=false;}
 
- function notify(text:string,isError=false){$toastError=isError;$toast=text;clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>$toast='',6500);}
+ let savedOn:Screen|null=null;
+ $: if(savedOn && savedOn!==$screen){clearTimeout(toastTimer);$toast='';savedOn=null;}
+ function notifyFoodSaved(){notify('Запись сохранена');savedOn=$screen;}
+ function notify(text:string,isError=false){savedOn=null;$toastError=isError;$toast=text;clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>$toast='',6500);}
  function dismissOffer(id:string){dismissedOffers=new Set([...dismissedOffers,id]);}
  async function answerOffer(id:string,accept:boolean){await api('offer_answer',{id,accept});offers=offers.filter(offer=>offer.id!==id);offers=await api('offers');if(accept)notify('Блюдо сохранено');}
  async function dismissUpdate(){await api('update_seen');boot.update(b=>b?{...b,show_update:false,show_meal_update:false}:b);}
@@ -506,7 +510,7 @@
  }
  function finishRecognition(d:Draft){
    if($submittedSource?.id!==d.id||d.processing)return;
-   if(d.error){if(!$submittedSource.reported){technicalEvent('recognition',$screen);notify(d.error,true);$submittedSource.reported=true;}if($submittedSource.correction)$correction=$submittedSource.text;}
+   if(d.error){if(d.retry_available!==false&&!$submittedSource.reported){technicalEvent('recognition',$screen);notify(d.error,true);$submittedSource.reported=true;}if($submittedSource.correction)$correction=$submittedSource.text;}
    else {
      if($submittedSource.correction){
        $correction='';
@@ -522,7 +526,7 @@
          for(let i=0;i<Math.min(prev.length,next.length);i++){
            const a=prev[i],b=next[i];
            if(a.name!==b.name)changes.push(b.name);
-           if(a.amount!==b.amount||a.unit!==b.unit)changes.push(round(b.amount)+' '+units[b.unit]);
+           if(a.amount!==b.amount||a.unit!==b.unit||a.item_count!==b.item_count)changes.push(portionText(b));
            for(const [key,label,unit] of metrics){const av=foodTotal(a,key),bv=foodTotal(b,key);if(av!==bv)changes.push(label.toLowerCase()+': '+bv+' '+unit);}
          }
          if(old.day!==g.day)changes.push('дата записи изменена');
@@ -618,19 +622,23 @@
      $retrySourceId=undefined;if(!correctionMode&&draft.processing){activeDraft.set(draft);$reviewGroups=[draft];reviewOrigin=$captureDay;poll();}else await showDraft(draft);
    });
  }
- function poll(){
-   clearTimeout(pollTimer);const request=reviewRequest;const id=get(activeDraft)?.id;
+ function poll(checks=0){
+   clearTimeout(pollTimer);const request=reviewRequest;const draft=get(activeDraft);
+   if(!draft?.processing)return;
+   const {id,version}=draft;
    pollTimer=window.setTimeout(async()=>{
      try{
-       const drafts=await api<Draft[]>('drafts');
+       const drafts=await api<Draft[]|null>('drafts',{waiting_for:{id,version}});
        if(request!==reviewRequest||!['review','capture'].includes(get(screen))||get(activeDraft)?.id!==id)return;
+       if(drafts===null){poll(checks+1);return;}
        $reviewGroups=drafts.filter(d=>get(activeDraft)?.kind==='edit'?d.id===id:d.kind==='food');
        const draft=$reviewGroups.find(d=>d.id===id);
        if(!draft){if($reviewGroups[0])await showDraft($reviewGroups[0],drafts);else{await finishReview(reviewOrigin,false);notify('Запись больше недоступна.');}return;}
        if(!draft.processing&&get(screen)==='capture'){await showDraft(draft,drafts);return;}
        applyDraft(draft);finishRecognition(draft);if(draft.processing)poll();
      }catch(e){if(request===reviewRequest&&['review','capture'].includes(get(screen))){if(!(e instanceof UncertainOperationError))error(e);if(get(activeDraft)?.processing)poll();}}
-   },1400);
+   // Check more often during typical model response times, then back off for slow jobs.
+   },checks>=2&&checks<12?700:1400);
  }
  function resetReview(){
    resetCapture();activeDraft.set(null);
@@ -728,7 +736,9 @@
    $valueEditor=false;valueBefore=null;
  }
  async function excludeValue(group:Draft|null,index:number){
-   const key=reviewAmountKey(group,index);$reviewAmounts=Object.fromEntries(Object.entries($reviewAmounts).filter(([k])=>k!==key));
+   const values=group&&group.id!==get(activeDraft)?.id?editableItems(group):$items;
+   const {key}=reviewPortion(values[index],group,index,$reviewAmounts);
+   $reviewAmounts=Object.fromEntries(Object.entries($reviewAmounts).filter(([k])=>k!==key));
    if(group)await switchGroup(group);applyReviewAmounts();
    if($items.length===1&&$reviewGroups.length<=1){askCancel();return;}
    await excludeItem(index);
@@ -744,15 +754,10 @@
  async function editMissing(group:Draft){
    await switchGroup(group);$items=[pendingFood(group)];$valueIndex=0;valueBefore=null;$valueEditor=true;
  }
- function reviewAmountKey(group:Draft|null,index:number){return (group?.id||'local')+':'+index;}
- function displayReviewFood(food:Food,group:Draft|null,index:number,amounts:Record<string,string>):Food{
-   const raw=amounts[reviewAmountKey(group,index)];
-   return raw===undefined?food:withPortion(food,raw)||{...food,amount:NaN};
- }
  function applyReviewAmounts(){
    const group=$reviewGroups.length?get(activeDraft):null;const prefix=(group?.id||'local')+':';
    if(!Object.keys($reviewAmounts).some(key=>key.startsWith(prefix)))return;
-   const adjusted=$items.map((food,i)=>displayReviewFood(food,group,i,$reviewAmounts));
+   const adjusted=$items.map((food,i)=>reviewPortion(food,group,i,$reviewAmounts).shown);
    if(!validItems(adjusted))throw new Error('Проверьте количество.');
    $items=adjusted;$reviewAmounts=Object.fromEntries(Object.entries($reviewAmounts).filter(([k])=>!k.startsWith(prefix)));
  }
@@ -788,7 +793,7 @@
      $captureDay=undefined;navigate('diary',true);
      resetReview();recoveryLoaded=true;
    }
-   if(saved)notify('Запись сохранена');
+   if(saved)notifyFoodSaved();
    offers=await api('offers');
  }
  async function confirmFood(){
@@ -864,20 +869,10 @@
    await api('meal_delete',{id:meal.id,version:meal.version});
    await leaveReview();offers=await api('offers');notify('Блюдо удалено');
  }
- function withPortion(food:Food,raw:string):Food|null{
-   try{
-     if(!/^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(raw.trim()))return null;
-     const amount=number(raw);
-     if(amount<=0||amount>100000)return null;
-     const adjusted={...food,amount,...(amount!==food.amount?{item_count:null}:{})};
-     if(Object.values(total(adjusted)).some(value=>!Number.isFinite(value)||value<0||value>1000000))return null;
-     return adjusted;
-   }catch{return null;}
- }
  function openMealPortion(meal:RecentFood,recent=false){
    if($busy||$recording||$transcribing)return;
    $portionDraft={meal,recent,day:$mealDay||$currentDay?.id,mealId:$mealPlan?.enabled?($mealOverride||localMeal($mealPlan,$boot?.clock?.zone,manualStarted)):'',scrollTop:$screen==='capture'?$capturePanel?.scrollTop||0:0};
-   $portionAmount=String(meal.food.amount).replace('.',',');
+   $portionAmount=portionInput(meal.food);
    navigate('portion');
  }
  async function returnFromPortion(){
@@ -890,20 +885,20 @@
  async function logMeal(){
    if(!$portionDraft||!$portionFood)return;
    const {meal,day,mealId}=$portionDraft;
-   await api($portionDraft.recent?'entry_repeat_now':'meal_log',{id:meal.id,version:meal.version,amount:$portionFood.amount,day,...(mealId?{meal_id:mealId}:{})});
+   await api($portionDraft.recent?'entry_repeat_now':'meal_log',{id:meal.id,version:meal.version,...($portionFood.item_count?{item_count:$portionFood.item_count}:{amount:$portionFood.amount}),day,...(mealId?{meal_id:mealId}:{})});
    // The write is committed; leave the form before any follow-up reads.
    await returnFromPortion();
    await refresh($currentDay?.id||$mealDay);
    if(get(screen)==='capture')$recentFoods=await api<RecentFood[]>('recent_foods');
    offers=await api('offers');
-   notify('Запись сохранена');
+   notifyFoodSaved();
  }
  async function logRecentFood(food:RecentFood){
    const chosenMeal=$mealOverride||localMeal($mealPlan,$boot?.clock?.zone,manualStarted);
    await api('entry_repeat_now',{id:food.id,version:food.version,day:$captureDay||$currentDay?.id,...($mealPlan?.enabled&&chosenMeal?{meal_id:chosenMeal}:{})});
    await refresh($currentDay?.id);
    $recentFoods=await api<RecentFood[]>('recent_foods');
-   offers=await api('offers');notify('Запись сохранена');
+   offers=await api('offers');notifyFoodSaved();
  }
  async function reviewRecentFood(food:RecentFood){
    const chosenMeal=$mealOverride||localMeal($mealPlan,$boot?.clock?.zone,manualStarted);
@@ -1901,7 +1896,7 @@
     stack: readonly(stack)
   },
   actions:{
-    acceptValue, addFeedbackImages, addPhotos, ageReview, answerCompleteness, answerHeightReview, answerOffer, applyTargetEditor, askCancel, askClearDiary, askCombineReview, askDeleteAccount, askDeleteEntry, askDeleteSavedMeal, askDiscardRecovery, askSettingsConfirm, cancelConfirmation, cancelPendingAction, changeBoundary, changeDayStatus, changeNotification, changeNotificationTime, changeReviewDay, changeWeightDay, changeWeightGap, changeWeightRecording, chooseDay, choosePhoto, clockParts, closeApp, confirmDraft, confirmFood, confirmPendingAction, createReport, createSavedMeal, deferSurvey, discardPausedRecognition, dismissCaptureGesture, dismissOffer, dismissUpdate, openReleaseReport, displayReviewFood, doEntry, editField, editMissing, editReviewAnswer, editSavedMeal, editValue, editableItems, entryChanged, excludeGroup, excludeValue, exportData, finishProfile, finishSurvey, flushSurvey, foodTotal, groupName, init, loadSettings, lockCaptureScroll, logMeal, makePreview, navigate, onBack, openAccess, openAdmin, openCapture, openDiary, openEntry, openGoalField, openManualEntry, openMealPortion, openMeals, openPhotoMenu, openProfile, openProposal, openRecentFood, openReport, openSettings, openSettingsPage, openStats, openTarget, openTargetEditor, openWeight, perform, readyGroup, recognize, removeFeedbackImage, removePhoto, replaceItem, reportError, reportRange, restoreFailedCapture, resumeFoodRecovery, retryRecognition, revealSelectedMeal, reviewAmountKey, saveEditedMeal, saveMeal, saveMealLayout, saveMealSettings, saveStep, screenMotion, movableFeedback, sendFeedback, setSurvey, showFeedback, showReport, startOnboarding, stopRecognitionWaiting, submitWeight, submitWeightEdit, targetPreview, toggleDifficulty, toggleMeal, validItems
+    acceptValue, addFeedbackImages, addPhotos, ageReview, answerCompleteness, answerHeightReview, answerOffer, applyTargetEditor, askCancel, askClearDiary, askCombineReview, askDeleteAccount, askDeleteEntry, askDeleteSavedMeal, askDiscardRecovery, askSettingsConfirm, cancelConfirmation, cancelPendingAction, changeBoundary, changeDayStatus, changeNotification, changeNotificationTime, changeReviewDay, changeWeightDay, changeWeightGap, changeWeightRecording, chooseDay, choosePhoto, clockParts, closeApp, confirmDraft, confirmFood, confirmPendingAction, createReport, createSavedMeal, deferSurvey, discardPausedRecognition, dismissCaptureGesture, dismissOffer, dismissUpdate, openReleaseReport, reviewPortion, doEntry, editField, editMissing, editReviewAnswer, editSavedMeal, editValue, editableItems, entryChanged, excludeGroup, excludeValue, exportData, finishProfile, finishSurvey, flushSurvey, foodTotal, groupName, init, loadSettings, lockCaptureScroll, logMeal, makePreview, navigate, onBack, openAccess, openAdmin, openCapture, openDiary, openEntry, openGoalField, openManualEntry, openMealPortion, openMeals, openPhotoMenu, openProfile, openProposal, openRecentFood, openReport, openSettings, openSettingsPage, openStats, openTarget, openTargetEditor, openWeight, perform, readyGroup, recognize, removeFeedbackImage, removePhoto, replaceItem, reportError, reportRange, restoreFailedCapture, resumeFoodRecovery, retryRecognition, revealSelectedMeal, saveEditedMeal, saveMeal, saveMealLayout, saveMealSettings, saveStep, screenMotion, movableFeedback, sendFeedback, setSurvey, showFeedback, showReport, startOnboarding, stopRecognitionWaiting, submitWeight, submitWeightEdit, targetPreview, toggleDifficulty, toggleMeal, validItems
   }
  };
 </script>

@@ -4,7 +4,8 @@ import {get} from 'svelte/store';
 import {createAppearanceHost,type RendererDefinition,type RendererId} from '../src/runtime/appearance';
 import {neutralMotion} from '../src/motion/foundation';
 import {telegramDeviceDetails} from '../src/runtime/diagnostics';
-import type {HistoryPoint} from '../src/runtime/state';
+import type {HistoryPoint, Food} from '../src/runtime/state';
+import {portionText, reviewPortion} from '../src/runtime/portion';
 
 const definition={component:()=>null,motion:neutralMotion,chrome:{header:'#fff',background:'#fff',bottomBar:'#fff'}} as unknown as RendererDefinition;
 const deferred=<T,>()=>{let resolve!:(value:T)=>void,reject!:(reason?:unknown)=>void;const promise=new Promise<T>((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject};};
@@ -39,7 +40,7 @@ async function fixtureSession(page:Page,id:number){
  await api('bootstrap');
  return api;
 }
-async function fixture(page:Page,id:number,renderer='neutral'){
+async function fixture(page:Page,id:number,renderer='neutral',recognized=[{...food,name:'Распознанное блюдо'}]){
  const api=await fixtureSession(page,id);
  const profile=await api('profile_preview',{profile:{birth:'2000-01-01',sex:'male',height:180,weight:75,goal:'maintain',training:'none',training_duration:'none',everyday_routine:'seated_mobile',zone:'Europe/Moscow'}});
  await api('profile_confirm',{scope_version:1,id:profile.id,version:profile.version,use_target:true});
@@ -52,7 +53,7 @@ async function fixture(page:Page,id:number,renderer='neutral'){
   const body=route.request().postDataJSON();
   if(body.action==='bootstrap'){launches++;const response=await route.fetch();const json=await response.json();json.result.recognition=true;await route.fulfill({response,json});}
   else if(body.action==='recognize'){
-   const response=await route.fetch({postData:JSON.stringify({...body,action:'new_food',data:{day:body.data.day,items:[{...food,name:'Распознанное блюдо'}]}})});
+   const response=await route.fetch({postData:JSON.stringify({...body,action:'new_food',data:{day:body.data.day,items:recognized}})});
    await route.fulfill({response});
   }else await route.continue();
  });
@@ -120,6 +121,69 @@ test('alternative composition preserves runtime, gestures, draft state, CSS scop
  expect(entries.filter((e:any)=>e.data.name==='Распознанное блюдо')).toHaveLength(1);
  expect(entries.find((e:any)=>e.data.name==='Распознанное блюдо').data.amount).toBe(150);
  expect(await page.evaluate(()=>(window as any).readyCount)).toBe(1);
+});
+
+test('piece rescaling respects the measurement, label dimensions and pre-existing drafts',()=>{
+ const weighed:Food={...food,unit:'g',basis_unit:'g',amount:145,item_count:5};
+ const group={id:'one',kind:'food',state:'open',version:1,items:[weighed],label_source:{serving_mass:120,serving_pieces:4}};
+ const {key}=reviewPortion(weighed,group,0,{});
+ const resize=(value:string)=>reviewPortion(weighed,group,0,{[key]:value}).shown;
+ expect(resize('5').amount).toBe(145);
+ expect(resize('3').amount).toBe(90);
+ expect(resize('0,5')).toMatchObject({amount:15,item_count:null});
+ expect(resize('')).toMatchObject({amount:NaN});
+ expect(reviewPortion(weighed,group,0,{'one:0':'88'}).shown).toMatchObject({amount:88,item_count:null});
+ const serving:Food={...weighed,unit:'serving',basis_unit:'serving',amount:2/3,item_count:2};
+ expect(portionText(serving)).toBe('2 шт.');
+ expect(portionText({...serving,serving_mass:45})).toBe('2 шт. · 30 г');
+ expect(portionText({...serving,item_count:null})).toBe('≈ 0,67 порц.');
+ expect(portionText({...serving,item_count:null,amount:0.25})).toBe('0,25 порц.');
+});
+
+test('piece edits and rounded quantities survive appearance changes and explicit recording',async({page})=>{
+ const sticks={...food,name:'Сырные палочки',amount:30,item_count:2};
+ const juice={...food,name:'Сок',amount:0.6667,unit:'serving',basis_unit:'serving',basis_amount:1};
+ const {api}=await fixture(page,70180,'neutral',[sticks,juice]);
+ await api('meal_save',{food:sticks});
+ await button(page,'Записать еду').click();
+ const capture=page.getByRole('dialog',{name:'Запись еды'});
+ await capture.getByLabel('Опишите еду').fill('Сырные палочки и сок');
+ await capture.getByRole('button',{name:'Отправить'}).click();
+ const count=page.getByLabel('Количество: Сырные палочки');
+ const amount=page.getByLabel('Количество: Сок');
+ await expect(count).toHaveValue('2');
+ await count.fill('3');
+ for(const id of ['A','B','C','D']){
+   expect(await switchRenderer(page,id)).toBe('switched');
+   await expect(count).toHaveValue('3');
+   await expect(page.getByText('45 г',{exact:true})).toBeVisible();
+   await expect(amount).toHaveValue('0,67');
+   await expect(page.getByText('≈',{exact:true})).toBeVisible();
+ }
+ await button(page,'Редактировать').first().click();
+ const weight=page.getByLabel('Количество',{exact:true});
+ await expect(weight).toHaveValue('45');
+ await weight.fill('44');
+ await button(page,'Готово').click();
+ await expect(count).toHaveValue('3');
+ await expect(page.getByText('44 г',{exact:true})).toBeVisible();
+ await button(page,'Записать всё').click();
+ await expect(page.getByText('≈ 0,67 порц.',{exact:true})).toBeVisible();
+ const entries=(await api('diary')).entries.map((e:any)=>e.data);
+ expect(entries).toContainEqual(expect.objectContaining({name:sticks.name,item_count:3,amount:44}));
+ expect(entries).toContainEqual(expect.objectContaining({name:juice.name,amount:0.6667}));
+ const saved=page.getByText('Запись сохранена',{exact:true});
+ await expect(saved).toBeVisible();
+ await button(page,'Записать еду').click();
+ await button(page,'Записать Сырные палочки').click();
+ await expect(saved).toBeHidden({timeout:1500});
+ const repeat=page.getByLabel('Количество',{exact:true});
+ await expect(repeat).toHaveValue('2');
+ await repeat.fill('4');
+ await expect(page.getByText('60 г',{exact:true})).toBeVisible();
+ await page.locator('[data-nutrium-action="portion.confirm"]').click();
+ await expect(capture).toBeVisible();
+ expect((await api('recent_foods'))[0].food).toMatchObject({name:sticks.name,item_count:4,amount:60});
 });
 
 // A fresh synthetic account per isolated run; no neutral-specific class or geometry.

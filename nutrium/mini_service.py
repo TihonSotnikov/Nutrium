@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import json
+import math
 from calendar import monthrange
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
@@ -21,6 +22,7 @@ from nutrium.integrations import image_data
 from nutrium.meal_plan import meal_assignment, meal_plan, period_at, validate_meal_plan
 from nutrium.mini_diagnostics import DESIGNS, sanitize_diagnostics
 from nutrium.policy import AGE_COPY, SCOPE_VERSION, TRACKER_COPY, plan_target, validate_profile
+from nutrium.recognition import label_energy_notice
 from nutrium.scheduling import (
     next_report,
     release_report,
@@ -40,6 +42,72 @@ def flat(raw):
     result = food.snapshot()
     result.pop("ingredients")
     return result
+
+
+def repeated_portion(row, data):
+    food = Food.from_snapshot(flat(row.data))
+    if "item_count" in data:
+        count = data["item_count"]
+        if (
+            "amount" in data
+            or not food.item_count
+            or type(count) is not int
+            or not 1 <= count <= 1000
+        ):
+            raise RuleError("Укажите корректное количество штук.")
+        if count != food.item_count:
+            food = food.change(amount=food.amount * count / food.item_count, item_count=count)
+    elif "amount" in data:
+        amount = data["amount"]
+        if isinstance(amount, bool) or not isinstance(amount, (int, float)):
+            raise RuleError("Укажите корректное количество.")
+        if amount != food.amount:
+            food = food.change(amount=amount, item_count=None)
+    return food
+
+
+def edited_label_source(row, items):
+    """Keep the explicit editor values authoritative for later recognition."""
+    source = row.data.get("label_source")
+    if not source or len(items) != 1:
+        return None
+    (item,) = items
+    previous_items = row.data.get("items", [])
+    previous = flat(previous_items[0]) if len(previous_items) == 1 else {}
+    portion = {"amount": item["amount"], "unit": item["unit"], "count": item.get("item_count")}
+    same_basis = all(
+        item[key] == previous.get(key) for key in ("name", "basis_amount", "basis_unit")
+    )
+    if any(value != source.get(key) for key, value in portion.items()):
+        portion.update(packages_consumed=None, target_nutrient=None, target_amount=None)
+    if same_basis and all(
+        item.get(key) == previous.get(key) for key in ("basis", "density", "serving_mass")
+    ):
+        return {**source, **portion}
+
+    known = {
+        "name": item["name"],
+        "basis_amount": item["basis_amount"],
+        "basis_unit": item["basis_unit"],
+        "nutrition": item["basis"],
+        "nutrition_source": "user",
+        "density": item.get("density"),
+        "serving_mass": item.get("serving_mass"),
+        **portion,
+    }
+    if item["name"] == source["name"]:
+        for key in ("package_mass", "package_volume", "serving_volume", "serving_pieces"):
+            known[key] = source.get(key)
+    if same_basis:
+        known["estimated_fields"] = [
+            key
+            for key in source.get("estimated_fields", [])
+            if item["basis"][key] == previous["basis"][key]
+        ]
+        conflict = source.get("energy_conflict") or {}
+        if conflict.get("used") and item["basis"]["kcal"] == previous["basis"]["kcal"]:
+            known["energy_conflict"] = conflict
+    return known
 
 
 def ranked_meals(app):
@@ -168,8 +236,23 @@ def draft_view(row, app=None):
         data["meal_suggestion"] = suggestion["id"]
     if "items" in data:
         data["items"] = [flat(item) for item in data["items"]]
+    if source := data.get("label_source"):
+        # Derive notices from the current values, including after a manual edit.
+        # Older drafts may already carry the generated field list.
+        prefix = "Приблизительно оценены: "
+        notes = [note for note in data.get("uncertainty", []) if not note.startswith(prefix)]
+        fields = source.get("estimated_fields", [])
+        if (source.get("energy_conflict") or {}).get("used") == "macros":
+            fields = [key for key in fields if key != "kcal"]
+        if fields:
+            names = {"kcal": "калории", "protein": "белки", "fat": "жиры", "carbs": "углеводы"}
+            notes.append(prefix + ", ".join(names[key] for key in fields) + ". Проверьте значения.")
+        if notice := label_energy_notice(source):
+            notes.append(notice)
+        data["uncertainty"] = notes
     data["retry_available"] = bool(
-        row.data.get("error")
+        not data.pop("needs_new_input", False)
+        and row.data.get("error")
         and (row.data.get("input_text") or row.data.get("media") or row.data.get("audio"))
     )
     return {"id": row.id, "kind": row.kind, "version": row.version, "state": row.state, **data}
@@ -508,17 +591,17 @@ def open_draft(app, data):
     return row
 
 
-def media_image(encoded):
+def media_image(encoded, *, max_edge=1800):
     if not isinstance(encoded, str) or len(encoded) > 17 * 1024 * 1024:
         raise RuleError("Фотография слишком большая.")
     try:
         raw = base64.b64decode(encoded, validate=True)
     except ValueError as error:
         raise RuleError("Не удалось прочитать фотографию.") from error
-    image, barcode = image_data(raw)
+    image, barcodes = image_data(raw, max_edge=max_edge)
     if image is None:
         raise RuleError("Не удалось прочитать фотографию. Проверьте формат и размер.")
-    return {"image": base64.b64encode(image).decode(), "barcode": barcode}
+    return {"image": base64.b64encode(image).decode(), "barcodes": barcodes}
 
 
 def survey_answers(raw, *, complete=False):
@@ -1065,6 +1148,26 @@ def dispatch(app, action, data):
     if action == "diary":
         return diary(app, data.get("day"))
     if action == "drafts":
+        # While recognition is running, avoid reading the photos in Draft.data.
+        # Completion and failure both advance the processing draft's version.
+        if (waiting := data.get("waiting_for")) is not None:
+            if (
+                not isinstance(waiting, dict)
+                or not isinstance(waiting.get("id"), str)
+                or type(waiting.get("version")) is not int
+            ):
+                raise RuleError("Проверьте данные черновика.")
+            version = app.db.scalar(
+                select(Draft.version).where(
+                    Draft.id == waiting["id"],
+                    Draft.owner == app.owner,
+                    Draft.kind.in_(("food", "edit")),
+                    Draft.state == "open",
+                    Draft.updated > app.now - DRAFT_TTL,
+                )
+            )
+            if version == waiting["version"]:
+                return None
         return [
             draft_view(row, app)
             for row in app.open_drafts()
@@ -1272,21 +1375,19 @@ def dispatch(app, action, data):
             "manual_input": None,
             "candidate_hint": items[0]["name"] if len(items) == 1 else None,
         }
-        if row.data.get("label_source") and (
-            len(items) != 1
-            or len(row.data.get("items", [])) != 1
-            or any(
-                items[0].get(k) != flat(row.data["items"][0]).get(k)
-                for k in ("name", "basis", "basis_amount", "basis_unit")
+        if row.data.get("portion_estimated"):
+            # Rescaling a piece count still relies on the estimated weight per piece.
+            old = row.data.get("items") or []
+            updates["portion_estimated"] = (
+                len(old) == len(items) == 1
+                and old[0]["unit"] == items[0]["unit"]
+                and math.isclose(
+                    old[0]["amount"] / (old[0].get("item_count") or 1),
+                    items[0]["amount"] / (items[0].get("item_count") or 1),
+                )
             )
-        ):
-            updates["label_source"] = None
-        elif row.data.get("label_source"):
-            updates["label_source"] = {
-                **row.data["label_source"],
-                "amount": items[0]["amount"],
-                "unit": items[0]["unit"],
-            }
+        if row.data.get("label_source"):
+            updates["label_source"] = edited_label_source(row, items)
         if "day" in data:
             updates.update(day=select_day(app, data["day"]).id, ambiguous=[])
         app.edit_draft(row, **updates)
@@ -1339,13 +1440,7 @@ def dispatch(app, action, data):
         row = app.owned(Entry, data["id"])
         if row.kind != "food" or row.version != data["version"]:
             raise RuleError("Запись изменилась. Откройте её снова.")
-        food = Food.from_snapshot(flat(row.data))
-        if "amount" in data:
-            amount = data["amount"]
-            if isinstance(amount, bool) or not isinstance(amount, (int, float)):
-                raise RuleError("Укажите корректное количество.")
-            if amount != food.amount:
-                food = food.change(amount=amount, item_count=None)
+        food = repeated_portion(row, data)
         return app.record_food(
             [flat(food.snapshot())],
             day=select_day(app, data.get("day")),
@@ -1448,13 +1543,7 @@ def dispatch(app, action, data):
         row = app.owned(SavedMeal, data["id"])
         if row.version != data["version"]:
             raise RuleError("Блюдо изменилось. Откройте его снова.")
-        food = Food.from_snapshot(flat(row.data))
-        if "amount" in data:
-            amount = data["amount"]
-            if isinstance(amount, bool) or not isinstance(amount, (int, float)):
-                raise RuleError("Укажите корректное количество.")
-            if amount != food.amount:
-                food = food.change(amount=amount, item_count=None)
+        food = repeated_portion(row, data)
         return app.record_food(
             [flat(food.snapshot())],
             day=select_day(app, data.get("day")),

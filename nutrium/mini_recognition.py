@@ -4,10 +4,13 @@ import base64
 import re
 import subprocess
 import tempfile
+from collections import Counter
 from datetime import UTC, datetime, timedelta
+from fractions import Fraction
 from pathlib import Path
 from time import sleep
 
+from nutrium import integrations
 from nutrium.application import DRAFT_TTL, uid
 from nutrium.beta import prepare_model_call, record_model_result
 from nutrium.domain import RuleError
@@ -20,14 +23,23 @@ from nutrium.integrations import (
     redact,
     transcribe,
 )
-from nutrium.mini_service import flat, media_image, open_draft, select_day
+from nutrium.mini_service import edited_label_source, flat, media_image, open_draft, select_day
 from nutrium.providers import RouteCircuit, route_order
 from nutrium.recognition import (
+    FOOD_QUESTIONS,
+    NUMBER_WORDS,
     Label,
     MiniFoodCandidate,
     MiniFoodRecognition,
+    RecognitionDrafts,
+    apply_label,
+    compatible_labels,
+    label_density_notice,
     label_identity,
     missing_label_name,
+    piece_mass,
+    piece_portion,
+    requests_label_reread,
     update_food_drafts,
 )
 from nutrium.storage import Draft, Job
@@ -184,6 +196,97 @@ def normalize_audio(encoded):
         raise RuleError("Не удалось прочитать аудиозапись.") from error
 
 
+def bare_fraction(text):
+    match = re.fullmatch(r"([0-9]{1,4})\s*/\s*([0-9]{1,4})", text)
+    if match:
+        numerator, denominator = map(int, match.groups())
+        if 0 < numerator < denominator:
+            return Fraction(numerator, denominator)
+    return None
+
+
+def scaled_count(count, fraction):
+    pieces = (count or 0) * fraction
+    return int(pieces) if pieces and pieces.denominator == 1 else None
+
+
+def update_portion(app, row, text, fraction):
+    """A standalone amount on one reviewed card needs no model or unit inference."""
+    if row.data.get("error") or row.data.get("manual_input"):
+        return False
+    items = row.data.get("items", [])
+    pending = row.data.get("pending")
+    if not pending and (row.data.get("question") or len(items) != 1):
+        return False
+    if fraction:
+        if pending:
+            return False
+        amount = items[0]["amount"] * fraction
+        count = scaled_count(items[0].get("item_count"), fraction)
+    else:
+        match = re.fullmatch(r"([0-9]+(?:[.,][0-9]+)?)\s*(г|мл)\.?", text.casefold())
+        if not match or row.data.get("uncertainty"):
+            return False
+        amount = float(match[1].replace(",", "."))
+        unit = "g" if match[2] == "г" else "ml"
+        count = None
+        if not 0 < amount <= 100_000:
+            return False
+        if not pending and (items[0]["unit"] != unit or items[0].get("item_count")):
+            return False
+    if pending:
+        if (
+            pending.get("amount")
+            or pending.get("count")
+            or pending.get("missing_name")
+            or pending["basis_unit"] != unit
+            or any(v is None for v in pending["nutrition"].values())
+        ):
+            return False
+        source = dict(
+            pending,
+            amount=amount,
+            unit=unit,
+            packages_consumed=None,
+            target_nutrient=None,
+            target_amount=None,
+        )
+        apply_label(app, row, source)
+        items = row.data["items"]
+    else:
+        items = [flat({**items[0], "amount": amount, "item_count": count})]
+        source = edited_label_source(row, items)
+    app.edit_draft(
+        row,
+        items=items,
+        label_source=source,
+        portion_estimated=bool(fraction and row.data.get("portion_estimated")),
+        unchanged=False,
+        model_answer=None,
+    )
+    if row.data.get("reservation") and (
+        original := app.record("mini_source", row.data["reservation"])
+    ):
+        original.created = app.now
+    return True
+
+
+def food_photos(photos):
+    # Retry from the originals so a large batch retains the previous quality and size limits.
+    for edge in (4032, 1800):
+        media = []
+        remaining = integrations.PHOTO_BATCH_BYTES
+        for photo in photos:
+            item = media_image(photo, max_edge=edge)
+            remaining -= len(base64.b64decode(item["image"]))
+            if remaining < 0:
+                break
+            media.append(item)
+        else:
+            return media
+    raise RuleError("Общий размер фотографий слишком большой.")
+
+
 def enqueue(app, data):
     app.require_diary()
     if not app.settings.recognition_available:
@@ -199,6 +302,7 @@ def enqueue(app, data):
             row.kind not in ("food", "edit")
             or row.data.get("processing")
             or not row.data.get("error")
+            or row.data.get("needs_new_input")
         ):
             raise RuleError("Повторное распознавание сейчас недоступно.")
         if not (row.data.get("input_text") or row.data.get("media") or row.data.get("audio")):
@@ -214,9 +318,7 @@ def enqueue(app, data):
     photos = data.get("photos", [])
     if len(text) > 3000 or not isinstance(photos, list) or len(photos) > 8:
         raise RuleError("До восьми фото и 3000 символов.")
-    media = [media_image(photo) for photo in photos]
-    if sum(len(base64.b64decode(item["image"])) for item in media) > 8 * 1024 * 1024:
-        raise RuleError("Общий размер фотографий слишком большой.")
+    media = food_photos(photos)
     audio = normalize_audio(data["audio"]) if data.get("audio") else None
     if not (text or media or audio):
         raise RuleError("Опишите еду, добавьте фото или голос.")
@@ -230,30 +332,14 @@ def enqueue(app, data):
         if data.get("review_day"):
             updates.update(day=select_day(app, data["review_day"]).id, ambiguous=[])
         if "review_items" in data:
-            updates["manual_input"] = None
             items = [flat(item) for item in data["review_items"]]
             if not items or len(items) > 25 or (row.kind == "edit" and len(items) != 1):
                 raise RuleError("Проверьте блюда.")
-            updates["items"] = items
+            updates.update(items=items, manual_input=None, pending=None, question=None)
             # Explicit, validated manual edit supersedes the old label source;
             # model-only corrections never do.
             if row.data.get("label_source"):
-                old = row.data.get("items", [])
-                if (
-                    len(old) != 1
-                    or len(items) != 1
-                    or any(
-                        items[0].get(k) != flat(old[0]).get(k)
-                        for k in ("name", "basis", "basis_amount", "basis_unit")
-                    )
-                ):
-                    updates["label_source"] = None
-                else:
-                    updates["label_source"] = {
-                        **row.data["label_source"],
-                        "amount": items[0]["amount"],
-                        "unit": items[0]["unit"],
-                    }
+                updates["label_source"] = edited_label_source(row, items)
         if updates:
             app.edit_draft(row, **updates)
         if row.data.get("ambiguous") or not row.data.get("day"):
@@ -297,6 +383,12 @@ def enqueue(app, data):
             }
             for g in group_rows
         ]
+    if data.get("id") and len(correction_groups) <= 1 and not media and not audio:
+        fraction = bare_fraction(text)
+        if (fraction or (correction_groups and row.data.get("reservation"))) and update_portion(
+            app, row, text, fraction
+        ):
+            return row
     reservation = row.data.get("reservation") or row.data.get("workflow") or uid()
     app.reserve_food(reservation)
     if not app.record("mini_source", reservation):
@@ -322,6 +414,7 @@ def enqueue(app, data):
         audio=audio,
         input_text=text,
         correction_groups=correction_groups,
+        needs_new_input=False,
         error=None,
     )
     app.job("mini_food", uid(), {"draft": row.id, "version": row.version})
@@ -354,7 +447,7 @@ def current(app, job, attempt):
     return row
 
 
-def fail(app, job, row, message):
+def fail(app, job, row, message, *, needs_new_input=False):
     if row:
         reservation = row.data.get("reservation")
         # Keep bounded normalized input in the active draft for explicit retry.
@@ -363,6 +456,7 @@ def fail(app, job, row, message):
             row,
             processing=False,
             error=message,
+            needs_new_input=needs_new_input,
             workflow=reservation,
             reservation=reservation if row.data.get("items") else None,
         )
@@ -377,6 +471,10 @@ def catalogue_label(catalogue, candidate=None, *, only_catalogue=False):
     extracted = candidate.label if candidate and candidate.kind == "label" else None
     if extracted:
         proposed = extracted.pending()
+        if proposed.get("energy_conflict") and not only_catalogue:
+            # Keep conflicting readings with their original attribution and
+            # macros. A catalogue match cannot silently resolve this dispute.
+            return candidate
     elif candidate and len(candidate.foods) == 1:
         food = candidate.foods[0]
         proposed = {
@@ -417,6 +515,7 @@ def catalogue_label(catalogue, candidate=None, *, only_catalogue=False):
         primary
         if primary.get("serving_mass")
         or primary.get("serving_volume")
+        or primary.get("serving_pieces")
         or primary["basis_unit"] == "serving"
         else secondary
     )
@@ -483,6 +582,7 @@ def catalogue_label(catalogue, candidate=None, *, only_catalogue=False):
         basis_unit=primary["basis_unit"],
         serving_mass=mass,
         serving_volume=volume,
+        serving_pieces=serving.get("serving_pieces"),
         density=density,
         density_estimated=bool(
             proposed.get("density_estimated")
@@ -504,7 +604,6 @@ def catalogue_label(catalogue, candidate=None, *, only_catalogue=False):
     return MiniFoodCandidate(
         kind="label",
         label=label,
-        day=candidate.day if candidate else None,
         estimated=bool(estimated) or bool(candidate and candidate.estimated),
         uncertainty=candidate.uncertainty if candidate else None,
         uncertainty_note=candidate.uncertainty_note if candidate else None,
@@ -514,26 +613,86 @@ def catalogue_label(catalogue, candidate=None, *, only_catalogue=False):
     )
 
 
+def complete_reading(item):
+    return (
+        item.label
+        and item.label.nutrition_source in ("label", "user")
+        and not item.estimated_fields
+        and all(
+            getattr(item.label, key) is not None for key in ("energy", "protein", "fat", "carbs")
+        )
+    )
+
+
+def catalogue_match(candidate, labels):
+    label = candidate.label
+
+    def compatible(record):
+        return not label or all(
+            not getattr(label, key)
+            or not getattr(record, key)
+            or getattr(label, key) == getattr(record, key)
+            for key in ("package_mass", "package_volume")
+        )
+
+    ref = candidate.catalogue_ref
+    names = {
+        label_identity(name)
+        for name in [
+            candidate.candidate_name,
+            candidate.label.name if candidate.label else None,
+            *(food.name for food in candidate.foods),
+        ]
+        if name and not missing_label_name(name)
+    }
+    exact = [
+        i
+        for i, record in enumerate(labels)
+        if label_identity(record.name) in names and compatible(record)
+    ]
+    # A model index may point at a different scanned product even when in range.
+    if (
+        ref is not None
+        and ref < len(labels)
+        and compatible(labels[ref])
+        and (not exact or ref in exact)
+    ):
+        return ref
+    if exact:
+        return exact[0] if len(exact) == 1 else None
+    # A longer name alone cannot identify a package. Require the exact net
+    # quantity and complete printed column on the same physical basis.
+    if not names or not complete_reading(candidate) or label.nutrition_source != "label":
+        return None
+    if not (label.package_mass or label.package_volume) or label.basis_unit == "serving":
+        return None
+    keys = {
+        "package_mass",
+        "package_volume",
+        "basis_amount",
+        "basis_unit",
+        "energy",
+        "energy_unit",
+        "protein",
+        "fat",
+        "carbs",
+    }
+    facts = label.model_dump(include=keys)
+    matches = []
+    for index, record in enumerate(labels):
+        short, long = sorted((label_identity(label.name), label_identity(record.name)), key=len)
+        if short and long.startswith(short + " ") and record.model_dump(include=keys) == facts:
+            matches.append(index)
+    return matches[0] if len(matches) == 1 else None
+
+
 def preserve_catalogue(recognition, labels, *, only_catalogue=False):
     if not labels:
         return recognition
     candidates = []
     matched = set()
     for candidate in recognition.candidates if recognition else []:
-        names = {
-            label_identity(name)
-            for name in [
-                candidate.candidate_name,
-                candidate.label.name if candidate.label else None,
-                *(food.name for food in candidate.foods),
-            ]
-            if name
-        }
-        ref = candidate.catalogue_ref
-        if ref is None:
-            matches = [i for i, label in enumerate(labels) if label_identity(label.name) in names]
-            if len(matches) == 1:
-                ref = matches[0]
+        ref = catalogue_match(candidate, labels)
         if (
             candidate.kind in ("label", "food", "clarify")
             and ref is not None
@@ -555,6 +714,326 @@ def preserve_catalogue(recognition, labels, *, only_catalogue=False):
     )
 
 
+def preserves_readings(first, refined):
+    """Refinement may add missing details, but must retain each direct reading once."""
+
+    def identities(items):
+        # Compare occurrences across both representations. A refined label
+        # can replace a food, and repeated diary rows must remain distinct.
+        return Counter(
+            label_identity(food.name)
+            for item in items
+            for food in ([item.label] if item.label else item.foods)
+            if not missing_label_name(food.name)
+        )
+
+    if identities(first.candidates) - identities(refined.candidates):
+        return False
+
+    available = list(refined.candidates)
+    for item in first.candidates:
+        if not item.label or item.label.nutrition_source not in ("label", "user"):
+            continue
+        facts = item.label.model_dump(exclude_none=True, exclude_unset=True)
+        if missing_label_name(item.label.name):
+            facts.pop("name")
+        for index, other in enumerate(available):
+            if (
+                other.label
+                and other.label.energy_unit == item.label.energy_unit
+                and set(other.estimated_fields) == set(item.estimated_fields)
+                and facts.items() <= other.label.model_dump(exclude_unset=True).items()
+            ):
+                available.pop(index)
+                break
+        else:
+            return False
+    return True
+
+
+def matching_piece_columns(candidates, count):
+    """Recognize a serving column repeated alongside the same label per 100 g."""
+    if len(candidates) != 2 or not all(
+        complete_reading(c)
+        and c.label.nutrition_source == "label"
+        and {"basis_amount", "basis_unit"} <= c.label.model_fields_set
+        and c.label.count == count
+        and c.label.serving_pieces
+        and c.label.serving_mass
+        and not c.estimated
+        and not c.nutrition_correction
+        and c.label.energy_kj is None
+        and c.label.energy_unit == "kcal"
+        and not c.label.pending().get("energy_conflict")
+        for c in candidates
+    ):
+        return None
+    first, second = sorted(candidates, key=lambda c: c.label.basis_amount != 100)
+    a, b = first.label, second.label
+    if a.basis_unit != "g" or a.basis_amount != 100 or missing_label_name(a.name):
+        return None
+    servings = count / a.serving_pieces
+    mass = servings * a.serving_mass
+    if mass > 100_000 or any(
+        (label.consumed_amount, label.consumed_unit) not in ((mass, "g"), (servings, "serving"))
+        for label in (a, b)
+    ):
+        return None
+    if not (
+        (b.basis_unit == "g" and b.basis_amount == a.serving_mass != 100)
+        or (b.basis_unit == "serving" and b.basis_amount in (1, a.serving_pieces))
+    ):
+        return None
+    # All other evidence, including name, date, package, counts and references,
+    # must agree. Compare the printed numbers for one physical serving.
+    measures = {"basis_amount", "basis_unit", "energy", "protein", "fat", "carbs"}
+    columns = {"label": measures | {"consumed_amount", "consumed_unit"}}
+    if first.model_dump(exclude=columns) != second.model_dump(exclude=columns):
+        return None
+    portion = b.model_copy(update={"basis_unit": "g", "basis_amount": a.serving_mass}).pending()
+    reference = a.pending()
+    reference["basis_amount"] = a.serving_mass
+    reference["nutrition"] = {
+        key: value * a.serving_mass / 100 for key, value in reference["nutrition"].items()
+    }
+    if reference["nutrition"]["kcal"] == b.energy and compatible_labels(reference, portion):
+        return first
+    return None
+
+
+def with_portion(candidate, **updates):
+    return candidate.model_copy(update={"label": candidate.label.model_copy(update=updates)})
+
+
+def initial_portion(candidate):
+    # A model may also supply a rounded package share for a measured portion.
+    # Keep explicit package changes on follow-up edits outside this rule.
+    label = candidate.label
+    if (
+        label
+        and label.packages_consumed
+        and label.consumed_amount
+        and label.consumed_unit in ("g", "ml")
+        and not label.target_nutrient
+    ):
+        return with_portion(candidate, packages_consumed=None)
+    return candidate
+
+
+def apply_stated_portion(recognition, text, data, *, initial_photos=0):
+    """Bind explicit portions only where their scope is unambiguous."""
+    text = text.strip().casefold()
+    items = recognition.candidates
+    if initial_photos and len(items) > 1:
+        packages = re.fullmatch(
+            r"(?:съел[аи]?\s+)?(?:обе|все\s+([0-9]{1,2}|[а-яё]+))\s+упаков(?:ки|ок)\s+целиком[.!]?",
+            text,
+        )
+        if packages:
+            word = packages[1] or "две"
+            total = int(word) if word.isdigit() else NUMBER_WORDS.get(word)
+            # Do not multiply a collective count by the number of products.
+            if (
+                total == len(items)
+                and all(
+                    c.label
+                    and not missing_label_name(c.label.name)
+                    and (c.label.package_mass or c.label.package_volume)
+                    and c.label.packages_consumed == total
+                    and not c.label.target_nutrient
+                    and not c.label.count
+                    for c in items
+                )
+                and len({label_identity(c.label.name) for c in items}) == total
+            ):
+                corrected = [
+                    with_portion(c, packages_consumed=1, consumed_amount=None, consumed_unit=None)
+                    for c in items
+                ]
+                return recognition.model_copy(update={"candidates": corrected})
+            return recognition
+    fraction = bare_fraction(text)
+    pieces = re.fullmatch(r"(?:съел[аи]?\s+)?([0-9]{1,4}|[а-яё]+)\s*(?:шт\.?|штук(?:а|и)?)", text)
+    if pieces:
+        count = int(pieces[1]) if pieces[1].isdigit() else NUMBER_WORDS.get(pieces[1])
+        if not count or count > 1000:
+            return recognition
+        if initial_photos == 1 and (
+            single := matching_piece_columns(recognition.candidates, count)
+        ):
+            recognition = recognition.model_copy(update={"candidates": [single]})
+    groups = data.get("correction_groups") or []
+    if (
+        (fraction or pieces)
+        and groups
+        and not data.get("media")
+        and any(candidate.candidate_ref == "new" for candidate in recognition.candidates)
+    ):
+        raise RuleError("Уточните, к какому блюду относится количество. Данные сохранены.")
+    if len(recognition.candidates) != 1 or len(groups) > 1:
+        return recognition
+    (candidate,) = recognition.candidates
+    label = candidate.label
+    if not label or missing_label_name(label.name):
+        return recognition
+    previous = (
+        groups[0].get("pending_label")
+        if groups
+        else data.get("pending") or data.get("label_source")
+    ) or {}
+    if previous and label_identity(previous["name"]) != label_identity(label.name):
+        return recognition
+
+    def dimension(key):
+        return getattr(label, key) or previous.get(key)
+
+    if fraction:
+        if previous.get("amount") and not data.get("media"):
+            updates = {
+                "consumed_amount": previous["amount"] * fraction,
+                "consumed_unit": previous.get("unit") or previous["basis_unit"],
+                "count": scaled_count(previous.get("count"), fraction),
+                "packages_consumed": None,
+            }
+        elif dimension("package_mass") or dimension("package_volume"):
+            updates = {
+                "packages_consumed": float(fraction),
+                "count": None,
+                "consumed_amount": None,
+                "consumed_unit": None,
+            }
+        else:
+            return recognition
+    elif pieces:
+        # Repeating the count does not replace a weighed portion with an average.
+        if count == previous.get("count") and previous.get("amount"):
+            portion = previous["amount"], previous.get("unit") or previous["basis_unit"]
+        else:
+            portion = piece_portion(
+                count,
+                dimension("serving_pieces"),
+                label.basis_unit,
+                dimension("serving_mass"),
+                dimension("serving_volume"),
+            )
+        if not portion:
+            return recognition
+        amount, unit = portion
+        updates = {
+            "packages_consumed": None,
+            "count": count,
+            "consumed_amount": amount,
+            "consumed_unit": unit,
+        }
+    else:
+        # Only fill a missing dimension on one label. A weight in free text
+        # can describe an ingredient or a sibling, not the eaten portion.
+        if (
+            label.basis_unit != "g"
+            or label.consumed_amount
+            or label.packages_consumed
+            or label.target_nutrient
+            or candidate.candidate_ref == "new"
+            or not dimension("count")
+            or dimension("serving_mass")
+            or dimension("serving_volume")
+        ):
+            return recognition
+        mass = piece_mass(text)
+        size = dimension("serving_pieces") or 1
+        if not mass or mass * size > 100_000:
+            return recognition
+        updates = {"serving_mass": mass * size, "serving_pieces": size}
+    updates.update(target_nutrient=None, target_amount=None)
+    updated = with_portion(candidate, **updates)
+    return recognition.model_copy(update={"candidates": [updated]})
+
+
+def review_evidence(group, *, names_only=False):
+    """Send one source per card. Keep version checks and day IDs on the server."""
+    evidence = {"id": group["id"]}
+    if names_only:
+        items = group.get("items") or []
+        name = (group.get("pending_label") or {}).get("name") or group.get("candidate_name")
+        return {**evidence, "candidate_name": name or (items[0]["name"] if items else None)}
+    if label := group.get("pending_label"):
+        # The original column retains package, serving and correction evidence.
+        # The editable item repeats it on a normalized basis.
+        evidence["pending_label"] = {
+            key: value
+            for key, value in label.items()
+            if value is not None and value is not False and value != []
+        }
+    elif items := group.get("items"):
+        evidence["items"] = [
+            {key: value for key, value in item.items() if value is not None and key != "actual"}
+            for item in items
+        ]
+    elif group.get("candidate_name"):
+        evidence["candidate_name"] = group["candidate_name"]
+    if group.get("question"):
+        evidence["question"] = group["question"]
+    return evidence
+
+
+def apply_reread(app, draft, candidate):
+    """Replace only a matching printed column. Keep all portion evidence on the server."""
+    known = draft.data.get("pending") or draft.data.get("label_source")
+    label = candidate.label
+    error = "Не удалось перепроверить КБЖУ по фото. Прежние данные сохранены."
+    if not known or known.get("nutrition_source") not in ("label", "estimate"):
+        raise RuleError(error)
+    if (
+        not label
+        or label.nutrition_source != "label"
+        or candidate.estimated_fields
+        or (candidate.estimated and candidate.uncertainty not in ("photo_portion", "portion"))
+        or not {"basis_amount", "basis_unit"} <= label.model_fields_set
+        or known.get("missing_name")
+        or label_identity(known["name"]) != label_identity(label.name)
+    ):
+        raise RuleError(error)
+    column = label.pending()
+    if (
+        any(column[key] != known[key] for key in ("basis_amount", "basis_unit"))
+        or any(
+            known.get(key) and column.get(key) and known[key] != column[key]
+            for key in (
+                "package_mass",
+                "package_volume",
+                "serving_mass",
+                "serving_volume",
+                "serving_pieces",
+            )
+        )
+        or column.get("energy_conflict")
+        or None in column["nutrition"].values()
+    ):
+        raise RuleError(error)
+    updated = {
+        **known,
+        "nutrition": column["nutrition"],
+        "nutrition_source": "label",
+        "estimated_fields": [],
+    }
+    updated.pop("energy_conflict", None)
+    try:
+        apply_label(app, draft, updated)
+    except ValueError as exc:
+        raise RuleError(error) from exc
+    notice = label_density_notice(updated)
+    app.edit_draft(
+        draft,
+        label_source=updated,
+        question=FOOD_QUESTIONS["portion"] if draft.data.get("pending") else None,
+        processing=False,
+        uncertainty=[notice] if notice else [],
+        estimated=bool(notice or draft.data.get("portion_estimated")),
+        model_answer=None,
+    )
+    return RecognitionDrafts(drafts=[draft])
+
+
 def run(factory, settings, owner, key, attempt):
     now = lambda: datetime.now(UTC)
     with factory.begin() as db:
@@ -568,7 +1047,6 @@ def run(factory, settings, owner, key, attempt):
         data = dict(row.data)
         source = app.record("mini_source", data.get("workflow") or data["reservation"])
         source_data = dict(source.data) if source else {}
-        calendar_today = app.today.isoformat()
         # Distinct accounting slots for voice, recognition, catalogue refinement
         # and two transient provider retries shared by both recognition calls.
         slot = attempt * 8
@@ -591,7 +1069,7 @@ def run(factory, settings, owner, key, attempt):
     # Original evidence stays in one bounded workflow record. New photos
     # take precedence for a correction, without deleting the original input.
     media = data.get("media", []) or source_data.get("media", [])
-    labels = []
+    products = {}
     barcodes = {}
 
     def lookup(code):
@@ -604,43 +1082,70 @@ def run(factory, settings, owner, key, attempt):
         barcodes[canonical] = code
         label, _ = product_lookup(settings, code)
         if label:
-            labels.append(label)
+            products[code] = label
 
     def catalogue():
+        # A lookup can miss. Do not rely on the positions of two different lists.
         return [
-            {**label.model_dump(mode="json"), "catalogue_ref": i} for i, label in enumerate(labels)
+            {
+                **label.model_dump(mode="json", exclude_none=True),
+                "barcode": code,
+                "catalogue_ref": i,
+            }
+            for i, (code, label) in enumerate(products.items())
         ]
 
-    for item in media:
-        lookup(item.get("barcode"))
+    optical = []
+    groups = data.get("correction_groups")
+    reread = bool(
+        media
+        and (groups or data.get("label_source") or data.get("pending"))
+        and requests_label_reread(text)
+    )
     payload = {
         "text": text,
-        "calendar_today": calendar_today,
-        "previous": [flat(item) for item in data.get("items", [])],
         "source_text": source_data.get("text", "")
         if data.get("candidate_hint") or data.get("items") or data.get("pending")
         else "",
         "selected_candidate": data.get("candidate_hint"),
-        "question": data.get("question"),
-        "pending_label": data.get("pending") or data.get("label_source"),
-        "catalogue": catalogue(),
-        **({"known_barcodes": list(barcodes.values())} if media else {}),
-        **(
-            {"review_candidates": data["correction_groups"]}
-            if data.get("correction_groups")
-            else {}
-        ),
     }
+    if integrations.BARCODES_ENABLED:
+        for item in media:
+            # Earlier drafts may have only the singular field.
+            codes = item.get("barcodes") or ([item["barcode"]] if item.get("barcode") else [])
+            optical.append(codes)
+            for code in codes:
+                lookup(code)
+        payload["catalogue"] = catalogue()
+        if media:
+            payload["known_barcodes"] = list(barcodes.values())
+    if reread:
+        payload["source_text"] = ""
+    if groups:
+        payload["review_candidates"] = [
+            review_evidence(group, names_only=reread) for group in groups
+        ]
+    elif reread:
+        payload["selected_candidate"] = (data.get("pending") or data["label_source"])["name"]
+    else:
+        label = data.get("pending") or data.get("label_source")
+        payload.update(
+            previous=[] if label else [flat(item) for item in data.get("items", [])],
+            question=data.get("question"),
+            pending_label=label,
+        )
     images = [base64.b64decode(item["image"]) for item in media]
     retry_delays = (5, 20)
     retries_used = 0
     routes = settings.recognition_routes
+    if images:
+        routes = [route.for_photos() for route in routes]
     multi = len(routes) > 1
 
     def recognize_model(payload, call_slot, *, required=False):
         nonlocal retries_used
         result = None
-        ordered = route_order(routes)
+        ordered = route_order(routes, text_only=not images)
         phase = "recognition" if required else "refinement"
         attempt_index = 0
         while True:
@@ -740,16 +1245,28 @@ def run(factory, settings, owner, key, attempt):
     barcode_only = bool(media and result.value and result.value.barcode_only)
     # A successful optical scan does not need another lookup. If it failed
     # on any photo, use only checksum-valid digits transcribed by the model.
-    if result.value and any(not item.get("barcode") for item in media):
-        previous_count = len(labels)
+    previous_count = len(products)
+    if result.value and any(not codes for codes in optical):
+        for item in result.value.candidates:
+            if item.catalogue_ref is not None and item.catalogue_ref >= previous_count:
+                item.catalogue_ref = None
         for code in result.value.visible_barcodes:
             lookup(code)
-        if len(labels) > previous_count:
+    labels = list(products.values())
+    if len(labels) > previous_count:
+        # No model call is needed to interpret an already read, complete
+        # label for a known product. Other products may still need help.
+        covered = {
+            catalogue_match(item, labels)
+            for item in result.value.candidates
+            if not barcode_only and complete_reading(item) and item.catalogue_ref is None
+        }
+        if any(index not in covered for index in range(previous_count, len(labels))):
             refined = recognize_model(
                 {**payload, "catalogue": catalogue(), "known_barcodes": list(barcodes.values())},
                 slot + 2,
             )
-            if refined and refined.value:
+            if refined and refined.value and preserves_readings(result.value, refined.value):
                 result = refined
     with factory.begin() as db:
         app = TelegramDiary.open(db, settings, owner, now())
@@ -762,6 +1279,16 @@ def run(factory, settings, owner, key, attempt):
             or data.get("candidate_hint")
             or data.get("correction_groups")
         )
+        if not integrations.BARCODES_ENABLED and result.value and result.value.barcode_only:
+            fail(
+                app,
+                job,
+                row,
+                "Распознавание по штрихкоду временно недоступно. "
+                "Сфотографируйте этикетку с пищевой ценностью.",
+                needs_new_input=True,
+            )
+            return
         if (
             media
             and (
@@ -790,15 +1317,19 @@ def run(factory, settings, owner, key, attempt):
                 if barcodes
                 else "Не удалось распознать штрихкод."
             )
-            fail(app, job, row, message + " Сфотографируйте этикетку с пищевой ценностью.")
+            fail(
+                app,
+                job,
+                row,
+                message + " Сфотографируйте этикетку с пищевой ценностью.",
+                needs_new_input=True,
+            )
             return
         try:
             # A bare barcode cannot justify invented nutritional evidence.
-            value = (
-                preserve_catalogue(result.value, labels, only_catalogue=barcode_only)
-                if initial and labels
-                else result.value
-            )
+            value = result.value
+            if initial and labels:
+                value = preserve_catalogue(value, labels, only_catalogue=barcode_only)
         except (ValueError, RuleError):
             fail(app, job, row, "Разделите список продуктов на несколько записей.")
             return
@@ -806,6 +1337,8 @@ def run(factory, settings, owner, key, attempt):
             message = (
                 "Ответ получился слишком длинным. Разделите фото или список на несколько записей."
                 if result.metrics.get("result") == "output_limit"
+                else "Слишком много данных для распознавания. Измените блюдо вручную или сократите описание."
+                if result.metrics.get("result") == "input_limit"
                 else "Распознавание заняло слишком много времени. Повторите попытку."
                 if result.metrics.get("failure_reason") == "timeout"
                 else "Сервис распознавания временно недоступен. Повторите попытку."
@@ -816,6 +1349,15 @@ def run(factory, settings, owner, key, attempt):
             return
         try:
             with db.begin_nested():
+                value = apply_stated_portion(
+                    value, text, data, initial_photos=len(media) if initial else 0
+                )
+                if initial:
+                    value = value.model_copy(
+                        update={"candidates": [initial_portion(c) for c in value.candidates]}
+                    )
+                if reread and len(value.candidates) != 1:
+                    raise RuleError("Уточните, у какого продукта перепроверить КБЖУ.")
                 if data.get("correction_groups"):
                     refs = {group["id"]: group for group in data["correction_groups"]}
                     candidates = [
@@ -837,8 +1379,6 @@ def run(factory, settings, owner, key, attempt):
                         raise RuleError(
                             answer or "Уточните, какое блюдо нужно изменить. Данные сохранены."
                         )
-                    from nutrium.recognition import RecognitionDrafts
-
                     staged = RecognitionDrafts()
                     for candidate in candidates:
                         ref = refs.get(candidate.candidate_ref)
@@ -850,21 +1390,29 @@ def run(factory, settings, owner, key, attempt):
                             or len(candidate.foods) > 1
                         ):
                             raise RuleError("Уточните, какое блюдо нужно добавить.")
+                        if reread:
+                            mentioned = {
+                                card["id"]
+                                for card in payload["review_candidates"]
+                                if shared_food_word(text, card["candidate_name"] or "")
+                            }
+                            if target is None or (mentioned and target.id not in mentioned):
+                                raise RuleError("Уточните, у какого продукта перепроверить КБЖУ.")
+                            staged = apply_reread(app, target, candidate)
+                            continue
                         part = update_food_drafts(
                             app,
                             MiniFoodRecognition(candidates=[candidate]),
                             text=text,
                             default_day=target.data["day"] if target else data["day"],
-                            calendar_today=calendar_today,
                             draft=target,
                             reservation=data["reservation"],
-                            keep_invalid_days=True,
+                            mini=True,
                             fresh_label_evidence=bool(data.get("media")),
                         )
                         if len(part.drafts) != 1 or (target and part.drafts[0].id != target.id):
                             raise RuleError("Уточните, какое блюдо нужно изменить.")
                         staged.drafts.extend(part.drafts)
-                        staged.issues.extend(part.issues)
                     if row.id not in returned:
                         app.edit_draft(
                             row,
@@ -875,20 +1423,19 @@ def run(factory, settings, owner, key, attempt):
                             error=None,
                             correction_groups=[],
                         )
+                elif reread:
+                    staged = apply_reread(app, row, value.candidates[0])
                 else:
                     staged = update_food_drafts(
                         app,
                         value,
                         text=text,
                         default_day=data["day"],
-                        calendar_today=calendar_today,
                         draft=row,
                         reservation=data["reservation"],
-                        keep_invalid_days=True,
+                        mini=True,
                         fresh_label_evidence=bool(data.get("media")),
                     )
-                if staged.issues:
-                    raise RuleError("Уточните даты записей и попробуйте снова.")
                 source = app.record("mini_source", data["reservation"])
                 if source:
                     source.created = app.now

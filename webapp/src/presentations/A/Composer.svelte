@@ -2,6 +2,7 @@
     import {autosize} from "../../platform/autosize";
     import { onDestroy } from 'svelte';
     import Icon from './Icon.svelte';
+    import VoiceRetry from '../shared/VoiceRetry.svelte';
     import VoiceCapture from './VoiceCapture.svelte';
     import { createVoiceTranscription } from '../../runtime/voice-transcription';
     export let text = '';
@@ -27,11 +28,11 @@
             transcribing = value;
         },
         submit: () => submit(),
-        reportError: (message) => reportError(message),
     });
     function sendVoice() {
         transcription.setSendAfterSpeech(!!voiceControl?.stop());
     }
+    $: if (recording) transcription.startRecording();
     const dictate = transcription.dictate;
     export function stop() {
         transcription.setSendAfterSpeech(false);
@@ -46,6 +47,7 @@
 </script>
 
 <div class="composer stack" class:recording>
+    <VoiceRetry {transcription} {disabled}/>
     {#if photos.length}<div class="thumbs">
             {#each photos as p, i}<div class="thumb">
                     <img src={p.url} alt="Фото еды" /><button

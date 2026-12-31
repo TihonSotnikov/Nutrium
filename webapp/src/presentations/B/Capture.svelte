@@ -14,7 +14,7 @@
     <FoodRow {runtime} food={meal.food} edit={()=>editSavedMeal(meal)} add={()=>openMealPortion(meal)}/>
 {/snippet}
 {#if $boot}
-        {#if $activeDraft?.processing}<div class="row recognition-progress"><div class="spinner" aria-hidden="true"></div><strong><RecognitionStatus/></strong></div>{:else}{#if $boot.recognition}<Composer bind:this={$voiceControl} bind:text={$inputText} bind:recording={$recording} bind:transcribing={$transcribing} disabled={$busy||!$boot.recognition} voice={$boot.voice} photo={openPhotoMenu} photoHint={$boot.recognition?'Можно прикрепить фото блюда, этикетки или штрихкода.':''} photos={$photos} {removePhoto} submit={()=>perform(()=>recognize())} reportError={reportError}/>{/if}
+        {#if $activeDraft?.processing}<div class="row recognition-progress"><div class="spinner" aria-hidden="true"></div><strong><RecognitionStatus/></strong></div>{:else}{#if $boot.recognition}<Composer bind:this={$voiceControl} bind:text={$inputText} bind:recording={$recording} bind:transcribing={$transcribing} disabled={$busy||!$boot.recognition} voice={$boot.voice} photo={openPhotoMenu} photoHint={$boot.recognition?'Можно прикрепить фото блюда или этикетки.':''} photos={$photos} {removePhoto} submit={()=>perform(()=>recognize())} reportError={reportError}/>{/if}
         <input aria-label="Галерея" hidden type="file" accept="image/*" multiple bind:this={$galleryInput} on:change={e=>{addPhotos(e.currentTarget.files);e.currentTarget.value='';}}/>
 
         {#if !$boot.recognition}<small>Автоматическое распознавание сейчас недоступно.</small>{/if}{#if !$activeDraft?.processing}<button class="secondary-action" on:click={openManualEntry} disabled={$busy||$recording||$transcribing}>Ввести вручную <Icon name="right" size={16}/></button>{/if}

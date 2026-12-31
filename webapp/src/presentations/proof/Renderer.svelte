@@ -1,9 +1,10 @@
 <script lang="ts">
+    import PortionAmount from '../shared/PortionAmount.svelte';
  import type {RendererRuntime} from '../../runtime/contract';
  import './styles.css';
  export let runtime:RendererRuntime;
  const {screen,currentDay,inputText,busy,portionDraft,portionAmount,portionFood,meals,recentFoods,captureFoodTab,reviewGroups,reviewTotals,items,reviewAmounts,confirmAction,confirmation,weightDialog,entryWeight,entry,settingsPage,initializing}=runtime.state;
- const {chooseDay,openCapture,onBack,openMealPortion,recognize,perform,logMeal,confirmFood,openSettings,openDiary,screenMotion,dismissCaptureGesture,confirmPendingAction,cancelPendingAction,confirmDraft,cancelConfirmation,openWeight,submitWeight,openRecentFood,reviewAmountKey}=runtime.actions;
+ const {chooseDay,openCapture,onBack,openMealPortion,recognize,perform,logMeal,confirmFood,openSettings,openDiary,screenMotion,dismissCaptureGesture,confirmPendingAction,cancelPendingAction,confirmDraft,cancelConfirmation,openWeight,submitWeight,openRecentFood,reviewPortion}=runtime.actions;
 </script>
 <!-- Architectural proof only. No production appearance or visual requirements. -->
 <main data-nutrium-surface="screen" data-nutrium-screen={$screen} data-nutrium-day={$screen==='diary'?$currentDay?.id:undefined} use:screenMotion={$screen}>
@@ -25,11 +26,11 @@
    <button on:click={onBack}>Закрыть</button>
   </div>
  {:else if $screen==='portion'&&$portionDraft}
-  <h1>{$portionDraft.meal.food.name}</h1><label>Количество<input data-nutrium-action="portion.amount" aria-label="Количество" bind:value={$portionAmount}/></label>
+  <h1>{$portionDraft.meal.food.name}</h1><label>Количество<PortionAmount repeat food={$portionDraft.meal.food} shown={$portionFood} raw={$portionAmount} disabled={$busy} changed={value => $portionAmount = value} /></label>
   <button data-nutrium-action="portion.confirm" disabled={$busy||!$portionFood} on:click={()=>perform(logMeal)}>Записать</button>
  {:else if $screen==='review'}
   <h1>Проверка записи</h1>
-  {#each $reviewGroups as group}{#each group.items||[] as food,i}<p>{food.name}<input aria-label={'Количество: '+food.name} value={$reviewAmounts[reviewAmountKey(group,i)]??food.amount} on:input={e=>$reviewAmounts={...$reviewAmounts,[reviewAmountKey(group,i)]:e.currentTarget.value}}/></p>{/each}{/each}
+  {#each $reviewGroups as group}{#each group.items||[] as food,i}{@const {key, raw, pieces, shown} = reviewPortion(food, group, i, $reviewAmounts)}<p>{food.name}<PortionAmount {food} {shown} {raw} {pieces} estimated={group?.portion_estimated} disabled={$busy} changed={value => $reviewAmounts={...$reviewAmounts,[key]:value}} /></p>{/each}{/each}
   {#if !$reviewGroups.length}{#each $items as food}<p>{food.name}</p>{/each}{/if}
   <p>{$reviewTotals.kcal} ккал</p><button disabled={$busy} on:click={()=>perform(confirmFood)}>Записать</button>
  {:else if $screen==='settings'}<h1>Настройки</h1><p>Оформление</p>

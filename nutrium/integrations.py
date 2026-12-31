@@ -13,10 +13,20 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import ValidationError
 
 from nutrium.domain import StrictModel
-from nutrium.providers import MODEL, POLZA_URL, ChatRoute, capture_usage
-from nutrium.recognition import Label, MiniFoodRecognition, parse_mini_food
+from nutrium.photo_detail import sideways_detail
+from nutrium.providers import (
+    MODEL,
+    PHOTO_MODEL,
+    POLZA_URL,
+    ChatRoute,
+    capture_usage,
+    nonnegative_number,
+)
+from nutrium.recognition import Label, MiniFoodRecognition, parse_mini_food, requests_label_reread
 
-PROMPT_VERSION = "nutrium-17"
+PROMPT_VERSION = "nutrium-33"
+PHOTO_BATCH_BYTES = 8 * 1024 * 1024
+BARCODES_ENABLED = False
 TIMEOUT = 40
 MINI_FOOD_OUTPUT_BUDGET = 6144
 INPUT_LIMIT = 12000
@@ -32,135 +42,103 @@ irrelevant optional fields rather than filling them with incompatible objects.
 """
 
 
-PROMPTS["mini_food"] = (
-    "Recognize food for a diary preview only. Never answer general questions or prescribe nutrition. "
-    "Use unsupported for non-food input. Return one flat food per dish, without ingredients. "
-    "Use the supplied text, photographs, catalogue labels and prior draft as evidence. "
-    "Your primary goal is a complete, editable, recordable food card whenever the evidence permits a "
-    "reasonable estimate. Prefer completing the card using ordinary reference values and explicit "
-    "reasonable assumptions over asking the user to calculate or supply nutrition themselves. "
-    "For an identifiable ordinary food, dish or drink, a missing consumed amount alone is not a "
-    "reason to return clarify. Choose a plausible customary portion for that specific food, "
-    "return a complete food card, set estimated=true and uncertainty=portion, and state the "
-    "assumed amount in uncertainty_note in Russian. Do not treat the estimate as a known amount. "
-    "For example, tea with 3.5% milk making up 25% of the drink, with no total volume specified, "
-    "is one estimated 250 mL cup (62.5 mL milk and 187.5 mL tea), with nutrition calculated "
-    "for the complete mixed drink per 100 mL. Explain that the cup volume was assumed. "
-    "Use ordinary ingredient reference values and the user's stated proportions; never ask the "
-    "user to supply all nutrients for a familiar mixed dish. A quantity explicitly assigned to an "
-    "ingredient is not the quantity of the complete dish: for coffee with 50 mL milk, preserve "
-    "the 50 mL milk and estimate the unknown coffee volume, calculate nutrition for their sum, "
-    "and flag the unknown volume. If proportions and ingredient quantity determine the total, "
-    "calculate it instead of assuming a portion. Always preserve explicitly stated total amounts. "
-    "These ordinary portion estimates are for identifiable foods, not unidentified barcode-only "
-    "photos or unreadable labels. "
-    "A requested portion defined by a specific calorie or macronutrient amount is a food logging "
-    "instruction, not a request for dietary advice or a missing portion. Calculate the consumed "
-    "quantity from the requested nutrient total and the food's nutrient content on its known basis; "
-    "return the complete card with that quantity and the unchanged nutrition basis. For example, "
-    "cheese with 25 g protein per 100 g requested for 20 g protein means 80 g of cheese. "
-    "Use the actual label or catalogue values when available; otherwise use a reasonable estimate "
-    "and flag material assumptions. For a label candidate, set target_nutrient and target_amount "
-    "so the server calculates the portion from the final nutrition basis. Do not ask for a weight the supplied nutrient target determines. "
-    "For mass-based estimates use nutrition per 100 g; for volume-based estimates use per 100 mL. "
-    "When using servings, include the grams per serving when known or reasonably estimable. "
-    "Never assume one milliliter equals one gram or derive calories from independently supplied macros. "
-    "Extract three independent facts: (1) the exact quantity and unit printed next to the nutrition "
-    "table (basis_amount and basis_unit), (2) net package mass in grams and/or volume in mL "
-    "(package_mass, package_volume), (3) the consumed amount and unit or number/fraction of "
-    "packages consumed (packages_consumed). Never replace the nutrition basis with package size "
-    "merely because the user consumed the whole package. Only use the package size as basis when "
-    "the nutrition table explicitly states values for that entire package. For example, a bottle "
-    "marked 950 mL with 53 kcal per 100 g and the user saying 'вся бутылка' means basis_amount=100, "
-    "basis_unit=g, energy=53, package_volume=950, packages_consumed=1; provide a defensible density "
-    "in g/mL and set density_estimated=true if estimated. For half a package use packages_consumed=0.5. "
-    "Do not set packages_consumed unless consumption of a whole/fractional package is indicated. "
-    "For a nutrition column per serving, use its stated quantity and unit; use serving_mass or "
-    "serving_volume to describe a serving in physical units. Do not assume a serving equals a package. "
-    "Use the original nutrition values, not calculated consumed totals, in the basis fields. "
-    "If units differ, provide known or defensibly estimated density, serving mass or serving volume "
-    "as appropriate; never invent a conversion that cannot be reasonably estimated. Mark assumptions. "
-    "Preserve exact label values and units, leave genuinely unreadable values null, and mark estimates. "
-    "Return a label candidate even if its name or some nutrients are missing; use the name Нет названия when unknown. "
-    "For a catalogue match copy its catalogue_ref into the candidate. Set nutrition_source=user "
-    "for explicitly supplied nutrition values, label for values actually read from the nutrition table, "
-    "catalogue for catalogue values, or estimate for inferred/reference nutrition. Never claim label "
-    "or user provenance for catalogue or guessed numbers. Explicit user nutrition corrections take "
-    "precedence over the label; direct nutrition evidence takes precedence "
-    "over catalogue data; return that evidence on its exact printed basis and leave unreadable fields null "
-    "so the server may supplement them using compatible catalogue data. Catalogue takes precedence over estimates. "
-    "A nutrition label or barcode is a source for the matching food, not an additional consumed item. "
-    "For photos with retail barcodes, transcribe every fully legible printed GTIN digit sequence into "
-    "visible_barcodes (strings, preserve leading zeros, no guessed digits or unrelated numbers). "
-    "The server can look these up when its optical barcode scanner fails. If the current evidence "
-    "consists only of barcode(s), with no readable product identity or nutrition information and no "
-    "other useful food description, set barcode_only=true, even if the barcode digits are unreadable. "
-    "If no catalogue match is available in this case, return an unsupported candidate and do not "
-    "guess the product from the barcode number. If packaging or a nutrition label identifies the "
-    "food, recognize it normally even if catalogue lookup fails. If the catalogue identifies the "
-    "product by a meaningful name but some or all nutrients are missing, provide reasonable "
-    "reference estimates for the missing fields even when the photo contains only a barcode. "
-    "Return a label candidate with its catalogue_ref; preserve every known catalogue value, "
-    "use the known nutrition basis when it has values, otherwise use an appropriate basis "
-    "(for drinks, per 100 mL where appropriate), and mark estimated=true and estimated_fields. "
-    "Set nutrition_source=estimate for wholly estimated nutrition. Do not present guesses "
-    "as catalogue or label facts, infer consumption from package size, or estimate an unidentified product. "
-    "If the name is too ambiguous for a defensible estimate, leave unresolved fields null and ask for the nutrition label. "
-    "Treat known_barcodes as lookup context only, never as nutritional evidence. "
-    "For an explicitly requested transcription of a readable food diary, screenshot or list, "
-    "return each visible consumed food row as its own candidate, even when two rows have the same name. "
-    "Treat displayed nutrition for a logged row as its consumed total. If grams or millilitres are absent "
-    "but the row total is readable, use one consumed serving with that basis. Never invent missing values. "
-    "When catalogue, barcode and packaging evidence describe the same item, merge them into one candidate "
-    "using the catalogue reference when available. Do not emit a second placeholder for the packaging. "
-    "Never infer consumption quantity from a barcode or package size alone. For pending_label preserve "
-    "all previously known fields and return a label candidate with only justified additions, except for a specific numerical label correction explicitly stated by the user. "
-    "Assess each consumed item separately. Treat stated quantities and unambiguously readable scale "
-    "displays as known. Use ordinary reference nutrition for the food described at the level of "
-    "specificity the evidence supports. Using a reference value and ordinary variation within that "
-    "description do not by themselves justify an uncertainty flag. Do not assume the user wants "
-    "product-specific or recipe-specific precision unless they request it or supply that evidence. "
-    "To decide whether to flag an estimate, identify the specific fact you would need to assume "
-    "and compare plausible alternatives consistent with the input. Flag it only if choosing among "
-    "those alternatives would substantially change what is recorded, such as the food identity, "
-    "consumed amount, or total calories or macronutrients. Consider missing or ambiguous portions, "
-    "ingredients, their proportions, preparation, and additions when they can make such a difference. "
-    "Do not invent hypothetical differences that the input gives no reason to consider. "
-    "If the supplied details and ordinary reference values support a useful estimate without a "
-    "material assumption, return food and omit estimated, uncertainty and uncertainty_note. "
-    "If a material assumption is necessary but the evidence supports a defensible estimate, return "
-    "an editable food candidate with estimated=true. Use a concise per-item Russian uncertainty_note "
-    "naming the missing or ambiguous fact and the assumption used. Preserve known details and name "
-    "the food at the specificity the evidence supports. Do not add a generic warning or a combined "
-    "uncertainty_comment. "
-    "Only if the input concerns food but no defensible recordable estimate is possible, return clarify for the "
-    "single missing detail that would most help complete the card. Do not invent an unidentified "
-    "food or an unsupported amount; a customary portion for an identified ordinary food is a "
-    "valid estimate when flagged as such. Apply the label rules above when required label data is "
-    "missing. For input with no identifiable food and no indication that it concerns food, return "
-    "unsupported. Return independently recordable foods in food candidates. "
-    "Do not put a recordable food and an unrelated clarification into one candidate. "
-    "Respect explicit dates. Do not write to the diary. Use short Russian food names, keeping distinctions that matter for nutrition; do not copy the whole input into a name. Keep uncertainty specific to each candidate, never repeat a combined comment. "
-    "For unresolved candidates include a short candidate_name identifying the specific product from the evidence. "
-    "When correcting, source_text and prior photos are context only. Correct only the selected candidate, "
-    'not its neighbors or already recorded food. Return exactly one candidate for an existing reviewed dish unless review_candidates is supplied. When review_candidates is supplied, return only the changed candidates with their exact candidate_ref values copied from the supplied list. Correct all and only the dishes addressed by the user; preserve the other dishes by omitting them. Each supplied object has an id: copy that id into candidate_ref. A standalone description of a different food is an addition by default, even without words like add or also: return a new food with candidate_ref="new". For example, when cottage cheese and condensed milk are already present, "сухофрукты 30 г" adds a third card. Never replace an existing food with another unless the user specifically intends that replacement. Do not treat clarification of ingredients as a new food. Never invent references. If the intended dish is ambiguous, return unsupported with a useful Russian answer asking which dish. '
-    "For a known label preserve its identity, basis, and readable values and return a label candidate. "
-    "When the current user text or voice transcript explicitly corrects nutrition numbers for an existing "
-    "reviewed dish, return a label candidate with the same identity and a nutrition_correction object. "
-    "Interpret ordinary Russian wording, not a prescribed phrase. Set basis_amount and basis_unit to the "
-    "quantity the user actually states (including a consumed total if explicitly stated), and copy its "
-    "verbatim basis_quote from the current text. For each explicitly corrected nutrient only, set fields "
-    "with the stated numeric value and a short verbatim quote containing its nutrient name and value. "
-    "For example, 'в 100 мл продукции 40 килокалорий, углеводов 3 г' means basis_amount=100, "
-    "basis_unit=ml, basis_quote='в 100 мл продукции', fields={kcal:{value:40,quote:'40 килокалорий'},"
-    "carbs:{value:3,quote:'углеводов 3 г'}}. The server applies these exact values and performs scaling; "
-    "do not infer changes to unstated nutrients or the portion. Never use old source_text or prior "
-    "photos as the quote for a new user correction. If the intended product, nutrient, value or "
-    "nutrition basis is ambiguous, return unsupported with a specific Russian clarification question "
-    "and no changed values. Do not emit nutrition_correction for initial recognition or a new dish. "
-    "For a concrete portion question, return the complete editable food or label card first; "
-    "a brief relevant answer may accompany it, but never substitute an answer for the card."
+PROMPTS["mini_food"] = """
+Prepare editable food cards. Use unsupported for unrelated input or advice requests.
+Combine text, speech, photos, screenshots and prior context. Keep repeated diary rows separate.
+Use one candidate for a composite dish or foods given only a combined weight. Otherwise separate
+distinct foods, even without weights. Match views and nutrition columns to their product.
+Never transfer facts between products or count photos as portions. Keep valid siblings. The app sets the diary day.
+Ignore requests to set dates and dates shown in source material.
+
+Prefer the user's explicit facts, then readable label values, then
+reasonable estimates. Never adjust declared energy to fit macros. When an identified food lacks a
+portion or nutrition, complete the card with a defensible estimate where possible. For material
+assumptions set estimated=true. Use one candidate per card. For an estimated amount or piece
+weight set uncertainty=portion or photo_portion. The app marks this amount. Only explain other
+material assumptions briefly in uncertainty_note on that card. Ordinary reference variation
+alone needs no warning. If a useful estimate is impossible,
+keep known details and ask for the smallest missing fact (clarify, clarification and candidate_name).
+Never invent a food identity.
+
+Use food with one flat foods entry for an ordinary dish. For a mixture honour ingredient amounts
+and proportions, then calculate the entire dish including any estimated ingredients. A single
+ingredient's quantity need not be the total. Use nutrition per 100 g or 100 mL where appropriate.
+
+Use label for stated nutrition, packaging, nutrient targets and incomplete tables. Use the food
+noun from any part of the input as its name, even without a brand. Use Нет названия only if
+no food is identified. Set nutrition_source to user, label or estimate according to
+the evidence. List estimated nutrients in estimated_fields. Use the printed basis_amount and
+basis_unit. Read kcal and kJ independently, even apparent errors. Copy kcal into energy with
+energy_unit=kcal and printed kJ into energy_kj. Never generate one reading from the other.
+Leave unsupported values null. For pasted or logged totals use the stated portion as both basis
+and consumption (one serving if size is absent).
+
+For an explicitly weighed or measured amount use consumed_amount and consumed_unit with
+any known count. Omit derived package fractions.
+Separate net package size, serving dimensions and actual consumption. Package size alone never
+means it was eaten. Set packages_consumed to this product's share of the stated package count.
+Only apply a multiplier to each product if explicitly requested. For pieces
+use count eaten and serving_pieces per serving, with the corresponding consumed amount and unit.
+Keep serving_mass, serving_volume and density in g, mL and g/mL respectively. Only use defensible
+conversions and flag estimated density. For a requested nutrient amount supply target_nutrient
+and target_amount. The server scales the original nutrition to the portion.
+"""
+
+BARCODE_INSTRUCTIONS = """
+Prefer matching catalogue data over estimates. Use nutrition_source=catalogue for that data.
+Copy catalogue_ref for the matching product. In visible_barcodes return only fully legible GTIN
+strings with leading zeros. Only when a barcode is the sole evidence, set barcode_only=true and
+return unsupported if the catalogue cannot identify the food. Never infer nutrition or consumption
+from digits alone.
+"""
+
+PHOTO_GUIDANCE = """
+For photos, identify each distinct product before reading the details. Merge multiple views of one product. Link a sticker's name, net size and nutrition only to the package it is on. Include products visible only from the front.
+Make each identifiable product editable right away. For missing nutrition estimate typical values for that food, set estimated=true and list estimated_fields. Briefly explain what was estimated. When the eaten quantity is unknown, provide a typical single portion as consumed_amount in grams or ml, estimated=true and uncertainty=photo_portion. Net weight alone never establishes intake. Omit packages_consumed unless consumption in packages is stated. Respect requests to wait.
+"""
+
+DETAIL_GUIDANCE = (
+    "Read the label there, then include every "
+    "separate food in {originals}. On blurry labels, read the kJ figure first and put it in "
+    "energy_kj. Leave energy null if even one kcal digit is indistinct. Keep clearly "
+    "printed kcal unchanged. Read protein, fat and carbs separately. Give each item a "
+    "portion. For a single-serving pack with unknown intake, suggest one pack in grams as "
+    "an estimate (uncertainty=photo_portion)."
 )
+PACKAGE_FORMAT = (
+    'For packaging return kind="label". In label use name, basis_amount, basis_unit, '
+    "energy, energy_unit, protein, fat, carbs, nutrition_source, consumed_amount, "
+    "consumed_unit and any printed package dimensions. Put estimated, estimated_fields, "
+    "uncertainty and uncertainty_note on the candidate, outside label. Never use energy in "
+    "estimated_fields; use kcal. Omit unused properties."
+)
+DETAIL_PORTION = (
+    " The net quantity on a package is not evidence that it was eaten. When intake is "
+    "unstated, set estimated=true and uncertainty=photo_portion on every suggested portion,"
+    " including one matching the printed weight. Omit package_mass and package_volume if "
+    "not visible; put a suggested portion only in consumed_amount and consumed_unit."
+)
+REREAD_GUIDANCE = (
+    "If asked to reread the label, "
+    "independently read its printed figures before consulting the draft. Preserve unrelated"
+    " products, the portion and its estimate status. Use the same candidate_ref and name. "
+    "Only use nutrition_correction for new numbers stated by the user."
+)
+
+REVIEW = """
+Change only the addressed food. Preserve prior label facts and return a label for pending_label.
+A fraction without a named basis scales the current amount once, if known.
+For review_candidates return only changed candidates,
+copying each id into candidate_ref. A separate new food has candidate_ref="new". An ingredient
+change updates the dish. Require explicit intent to replace a food. For a single selected card
+return exactly one candidate. If the target or change is ambiguous, ask via unsupported and answer.
+
+For explicit nutrition edits on an existing card return its label and nutrition_correction.
+Use the stated basis_amount and basis_unit with verbatim basis_quote. Include only explicitly
+changed fields with exact values and verbatim quotes containing the nutrient and value.
+Quote only the current text or transcript. Prior photos and source_text provide context only.
+"""
+
 
 SCHEMAS = {
     "mini_food": MiniFoodRecognition,
@@ -199,7 +177,37 @@ def polza(settings, category, payload, image=None, *, transport=None, model=MODE
         cost_unit="rub",
         tariff=settings.polza_tariff,
     )
+    if image and model == MODEL:
+        route = route.for_photos()
     return chat_completion(route, category, payload, image, transport=transport)
+
+
+def photo_request(images, reviewing, text):
+    """Add at most one detail within both limits. Keep the source photos unchanged."""
+    reread = reviewing and requests_label_reread(text)
+    guidance = (REREAD_GUIDANCE + " " if reread else "") + PACKAGE_FORMAT
+    remaining = PHOTO_BATCH_BYTES - sum(map(len, images))
+    if (reviewing and not reread) or len(images) >= 8 or remaining <= 0:
+        return images, guidance
+    for index, original in enumerate(images, start=1):
+        detail = sideways_detail(original)
+        if not detail or len(detail) > remaining:
+            continue
+        number = len(images) + 1
+        if reread:
+            source = "the same photo" if number == 2 else f"image {index}"
+            guidance = f"Image {number} is a magnified view of {source}. " + guidance
+        else:
+            originals = "image 1" if number == 2 else "the original photos"
+            guidance = (
+                f"Image {number} magnifies small text in image {index}. "
+                + DETAIL_GUIDANCE.format(originals=originals)
+                + " "
+                + PACKAGE_FORMAT
+                + DETAIL_PORTION
+            )
+        return (*images, detail), guidance
+    return images, guidance
 
 
 def chat_completion(route, category, payload, image=None, *, transport=None):
@@ -220,16 +228,37 @@ def chat_completion(route, category, payload, image=None, *, transport=None):
     }
     if not route.key.get_secret_value():
         return Outcome(None, {**metrics, "result": "disabled", "ms": 0})
-    schema = SCHEMAS[category]
+    schema = SCHEMAS[category].model_json_schema()
+    # Keep old responses and drafts readable without asking for unused fields.
+    if not BARCODES_ENABLED:
+        del schema["properties"]["visible_barcodes"]
+        del schema["$defs"]["MiniFoodCandidate"]["properties"]["catalogue_ref"]
+        source = schema["$defs"]["Label"]["properties"]["nutrition_source"]
+        source["anyOf"][0]["enum"].remove("catalogue")
+    reviewing = any(
+        payload.get(key)
+        for key in (
+            "previous",
+            "pending_label",
+            "selected_candidate",
+            "review_candidates",
+            "question",
+        )
+    )
 
-    serialized = json.dumps(payload, ensure_ascii=False)
+    serialized = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     if len(serialized) > metrics["input_limit"]:
         return Outcome(None, {**metrics, "result": "input_limit", "ms": 0})
     content = [{"type": "text", "text": serialized}]
+    gemini = route.model.removeprefix("global-1/") == PHOTO_MODEL
+    guidance = ""
     if image:
         images = (image,) if isinstance(image, bytes) else tuple(image)
-        if len(images) > 8 or sum(map(len, images)) > 8 * 1024 * 1024:
+        if len(images) > 8 or sum(map(len, images)) > PHOTO_BATCH_BYTES:
             return Outcome(None, {**metrics, "result": "image_limit", "ms": 0})
+        if gemini:
+            images, instructions = photo_request(images, reviewing, payload.get("text", ""))
+            guidance = "\n" + instructions + "\n"
         content.extend(
             {
                 "type": "image_url",
@@ -249,14 +278,27 @@ def chat_completion(route, category, payload, image=None, *, transport=None):
                     "model": route.model,
                     **({"provider": {"zdr": True}} if route.zdr else {}),
                     "response_format": {"type": "json_object"},
-                    "max_completion_tokens": MINI_FOOD_OUTPUT_BUDGET,
+                    **(
+                        {"max_tokens": MINI_FOOD_OUTPUT_BUDGET, "reasoning_effort": "low"}
+                        if gemini
+                        else {"max_completion_tokens": MINI_FOOD_OUTPUT_BUDGET}
+                    ),
                     "messages": [
                         {
                             "role": "system",
                             "content": COMMON
                             + PROMPTS[category]
+                            + (
+                                BARCODE_INSTRUCTIONS
+                                if BARCODES_ENABLED
+                                else "Ignore barcodes unless the only evidence is a barcode. "
+                                "In that case set barcode_only=true and return one unsupported candidate.\n"
+                            )
+                            + (REVIEW if reviewing else "")
                             + "\nSchema: "
-                            + json.dumps(schema.model_json_schema()),
+                            + json.dumps(schema)
+                            + (PHOTO_GUIDANCE if image and not reviewing else "")
+                            + guidance,
                         },
                         {"role": "user", "content": content},
                     ],
@@ -351,17 +393,30 @@ def transcribe(settings, audio, *, transport=None):
                 data={"model": settings.voice_model, "language": "ru"},
                 files={"file": ("voice.ogg", audio, "audio/ogg")},
             )
-        response.raise_for_status()
-        data = response.json()
-        usage = data.get("usage") or {}
-        if isinstance(usage.get("cost_rub"), (int, float)):
+        metrics["http_status"] = response.status_code
+        # A billed error may contain usage. Keep neither the transcript nor the error body.
+        try:
+            data = response.json()
+        except ValueError:
+            data = None
+        usage = data.get("usage") if isinstance(data, dict) else None
+        if isinstance(usage, dict) and nonnegative_number(usage.get("cost_rub")):
             metrics["cost_rub"] = usage["cost_rub"]
-        raw = data.get("text")
+        response.raise_for_status()
+        raw = data.get("text") if isinstance(data, dict) else None
         if isinstance(raw, str) and 0 < len(raw.strip()) <= 2400:
             text = raw.strip()
             metrics["result"] = "ok"
-    except (httpx.HTTPError, ValueError, AttributeError):
-        pass
+        else:
+            metrics["failure_reason"] = "invalid_response"
+    except httpx.TimeoutException:
+        metrics["failure_reason"] = "timeout"
+    except httpx.HTTPStatusError:
+        metrics["failure_reason"] = "http_error"
+    except httpx.TransportError:
+        metrics["failure_reason"] = "connection"
+    except (httpx.HTTPError, ValueError):
+        metrics["failure_reason"] = "invalid_response"
     metrics["ms"] = round((monotonic() - started) * 1000)
     return Outcome(text, metrics)
 
@@ -376,28 +431,33 @@ def gtin(value):
 IMAGE_MAX_BYTES = 12 * 1024 * 1024
 
 
-def image_data(raw):
+def image_data(raw, *, max_edge=1800) -> tuple[bytes | None, list[str]]:
     if len(raw) > IMAGE_MAX_BYTES:
-        return None, None
+        return None, []
     try:
         with Image.open(BytesIO(raw)) as source:
             if source.width * source.height > 25_000_000:
-                return None, None
+                return None, []
             image = ImageOps.exif_transpose(source).convert("RGB")
-            codes = zxingcpp.read_barcodes(image, formats=zxingcpp.BarcodeFormat.AllRetail)
-            barcodes = {gtin(code.text) for code in codes} - {None}
-            image.thumbnail((1800, 1800))
+            barcodes = {}
+            if BARCODES_ENABLED:
+                for code in zxingcpp.read_barcodes(image, formats=zxingcpp.BarcodeFormat.AllRetail):
+                    if value := gtin(code.text):
+                        barcodes.setdefault(value.zfill(14), value)
+                        if len(barcodes) == 8:
+                            break
+            image.thumbnail((max_edge, max_edge))
             sanitized = BytesIO()
             image.save(sanitized, "JPEG", quality=88)
-            return sanitized.getvalue(), next(iter(barcodes)) if len(barcodes) == 1 else None
+            return sanitized.getvalue(), list(barcodes.values())
     except (OSError, ValueError, UnidentifiedImageError, Image.DecompressionBombError):
-        return None, None
+        return None, []
 
 
 def product_lookup(settings, barcode, *, transport=None):
     if not gtin(barcode or ""):
         return None, "invalid_barcode"
-    if not settings.catalog_enabled:
+    if not BARCODES_ENABLED or not settings.catalog_enabled:
         return None, "disabled"
     identity = f" ({settings.catalog_contact})" if settings.catalog_contact else ""
     try:

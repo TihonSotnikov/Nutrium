@@ -1,4 +1,5 @@
 <script lang="ts">
+    import {portionText} from '../../runtime/portion';
     import DateField from '../../runtime/DateField.svelte';
     import SurveyBanner from "../../runtime/SurveyBanner.svelte";
  import DiaryCompleteness from '../../runtime/DiaryCompleteness.svelte';
@@ -6,7 +7,6 @@
  import {disclosureMotion} from '../../motion/disclosure';
     import type { RendererRuntime } from '../../runtime/contract';
     import { fullDate, nutritionDisplay, round, type Bootstrap, type Diary, type Entry } from '../../runtime/state';
-    import { units } from '../../runtime/copy';
     import { calorieBudgets, orderedPeriods } from '../../runtime/meal-plan';
     import { dateLabel, mealGroup } from '../../runtime/diary-model';
     import Icon from './Icon.svelte';
@@ -125,7 +125,7 @@
         <span class="food-line-icon"><Icon name="plate" size={18} /></span>
         <span class="food-line-name"
             >{e.data.name}<small
-                >{round(e.data.amount)}&nbsp;{units[e.data.unit]}{$mealPlan?.enabled && e.meal_period?.id === 'snack' && e.meal_period.time
+                >{portionText(e.data)}{$mealPlan?.enabled && e.meal_period?.id === 'snack' && e.meal_period.time
                     ? ' · ' + e.meal_period.time
                     : ''}</small
             ></span

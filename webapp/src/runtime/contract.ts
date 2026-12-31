@@ -188,7 +188,7 @@ export interface RendererActions {
   dismissCaptureGesture: (node: HTMLElement, kind?: "capture" | "weight") => { destroy(): void; };
   dismissOffer: (id: string) => void;
   dismissUpdate: () => Promise<void>;
-  displayReviewFood: (food: Food, group: Draft | null, index: number, amounts: Record<string, string>) => Food;
+  reviewPortion: typeof import('./portion').reviewPortion;
   doEntry: (action: string) => Promise<void>;
   editField: (field: number) => void;
   editMissing: (group: Draft) => Promise<void>;
@@ -245,7 +245,6 @@ export interface RendererActions {
   resumeFoodRecovery: () => Promise<void>;
   retryRecognition: (group: Draft) => Promise<void>;
   revealSelectedMeal: (row: HTMLElement, selected: string) => { update: (id: string) => void; };
-  reviewAmountKey: (group: Draft | null, index: number) => string;
   saveEditedMeal: () => Promise<void>;
   saveMeal: (separate?: boolean, replace?: Meal | undefined, reuse?: Meal | undefined) => Promise<void>;
   saveMealLayout: (enabled: boolean) => Promise<void | undefined>;

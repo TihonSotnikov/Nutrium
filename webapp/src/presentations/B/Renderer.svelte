@@ -1,5 +1,7 @@
 <script lang="ts">
     import QuestionnaireProgress from '../../runtime/QuestionnaireProgress.svelte';
+    import {portionText} from '../../runtime/portion';
+    import PortionAmount from '../shared/PortionAmount.svelte';
     import DateField from '../../runtime/DateField.svelte';
  import ApplicabilityNotice from '../../runtime/ApplicabilityNotice.svelte';
     import WeeklySurvey from "../../runtime/WeeklySurvey.svelte";
@@ -31,7 +33,7 @@
  import Capture from './Capture.svelte';
  import FoodRow from './FoodRow.svelte';
  import {privacyOnly,round,nutritionDisplay,fullDate,number,total,canonicalBasis,blankFood,type Draft,type Food} from '../../runtime/state';
- import {goals,labels,metrics,survey,units} from '../../runtime/copy';
+ import {goals,labels,metrics,survey} from '../../runtime/copy';
  import {clockText,orderedPeriods,type MealPlan} from '../../runtime/meal-plan';
  import {age,validZone,profileRows} from '../../runtime/profile-flow';
  import MealPlanSettings from './MealPlanSettings.svelte';
@@ -55,7 +57,7 @@
  import type {RendererRuntime} from '../../runtime/contract';
  export let runtime:RendererRuntime;
  const {accountDeleted, adminPanel, ageSetup, backdropPressed, boundary, boundaryRevision, cameraOpen, captureDay, capturePanel, confirmAction, confirmation, correction, destinationLoading, displayScreen, duplicateMeal, editProfile, editingMeal, energy, entry, expenditureHelp, feedback, feedbackBusy, feedbackError, feedbackImages, feedbackPosition, feedbackText, hasDialog, initializationError, initializing, invalidAmounts, items, keyboardInset, manual, mealChanged, mealDay, mealEditor, mealOverride, mealPlan, mealSettings, mealSettingsDirty, mealSettingsTitle, meals, originalFood, pausedRecognition, photoMenu, photos, pilotIntro, pins, pinsDirty, portionAmount, portionDraft, portionFood, preferenceReview, preferences, preview, profile, profileEditTitle, readyCount, recording, replaceWeight, report, reportPeriod, reportPreview, reportStatus, reportTime, reportWeekday, reports, retryProposal, retrySourceId, reviewAmounts, reviewEdit, reviewFoods, reviewGroups, reviewLoading, reviewTotals, rootNav, search, selection, settingsPage, settingsSubpage, setupLegal, showUpdate, step, submittedSource, surveyAnswers, surveySaveError, surveySaveTask, targetEditor, targetEditorValid, templateMode, transcribing, valueEditor, valueIndex, viewedEntry, visibleBottom, voiceControl, weightCurrent, weightDays, weightDialog, weightEnabled, weightGap, weightTime, zone, activeDraft, ambiguous, boot, busy, connectionWaiting, currentDay, failure, recognitionInterrupted, recognitionWaiting, screen, stack}=runtime.state;
- const {acceptValue, addFeedbackImages, addPhotos, applyTargetEditor, askCancel, askClearDiary, askCombineReview, askDeleteAccount, askDeleteEntry, askDeleteSavedMeal, askSettingsConfirm, cancelConfirmation, cancelPendingAction, changeBoundary, changeNotification, changeNotificationTime, changeReviewDay, changeWeightDay, changeWeightGap, changeWeightRecording, chooseDay, choosePhoto, clockParts, closeApp, confirmDraft, confirmFood, confirmPendingAction, createReport, createSavedMeal, discardPausedRecognition, dismissCaptureGesture, dismissUpdate, openReleaseReport, displayReviewFood, editField, editMissing, editReviewAnswer, editValue, editableItems, entryChanged, excludeGroup, excludeValue, exportData, finishProfile, finishSurvey, flushSurvey, foodTotal, groupName, init, loadSettings, lockCaptureScroll, logMeal, makePreview, navigate, onBack, openAccess, openAdmin, openCapture, openDiary, openGoalField, openMeals, openMealPortion, editSavedMeal, openProfile, openProposal, openReport, openSettings, openSettingsPage, openStats, openTarget, openTargetEditor, perform, readyGroup, recognize, removeFeedbackImage, replaceItem, reportError, reportRange, restoreFailedCapture, retryRecognition, reviewAmountKey, saveEditedMeal, saveMeal, saveMealLayout, saveMealSettings, saveStep, screenMotion, sendFeedback, setSurvey, showFeedback, movableFeedback, showReport, startOnboarding, stopRecognitionWaiting, targetPreview, toggleDifficulty, validItems}=runtime.actions;
+ const {acceptValue, addFeedbackImages, addPhotos, applyTargetEditor, askCancel, askClearDiary, askCombineReview, askDeleteAccount, askDeleteEntry, askDeleteSavedMeal, askSettingsConfirm, cancelConfirmation, cancelPendingAction, changeBoundary, changeNotification, changeNotificationTime, changeReviewDay, changeWeightDay, changeWeightGap, changeWeightRecording, chooseDay, choosePhoto, clockParts, closeApp, confirmDraft, confirmFood, confirmPendingAction, createReport, createSavedMeal, discardPausedRecognition, dismissCaptureGesture, dismissUpdate, openReleaseReport, reviewPortion, editField, editMissing, editReviewAnswer, editValue, editableItems, entryChanged, excludeGroup, excludeValue, exportData, finishProfile, finishSurvey, flushSurvey, foodTotal, groupName, init, loadSettings, lockCaptureScroll, logMeal, makePreview, navigate, onBack, openAccess, openAdmin, openCapture, openDiary, openGoalField, openMeals, openMealPortion, editSavedMeal, openProfile, openProposal, openReport, openSettings, openSettingsPage, openStats, openTarget, openTargetEditor, perform, readyGroup, recognize, removeFeedbackImage, replaceItem, reportError, reportRange, restoreFailedCapture, retryRecognition, saveEditedMeal, saveMeal, saveMealLayout, saveMealSettings, saveStep, screenMotion, sendFeedback, setSurvey, showFeedback, movableFeedback, showReport, startOnboarding, stopRecognitionWaiting, targetPreview, toggleDifficulty, validItems}=runtime.actions;
  const {dialogFocus,rememberTrigger}=createDialogFocus(onBack);
  let feedbackPicker:HTMLInputElement;
  $: captureOverlayOpen=$screen==='capture'&&!$templateMode;
@@ -169,8 +171,7 @@
       <div class="row spread food-card-heading">
         <h2>{$portionDraft.meal.food.name}</h2>
         <label class="portion-amount">
-          <input data-nutrium-action="portion.amount" data-nutrium-focus="portion.amount" aria-label="Количество" inputmode="decimal" autocomplete="off" disabled={$busy} bind:value={$portionAmount} on:focus={e=>e.currentTarget.select()}/>
-          <span>{units[$portionDraft.meal.food.unit]}</span>
+          <PortionAmount repeat food={$portionDraft.meal.food} shown={$portionFood} raw={$portionAmount} disabled={$busy} changed={value => $portionAmount = value} />
         </label>
       </div>
       <NutritionGrid value={key=>$portionFood?foodTotal($portionFood,key):'—'}/>
@@ -189,12 +190,12 @@
   {:else}
     <div class="stack">
       {#snippet foodCard(item:Food,index:number,group:Draft|null)}
-        {@const key=reviewAmountKey(group,index)}
-        {@const raw=$reviewAmounts[key]??String(item.amount).replace('.',',')}
-        {@const shown=displayReviewFood(item,group,index,$reviewAmounts)}
+        {@const {key, raw, pieces, shown} = reviewPortion(item, group, index, $reviewAmounts)}
         <SwipeCard removable={!$viewedEntry&&($reviewGroups.length>1||$items.length>1)&&!$busy&&!$recording&&!$transcribing} remove={()=>perform(()=>excludeValue(group,index))}>
           <div class="panel review-card">
-            <div class="row spread food-card-heading"><h2>{item.name||'Блюдо'}</h2><label class="portion-amount"><input aria-label={'Количество: '+(item.name||'Блюдо')} aria-invalid={!Number.isFinite(shown.amount)||undefined} inputmode="decimal" value={raw} disabled={$busy||$recording||$transcribing} on:focus={e=>e.currentTarget.select()} on:input={e=>$reviewAmounts={...$reviewAmounts,[key]:e.currentTarget.value}}/><span>{units[item.unit]}</span></label>
+            <div class="row spread food-card-heading"><h2>{item.name||'Блюдо'}</h2><label class="portion-amount"><PortionAmount food={item} {shown} {raw} {pieces} estimated={group?.portion_estimated}
+                disabled={$busy || $recording || $transcribing}
+                changed={value => $reviewAmounts = {...$reviewAmounts, [key]: value}} /></label>
             </div>
             <NutritionGrid value={key=>foodTotal(shown,key)}/>
             {#each group?.uncertainty||[] as note}<p class="food-warning"><span aria-hidden="true">⚠</span> {note}</p>{/each}
@@ -216,7 +217,7 @@
                 <button disabled={$busy || $recording || $transcribing} on:click={() => perform(() => excludeGroup(group))}>Пропустить это блюдо</button>
               {/if}</div>
           {/if}
-          {#if group.error}<p class="food-warning">{group.error}</p>{#if group.retry_available&&!group.error.includes('Сфотографируйте этикетку с пищевой ценностью.')&&!group.error.includes('Разделите фото или список')}<button disabled={$busy||$recording||$transcribing} on:click={()=>perform(()=>retryRecognition(group))}>Повторить распознавание</button>{/if}{#if !$viewedEntry && $reviewGroups.length > 1 && !values.length && !group.question && !group.pending && group.candidate_hint}<button disabled={$busy||$recording||$transcribing} on:click={()=>perform(()=>excludeGroup(group))}>Пропустить это блюдо</button>{/if}{#if $submittedSource?.id===group.id&&!$submittedSource.correction}<button on:click={restoreFailedCapture}>Изменить описание и фото</button>{/if}{/if}
+          {#if group.error}<p class="food-warning">{group.error}</p>{#if group.retry_available&&!group.error.includes('Разделите фото или список')}<button disabled={$busy||$recording||$transcribing} on:click={()=>perform(()=>retryRecognition(group))}>Повторить распознавание</button>{/if}{#if !$viewedEntry && $reviewGroups.length > 1 && !values.length && !group.question && !group.pending && group.candidate_hint}<button disabled={$busy||$recording||$transcribing} on:click={()=>perform(()=>excludeGroup(group))}>Пропустить это блюдо</button>{/if}{#if $submittedSource?.id===group.id&&!$submittedSource.correction}<button on:click={restoreFailedCapture}>Изменить описание и фото</button>{/if}{/if}
           {#each group.issues||[] as issue}<p class="notice">{issue}</p>{/each}
           {#if group.ambiguous_days?.length}<div class="stack"><small>Выберите день записи</small>{#each group.ambiguous_days as d}<button on:click={()=>perform(()=>changeReviewDay(group,d.id))}>{fullDate(d.date)} · {new Date(d.start).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}</button>{/each}</div>{:else if group.ambiguous?.length||!group.day}<DateField label="Дата записи" initial={$currentDay?.date || $boot.diary?.date}
               disabled={$busy} change={date => perform(() => changeReviewDay(group, date))}>Выбрать дату записи</DateField>{:else if group.day!==$currentDay?.today}<small>День записи: {fullDate(group.day_info?.date)}</small>{/if}
@@ -384,7 +385,7 @@
     </div>
   </div>
 {/if}
-{#if $boot&&$duplicateMeal}<div class="overlay" transition:dialogFade><div data-nutrium-surface="sheet" class="sheet stack" use:dialogFocus role="dialog" aria-modal="true" aria-label="Похожее блюдо"><h2>Похожее блюдо уже сохранено</h2><p>{$duplicateMeal.food.name} · {round($duplicateMeal.food.amount)} {units[$duplicateMeal.food.unit]}</p><button disabled={$busy} on:click={()=>perform(()=>saveMeal(false,undefined,$duplicateMeal!))}>Использовать существующее</button><button disabled={$busy} on:click={()=>perform(()=>saveMeal(false,$duplicateMeal!))}>Обновить существующее</button><button disabled={$busy} on:click={()=>perform(()=>saveMeal(true))}>Сохранить отдельно</button><button on:click={()=>$duplicateMeal=null}>Отмена</button></div></div>{/if}
+{#if $boot&&$duplicateMeal}<div class="overlay" transition:dialogFade><div data-nutrium-surface="sheet" class="sheet stack" use:dialogFocus role="dialog" aria-modal="true" aria-label="Похожее блюдо"><h2>Похожее блюдо уже сохранено</h2><p>{$duplicateMeal.food.name} · {portionText($duplicateMeal.food)}</p><button disabled={$busy} on:click={()=>perform(()=>saveMeal(false,undefined,$duplicateMeal!))}>Использовать существующее</button><button disabled={$busy} on:click={()=>perform(()=>saveMeal(false,$duplicateMeal!))}>Обновить существующее</button><button disabled={$busy} on:click={()=>perform(()=>saveMeal(true))}>Сохранить отдельно</button><button on:click={()=>$duplicateMeal=null}>Отмена</button></div></div>{/if}
 
 {#if $boot&&$confirmation}<div class="overlay" transition:dialogFade class:settings-confirm-overlay={$confirmation.kind==='target'}><div data-nutrium-surface="sheet" class="sheet stack" use:dialogFocus role="dialog" aria-modal="true" aria-label="Подтверждение"><h2>{confirmationTitle($confirmation)}</h2>
   <DraftConfirmation draft={$confirmation} current={$screen==='target' ? $energy?.target : null}

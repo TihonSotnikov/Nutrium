@@ -494,11 +494,10 @@ test('synthetic Telegram launch, onboarding, reviewed food, repeat, settings and
    }else if(body.action==='recognize'&&recognition){
      await new Promise(r=>setTimeout(r,200));
      recognitionReadyAt=Date.now()+6500;
-     await route.fulfill({json:{generation:body.generation,result:{...recognition,processing:true}}});
+     await route.fulfill({json:{generation:body.generation,result:{...recognition,version:recognition.version-1,processing:true}}});
    }else if(body.action==='drafts'&&recognition&&Date.now()<recognitionReadyAt){
-     const response=await route.fetch();const json=await response.json();
-     json.result=json.result.map((d:any)=>d.id===recognition.id?{...d,processing:true}:d);
-     await route.fulfill({response,json});
+     expect(body.data.waiting_for).toEqual({id:recognition.id,version:recognition.version-1});
+     await route.fulfill({json:{generation:body.generation,result:null}});
    }else if(body.action==='food_review_save'&&!lost){
      const result=await route.fetch();expect(result.status()).toBe(200);lost=true;await route.abort('failed');
    }else await route.continue();
@@ -600,10 +599,11 @@ test('synthetic Telegram launch, onboarding, reviewed food, repeat, settings and
      submitted.push(body.data);
      if(successfulCorrection){
        const response=await route.fetch({postData:JSON.stringify({...body,action:'draft_update',data:{id:body.data.id,version:body.data.version,items:[{name:'Уточняемое блюдо',amount:200,unit:'g',basis_amount:100,basis_unit:'g',basis:{kcal:100,protein:3,fat:2,carbs:15}}]}})});
-       expect(response.ok()).toBe(true);const json=await response.json();correctionId=json.result.id;correctionReadyAt=Date.now()+4200;json.result.processing=true;await route.fulfill({response,json});
+       expect(response.ok()).toBe(true);const json=await response.json();correctionId=json.result.id;correctionReadyAt=Date.now()+4200;json.result.version--;json.result.processing=true;await route.fulfill({response,json});
      }else await route.fulfill({status:400,json:{error:'Синтетический отказ распознавания'}});
    }else if(body.action==='drafts'&&Date.now()<correctionReadyAt){
-     const response=await route.fetch();const json=await response.json();json.result=json.result.map((d:any)=>d.id===correctionId?{...d,processing:true}:d);await route.fulfill({response,json});
+     if(body.data.waiting_for)return route.fulfill({json:{generation:body.generation,result:null}});
+     const response=await route.fetch();const json=await response.json();json.result=json.result.map((d:any)=>d.id===correctionId?{...d,version:d.version-1,processing:true}:d);await route.fulfill({response,json});
    }else await route.continue();
  });
  await page.context().grantPermissions(['microphone']);

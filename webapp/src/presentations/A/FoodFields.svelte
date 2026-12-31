@@ -1,4 +1,5 @@
 <script lang="ts">
+    import {portionNumber} from '../../runtime/portion';
     import { metrics, units } from '../../runtime/copy';
     import {
         canonicalBasis,
@@ -150,11 +151,11 @@
     >
     <div class="basis-row">
         <span>Количество</span><span class="row"
-            ><input
+            >{#if amountInput === undefined && portionNumber(food.amount).approximate}≈{/if}<input
                 class:needs-review={highlightMissing && (!Number.isFinite(food.amount) || food.amount <= 0)}
                 aria-label="Количество"
                 inputmode="decimal"
-                value={amountInput ?? display(food.amount)}
+                value={amountInput ?? portionNumber(food.amount).text}
                 on:input={(e) => {
                     amountInput = e.currentTarget.value;
                     changeNumber('amount', amountInput);

@@ -167,7 +167,8 @@ def test_text_and_photo_recognition_share_the_output_budget(tmp_path):
     budgets = []
 
     def respond(request):
-        budgets.append(json.loads(request.content)["max_completion_tokens"])
+        body = json.loads(request.content)
+        budgets.append((body.get("max_tokens"), body.get("max_completion_tokens")))
         return httpx.Response(200, json={"choices": [{"finish_reason": "length"}]})
 
     transport = httpx.MockTransport(respond)
@@ -175,6 +176,6 @@ def test_text_and_photo_recognition_share_the_output_budget(tmp_path):
         settings, "mini_food", {"text": "Перенеси все блюда"}, b"image", transport=transport
     )
     text = polza(settings, "mini_food", {"text": "Яблоко"}, transport=transport)
-    assert budgets == [6144, 6144]
+    assert budgets == [(6144, None), (None, 6144)]
     assert image.value is text.value is None
     assert image.metrics["result"] == text.metrics["result"] == "output_limit"

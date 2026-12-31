@@ -296,6 +296,27 @@ def test_history_hourly_totals_and_untimed_entries(factory):
     assert "intraday" not in c.send("history")[-1]
 
 
+def test_repeat_by_piece_scales_only_the_new_entry(factory):
+    c = Client(factory)
+    c.enroll()
+    c.send("meal_save", {"food": {**FOOD, "item_count": 5}})
+    meal = c.send("meals")[0]
+    ref = {"id": meal["id"], "version": meal["version"]}
+    for invalid in [True, 0, 1001, 2.5, "3"]:
+        c.send("meal_log", {**ref, "item_count": invalid}, status=400)
+    c.send("meal_log", {**ref, "item_count": 3, "amount": 55}, status=400)
+    c.send("meal_log", {**ref, "item_count": 3})
+    recent = c.send("recent_foods")[0]
+    assert recent["food"]["item_count"] == 3
+    assert recent["food"]["amount"] == 150
+    assert c.send("meals")[0]["food"] == meal["food"]
+    c.send("entry_repeat_now", {"id": recent["id"], "version": recent["version"], "item_count": 2})
+    copies = c.send("recent_foods")
+    assert copies[0]["food"]["amount"] == 100
+    assert copies[0]["food"]["item_count"] == 2
+    assert copies[1] == recent
+
+
 def test_recent_foods_repeat_without_recognition(factory):
     c = Client(factory)
     b = c.enroll()
@@ -573,15 +594,19 @@ def test_worker_recognition_preview_and_one_charge(factory, monkeypatch):
     c.enroll()
     draft = c.send("recognize", {"text": "Тестовое блюдо"})
     assert draft["processing"]
+    waiting = {"waiting_for": refs(draft)[0]}
+    assert c.send("drafts", waiting) is None
+    assert c.send("drafts")[0]["processing"]
+    other = Client(factory, OTHER)
+    other.enroll()
+    assert other.send("drafts", waiting) == []
     assert c.send("diary")["total"]["kcal"] == 0
 
     def fake_provider(settings, category, payload, image=None):
         assert category == "mini_food"
         assert set(payload) == {
             "text",
-            "calendar_today",
             "previous",
-            "catalogue",
             "pending_label",
             "source_text",
             "selected_candidate",
@@ -595,7 +620,7 @@ def test_worker_recognition_preview_and_one_charge(factory, monkeypatch):
 
     monkeypatch.setattr(mini_recognition, "polza", fake_provider)
     run_food_job(factory)
-    reviewed = c.send("drafts")[0]
+    reviewed = c.send("drafts", waiting)[0]
     assert not reviewed["processing"]
     assert reviewed["items"][0]["actual"]["kcal"] == 320
     assert c.send("diary")["total"]["kcal"] == 0

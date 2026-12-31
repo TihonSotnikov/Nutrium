@@ -6,12 +6,106 @@ from tempfile import TemporaryDirectory
 from threading import Lock
 
 from aiohttp import web
+from pydantic import SecretStr
+from sqlalchemy import select
 
-from nutrium import miniapp
+from nutrium import mini_recognition, miniapp, worker
 from nutrium.config import Settings
+from nutrium.integrations import Outcome
 from nutrium.miniapp import create_app
-from nutrium.storage import Base, sessions
+from nutrium.recognition import parse_mini_food
+from nutrium.storage import Base, Job, sessions
 from webapp.tests.audit_fixture import EXPIRED, seed_audit
+
+RECOGNITION_ACCOUNTS = {70177, 70178, 70179}
+
+
+def label_response(settings, category, payload, image=None):
+    assert category == "mini_food"
+    if not image:
+        assert "пряник" in payload["text"]
+        cookies = {
+            "name": "Пряники",
+            "amount": 70,
+            "unit": "g",
+            "item_count": 2,
+            "basis_amount": 100,
+            "basis_unit": "g",
+            "basis": {"kcal": 300, "protein": 6, "fat": 4, "carbs": 60},
+        }
+        dates = {
+            "name": "Финики",
+            "count": 3,
+            "serving_pieces": 5,
+            "serving_mass": 40,
+            "basis_amount": 100,
+            "basis_unit": "g",
+            "nutrition_source": "user",
+            "energy": 250,
+            "protein": 2,
+            "fat": 0,
+            "carbs": 60,
+        }
+        shake = {
+            "name": "Коктейль",
+            "basis_amount": 1,
+            "basis_unit": "serving",
+            "serving_mass": 120,
+            "serving_volume": 100,
+            "consumed_amount": 150,
+            "consumed_unit": "ml",
+            "energy": 120,
+            "protein": 10,
+            "fat": 4,
+            "carbs": 11,
+            "nutrition_source": "user",
+        }
+        return Outcome(
+            parse_mini_food(
+                {
+                    "candidates": [
+                        {"kind": "food", "foods": [cookies]},
+                        {"kind": "label", "label": dates},
+                        {"kind": "label", "label": shake},
+                    ]
+                }
+            ),
+            {"result": "ok", "cost_rub": 0},
+        )
+    if not payload["text"]:
+        return Outcome(
+            parse_mini_food({"barcode_only": True, "candidates": [{"kind": "unsupported"}]}),
+            {"result": "ok", "cost_rub": 0},
+        )
+    assert "всю упаковку" in payload["text"]
+    return Outcome(
+        parse_mini_food(
+            {
+                "candidates": [
+                    {
+                        "kind": "label",
+                        "label": {
+                            "name": "Тестовые сушёные фрукты",
+                            "energy": 1319,
+                            "energy_kj": 1337,
+                            "protein": 2,
+                            "fat": 0.5,
+                            "carbs": 77,
+                            "basis_amount": 100,
+                            "basis_unit": "g",
+                            "package_mass": 108,
+                            "packages_consumed": 1,
+                            "nutrition_source": "label",
+                        },
+                    }
+                ]
+            }
+        ),
+        {"result": "ok", "cost_rub": 0},
+    )
+
+
+mini_recognition.polza = label_response
 
 with TemporaryDirectory(prefix="nutrium-browser-") as path:
     # Optional dedicated disposable PostgreSQL database for production-locking tests.
@@ -35,9 +129,13 @@ with TemporaryDirectory(prefix="nutrium-browser-") as path:
         synthetic=True,
         test_telegram_token="123456:browser-fixture",
         telegram_token="",
-        allowlist="70123,70124,70125,70126,70127,70128,70129,70130,70131,70132,70133,70134,70135,70136,70137,70138,70139,70140,70141,70142,70143,70144,70145,70146,70147,70148,70149,70150,70151,70152,70153,70154,70155,70156,70157,70158,70159,70160,70161,70162,70163,70164,70165,70166,70167,70168,70169,70170,70171,70172,70174,70175,70176",
+        allowlist="70123,70124,70125,70126,70127,70128,70129,70130,70131,70132,70133,70134,70135,70136,70137,70138,70139,70140,70141,70142,70143,70144,70145,70146,70147,70148,70149,70150,70151,70152,70153,70154,70155,70156,70157,70158,70159,70160,70161,70162,70163,70164,70165,70166,70167,70168,70169,70170,70171,70172,70174,70175,70176,70177,70178,70179,70180",
         admin_ids="70129",
         polza_key="",
+        polza_recognition_weight=1,
+        nodul_key="",
+        routerai_key="",
+        additional_recognition_routes=[],
         catalog_enabled=False,
         deletion_journal="",
         deletion_secret="",
@@ -85,6 +183,25 @@ with TemporaryDirectory(prefix="nutrium-browser-") as path:
                 return 200, {"result": load(app), "generation": app.account.generation}
         if chat == EXPIRED:
             settings = settings.model_copy(update={"pilot": False})
+        if chat in RECOGNITION_ACCOUNTS:
+            settings = settings.model_copy(
+                update={"polza_key": SecretStr("browser-fixture"), "voice_model": ""}
+            )
+            status, response = original(factory, settings, body, raw)
+            if status == 200 and body.get("action") == "recognize":
+                with factory() as db:
+                    job = db.scalar(
+                        select(Job).where(
+                            Job.kind == "mini_food",
+                            Job.status == "ready",
+                            Job.data["draft"].as_string() == response["result"]["id"],
+                        )
+                    )
+                if job and (claimed := worker.claim(factory, settings, job.id, job.owner)):
+                    kind, attempt = claimed
+                    assert kind == "mini_food"
+                    mini_recognition.run(factory, settings, job.owner, job.id, attempt)
+            return status, response
         return original(factory, settings, body, raw)
 
     miniapp.call = audit_call

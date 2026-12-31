@@ -14,6 +14,14 @@ EAN = "4670025410090"
 WHEY = Label(name="Сывороточный протеин", energy=430, protein=80, fat=9, carbs=7, serving_mass=30)
 
 
+def test_barcode_pause_overrides_catalogue_config():
+    assert product_lookup(
+        Settings(catalog_enabled=True),
+        EAN,
+        transport=httpx.MockTransport(lambda _: pytest.fail("unexpected catalogue request")),
+    ) == (None, "disabled")
+
+
 @pytest.mark.parametrize(
     ("code", "body", "status"),
     [
@@ -26,14 +34,16 @@ WHEY = Label(name="Сывороточный протеин", energy=430, protein
         (200, {"status": 1, "product": {"nutriments": {}}}, "incomplete"),
     ],
 )
-def test_catalog_response_classes(code, body, status):
+def test_catalog_response_classes(code, body, status, monkeypatch):
+    monkeypatch.setattr("nutrium.integrations.BARCODES_ENABLED", True)
     config = PILOT.model_copy(update={"catalog_enabled": True})
     assert product_lookup(
         config, EAN, transport=httpx.MockTransport(lambda _: httpx.Response(code, json=body))
     ) == (None, status)
 
 
-def test_catalog_selects_one_complete_basis_even_when_preferred_column_is_partial():
+def test_catalog_selects_one_complete_basis_even_when_preferred_column_is_partial(monkeypatch):
+    monkeypatch.setattr("nutrium.integrations.BARCODES_ENABLED", True)
     config = PILOT.model_copy(update={"catalog_enabled": True})
     body = {
         "status": 1,
@@ -97,7 +107,9 @@ def test_rolling_quota_boundary_and_released_slot(factory):
         assert app.reserve_food("retry").data["state"] == "reserved"
 
 
-def test_catalog_preserves_missing_values():
+def test_catalog_preserves_missing_values(monkeypatch):
+    monkeypatch.setattr("nutrium.integrations.BARCODES_ENABLED", True)
+
     def respond(request):
         assert request.url.path.endswith("/4006381333931.json")
         return httpx.Response(

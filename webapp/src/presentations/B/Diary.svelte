@@ -1,11 +1,12 @@
 <script lang="ts">
+    import {portionText} from '../../runtime/portion';
     import DateField from '../../runtime/DateField.svelte';
     import SurveyBanner from "../../runtime/SurveyBanner.svelte";
  import DiaryCompleteness from '../../runtime/DiaryCompleteness.svelte';
 
  import {disclosureMotion} from '../../motion/disclosure';
     import {round,nutritionDisplay,type Entry} from '../../runtime/state';
-    import {metrics,units} from '../../runtime/copy';
+    import {metrics} from '../../runtime/copy';
     import {dateLabel,displayProgress,mealGroup} from '../../runtime/diary-model';
     import {calorieBudgets,orderedPeriods} from '../../runtime/meal-plan';
     import Icon from './Icon.svelte';
@@ -95,7 +96,7 @@
         <span class="entry-energy">{round(e.data.actual?.kcal)} <small>ккал</small></span>
 
       <span class="entry-detail">
-        <small>{round(e.data.amount)} {units[e.data.unit]}{$mealPlan?.enabled&&e.meal_period?.id==='snack'&&e.meal_period.time?' · '+e.meal_period.time:''}</small>
+        <small>{portionText(e.data)}{$mealPlan?.enabled&&e.meal_period?.id==='snack'&&e.meal_period.time?' · '+e.meal_period.time:''}</small>
 
           <small class="entry-macros">Б {round(e.data.actual?.protein)} · Ж {round(e.data.actual?.fat)} · У {round(e.data.actual?.carbs)} г</small>
 

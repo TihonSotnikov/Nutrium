@@ -12,7 +12,7 @@ See the [latest released version](https://github.com/TihonSotnikov/Nutrium/relea
 ## Features
 
 - A daily diary with calorie and macronutrient totals, weight tracking, meal grouping and saved meals.
-- Model-assisted food recognition with editable results, manual entry and barcode lookup.
+- Model-assisted food recognition with editable results and manual entry.
 - Personalized nutrition targets for eligible profiles, with adaptive estimates based on recorded intake and weight.
 - Historical statistics, weekly reports and configurable reminders.
 - Four selectable closed-beta appearances sharing the same application logic and data.

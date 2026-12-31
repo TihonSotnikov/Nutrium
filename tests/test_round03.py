@@ -106,9 +106,8 @@ def test_shared_correction_targets_only_selected_foods(factory, monkeypatch):
 
     run_food_job(factory)
     rows = {d["items"][0]["name"]: d for d in client.send("drafts")}
-    assert rows["Яичница"]["uncertainty"] == [
-        "Недостаточно данных для точной оценки пищевой ценности. Количество масла оценено."
-    ]
+    assert rows["Яичница"]["uncertainty"] == ["Количество масла оценено."]
+    assert not rows["Яичница"]["portion_estimated"]
     assert not rows["Хлеб"]["uncertainty"]
     refs = [{"id": d["id"], "version": d["version"]} for d in rows.values()]
     anchor = rows["Чай"]

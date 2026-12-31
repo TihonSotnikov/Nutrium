@@ -2,6 +2,7 @@
     import {autosize} from "../../platform/autosize";
     import Icon from './Icon.svelte';
     import {onDestroy} from 'svelte';
+    import VoiceRetry from '../shared/VoiceRetry.svelte';
     import VoiceCapture from './VoiceCapture.svelte';
     import {createVoiceTranscription} from '../../runtime/voice-transcription';
     export let text = '';
@@ -22,15 +23,17 @@
     const transcription=createVoiceTranscription({
         append:value=>{text=[text.trimEnd(),value].filter(Boolean).join('\n');},
         setTranscribing:value=>{transcribing=value;},
-        submit:()=>submit(),reportError:message=>reportError(message)
+        submit:()=>submit()
     });
     function sendVoice(){transcription.setSendAfterSpeech(!!voiceControl?.stop());}
+    $: if (recording) transcription.startRecording();
     const dictate=transcription.dictate;
     export function stop(){transcription.setSendAfterSpeech(false);voiceControl?.stop();}
     export function cancel(){transcription.cancel();voiceControl?.cancel();recording=false;}
     onDestroy(cancel);
 </script>
 <div class="composer stack">
+    <VoiceRetry {transcription} {disabled}/>
     {#if photos.length}<div class="thumbs">{#each photos as p,i}<div class="thumb"><img src={p.url} alt="Фото еды"/><button aria-label={'Удалить фото '+(i+1)} disabled={disabled} on:click={()=>removePhoto(i)}>×</button></div>{/each}</div>{/if}
     {#if !recording&&!transcribing}
         <label class="composer-field">

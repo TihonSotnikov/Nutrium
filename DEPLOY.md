@@ -44,11 +44,14 @@ separate. [Polza retention and routing](https://polza.ai/security)
 
 ### Mini App recognition providers
 
-A verified Polza key is sufficient for food recognition and voice transcription. Optional
-`NODUL_KEY` and `ROUTERAI_KEY` add two OpenAI-compatible routes for **Mini App food
-recognition**, without changing the model prompt, schema, output budgets or user
-quota. Voice transcription uses Polza. Model IDs: `openai/gpt-6-luna` (Polza/RouterAI), and
-`global-1/openai/gpt-6-luna` (Nodul, explicitly requesting `provider.zdr=true`).
+Polza handles voice transcription. For Mini App food recognition, Polza and
+the optional Nodul and RouterAI routes use `openai/gpt-6-luna` for text and
+transcribed voice. Requests with photos, including reused images in corrections,
+use `google/gemini-3.8-flash` with `reasoning_effort=low` and `max_tokens`.
+Nodul prefixes both model IDs with `global-1/` and requests `provider.zdr=true`.
+Verify both models, their request parameters and privacy settings on each
+gateway before enabling it for real users. Additional routes retain their
+explicitly configured model.
 
 Each food recognition call has the same output ceiling of 6,144 tokens regardless
 of input format. The ceiling leaves room for a complete structured result: in a
@@ -68,14 +71,17 @@ and [RouterAI privacy terms](https://routerai.ru/terms/privacy).
 
 `POLZA_RECOGNITION_WEIGHT`, `NODUL_RECOGNITION_WEIGHT` and
 `ROUTERAI_RECOGNITION_WEIGHT` default to 1. Set a route to 0 to disable it.
-Three equally weighted healthy routes receive approximately equal shares of primary
-calls, not an exact round-robin count. Optional `ADDITIONAL_RECOGNITION_ROUTES`
+The worker draws a weighted order without replacement. For requests without
+images, including transcribed speech, it places Nodul ahead of RouterAI when
+both are enabled by swapping only their positions if necessary. Polza and
+additional routes keep their drawn positions. Requests with images, including
+corrections that reuse earlier photos, keep the full weighted order.
+Optional `ADDITIONAL_RECOGNITION_ROUTES`
 accepts a private JSON array of named HTTPS endpoints and their credentials, model,
 weight, history verification, reported cost unit, optional ZDR flag and tariff.
 
-Each recognition/refinement call draws a weighted random order without replacement.
-A job preserves the existing two extra retry slots shared across recognition and
-catalogue refinement; each provider attempt reserves its own existing daily API
+Barcode processing and catalogue lookups are currently paused in code, even when
+`CATALOG_ENABLED` is set. A job has two extra retry slots. Each attempt reserves its own daily API
 budget slot. If multiple routes are configured, retries proceed to another eligible
 route without same-route backoff. A single configured route retains the original
 5/20 second retry delays. HTTP timeouts remain unchanged. After two consecutive
@@ -96,7 +102,8 @@ This does not infer funding fees or taxes. A failed or truncated response may st
 have a reported charge. Missing charges are unknown, not zero. Optional
 `POLZA_TARIFF`, `NODUL_TARIFF`, `ROUTERAI_TARIFF` JSON price snapshots
 (input/output/optional cached RUB per million tokens) generate separate estimates,
-never replace actual cost. No provider payloads or credentials are persisted in
+never replace actual cost. These built-in snapshots apply to Luna only. Photo
+requests retain gateway-reported costs. No provider payloads or credentials are persisted in
 cost records. Provider attempt records are retained for 90 days.
 
 For Nodul balance reconciliation, the [key API](https://router.nodul.ru/docs/ru/api/key) exposes key spending, not wallet balance. See [billing documentation](https://router.nodul.ru/docs/ru/pricing-and-billing) and [service terms](https://www.nodul.ru/docs/service-terms); keep actual credits distinct from PnP and execution credits. No assumed recurring funding.
@@ -158,7 +165,7 @@ and `DATA_PROCESSING_REVIEW` to the actual review reference. When the published 
 is active, the welcome explains that `Начать` records acceptance. The button records the
 timestamp, legal version and document links. Replace the version whenever the documents change.
 Existing pilot accounts have no historical acceptance and require a separate transition before
-public launch. Set the production catalogue identification and actual support address.
+public launch. Set the actual support address. Retain catalogue identification if configured.
 
 Independent recovery storage and complete-server-loss recovery are deferred.
 `INDEPENDENT_RECOVERY_LOCATION` is reserved for a future independently verified destination
@@ -193,8 +200,8 @@ with `getMe`, webhook state and other pollers. Validate the candidate's effectiv
 `Settings().check_deployment()`, migration and backup restore in isolation.
 A fresh database starts with empty accounts, entries and jobs. Check service
 health checks and restart counts. When live provider checks are authorized,
-exercise the configured recognition routes, voice transcription and catalogue
-lookup in a separate allowlisted real-mode test deployment with its own bot and
+exercise the configured recognition routes and voice transcription
+in a separate allowlisted real-mode test deployment with its own bot and
 database. Verify launch, signed Mini App access and notification deep links on
 the physical client.
 
@@ -249,6 +256,9 @@ actual image identity as well. The Mini App listens on loopback (default port
 Forward the entire origin, including `/api`, `/assets/` and `/health`.
 Allow the application media request limit and processing timeout without
 logging authorization headers, payloads or sensitive query parameters.
+Forward gzip-encoded JSON requests with their Content-Encoding header intact.
+Test a large gallery upload through the proxy. The client can retry an HTTP
+415 as plain JSON with the same operation ID.
 Do not replace unrelated proxy configuration or TLS certificates. No shared
 cache for HTML/API; generated Vite asset names include content hashes.
 

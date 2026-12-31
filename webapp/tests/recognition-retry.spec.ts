@@ -87,7 +87,7 @@ test('recognition reconnects after repeated failures, pauses and safely resumes 
        else await route.fulfill({status:503,json:{error:'Временная недоступность'}});
      }else{
        const json=await response.json();
-       if(mode==='recover'){polling=true;await route.fulfill({response,json:{...json,result:{...json.result,processing:true}}});}
+       if(mode==='recover'){polling=true;await route.fulfill({response,json:{...json,result:{...json.result,version:json.result.version-1,processing:true}}});}
        else await route.fulfill({response,json});
      }
    }else if(body.action==='drafts'&&polling&&pollFailures<4){

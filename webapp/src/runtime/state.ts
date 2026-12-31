@@ -7,7 +7,7 @@ export type Nutrition = {kcal:number;protein:number;fat:number;carbs:number};
 export type Food = {name:string;amount:number;unit:'g'|'ml'|'serving';basis_amount:number;basis_unit:'g'|'ml'|'serving';basis:Nutrition;actual?:Nutrition;serving_mass?:number|null;density?:number|null;item_count?:number|null};
 export type ProfilePreview = {profile:Record<string,any>;target:Nutrition|null;reason?:string;reason_code?:string;pins:Record<string,number>;removed_pins:Record<string,number>;initial_reference?:number;observed?:number;unchanged?:boolean;goal_estimate?:{date:string;pace:number;weight:number}|null;initial_weight?:{date:string;entered_date:string;existing:{value:number;version:number}|null}};
 export type CandidateRef = {id:string;version:number};
-export type Draft = {id:string;version:number;kind:string;state:string;template?:boolean;items?:Food[];manual_input?:Food|null;candidate_hint?:string;day?:string;origin_day?:string;meal_suggestion?:string;day_info?:Day;processing?:boolean;retry_available?:boolean;pending?:Record<string,unknown>;label_source?:Record<string,unknown>;question?:string;error?:string;uncertainty?:string[];issues?:string[];model_answer?:string;target?:Nutrition;proposal?:string;goal_profile?:{goal:string}|null;previous?:Nutrition|null;preview?:ProfilePreview;ambiguous?:string[];ambiguous_days?:Day[];replacement?:unknown;entry?:string;base?:number};
+export type Draft = {id:string;version:number;kind:string;state:string;template?:boolean;items?:Food[];manual_input?:Food|null;candidate_hint?:string;day?:string;origin_day?:string;meal_suggestion?:string;day_info?:Day;processing?:boolean;retry_available?:boolean;pending?:Record<string,unknown>;label_source?:Record<string,unknown>;question?:string;error?:string;portion_estimated?:boolean;uncertainty?:string[];issues?:string[];model_answer?:string;target?:Nutrition;proposal?:string;goal_profile?:{goal:string}|null;previous?:Nutrition|null;preview?:ProfilePreview;ambiguous?:string[];ambiguous_days?:Day[];replacement?:unknown;entry?:string;base?:number};
 export type Day = {id:string;date:string;start:string;closed:boolean;status:string|null};
 export type Entry = {id:string;version:number;kind:string;confirmed:string;local_time:string;within_day:boolean;meal_period?:MealAssignment;data:Food & {value:number}};
 export type Diary = Day & {today:string;boundary_minute:number;previous:Day;next:Day|null;entries:Entry[];total:Nutrition|null;target:Nutrition|null};
@@ -85,51 +85,68 @@ async function retryDelay(epoch:number,attempt:number,signal?:AbortSignal,persis
   checkSession(epoch);
   if(signal?.aborted)throw new RecognitionWaitStopped();
 }
+// Recover the base64 overhead of large media uploads without re-encoding images or audio.
+async function mediaBody(json:string):Promise<string|Blob>{
+ if(json.length<256*1024||typeof CompressionStream==='undefined')return json;
+ try{
+   const stream=new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'));
+   return await new Response(stream).blob();
+ }catch{return json;}
+}
 /** Use a portable AbortController rather than AbortSignal.timeout (older WebViews). */
-async function fetchApi(body:string,signal?:AbortSignal,timeout=60000){
+async function fetchApi(body:string|Blob,signal?:AbortSignal,timeout=60000){
  const controller=new AbortController();
  const cancel=()=>controller.abort();
  const timer=window.setTimeout(cancel,timeout);
  signal?.addEventListener('abort',cancel,{once:true});
  if(signal?.aborted)cancel();
  try{
-   const response=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Telegram-Init-Data':telegram!.initData},body,signal:controller.signal});
+   const headers:Record<string,string>={'Content-Type':'application/json','X-Telegram-Init-Data':telegram!.initData};
+   if(typeof body!=='string')headers['Content-Encoding']='gzip';
+   const response=await fetch('/api',{method:'POST',headers,body,signal:controller.signal});
+   if(response.status===415&&typeof body!=='string')return {response,payload:null};
    return {response,payload:await response.json()};
  }finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);}
 }
 const uncertain = new Map<string,string>();
 const readActions = new Set(['bootstrap','diary','drafts','meals','recent_foods','offers','history','energy','report_get','report_status','reports','proposal_get','export','admin_feedback','voice_status','goal_estimate']);
-export async function api<T=any>(action:string,data:Record<string,unknown>={},operation?:string):Promise<T> {
+export async function api<T=any>(action:string,data:Record<string,unknown>={},operation?:string,retrySignal?:AbortSignal):Promise<T> {
  if (!telegram?.initData || (!generation&&action!=='bootstrap')) throw new Error('Откройте Nutrium через Telegram.');
  const epoch = authEpoch;
  const sentGeneration = generation;
- const key = JSON.stringify([action,data]);
+ // Never retain audio in the uncertain-request map. The composer owns the retry ID.
+ const key = action==='voice_start'&&operation ? operation : JSON.stringify([action,data]);
  const op = operation ?? (readActions.has(action)||action.startsWith('admin_')||action==='pilot_open' ? undefined : uncertain.get(key) ?? crypto.randomUUID());
  const track=!!op&&!['event','active_time','survey_save','receipt_resolve','voice_cancel'].includes(action);
  if(track)mark(op!,action);
  let response!:Response;
  let payload:any;
  const automatic=!action.startsWith('admin_')&&action!=='pilot_open'&&!backgroundActions.has(action)&&!['delete_account','clear','appearance'].includes(action);
- const body=JSON.stringify({action,data,operation:op,generation:sentGeneration});
+ const json=JSON.stringify({action,data,operation:op,generation:sentGeneration});
  const persistent=action==='recognize';
  const controller=persistent?new AbortController():null;
  if(controller)recognitionController=controller;
  const waitKey=Symbol(action);
- const mayRetry=(attempt:number)=>automatic&&(persistent||attempt<3||!navigator.onLine);
+ const mayRetry=(attempt:number)=>automatic&&!retrySignal?.aborted&&(persistent||attempt<3||!navigator.onLine);
  const wait=async(attempt:number)=>{
    technicalEvent('network',get(screen));
    waiting(waitKey,true);
    if(persistent)recognitionWaiting.set(true);
-   await retryDelay(epoch,attempt,controller?.signal,persistent);
+   await retryDelay(epoch,attempt,controller?.signal??retrySignal,persistent);
  };
  try{
+   let body=(persistent||action==='voice_start')?await mediaBody(json):json;
+   checkSession(epoch);
    for(let attempt=0;;attempt++){
+     if(retrySignal?.aborted)throw new Error('Запись отменена.');
      if(controller?.signal.aborted)throw new RecognitionWaitStopped();
      try{
        ({response,payload}=await fetchApi(body,controller?.signal,action==='appearance'?8000:60000));
        checkSession(epoch);
+       if(response.status===415&&typeof body!=='string'){body=json;continue;}
      }catch(e){
        checkSession(epoch);
+       body=json;
        if(op)uncertain.set(key,op);
        if(controller?.signal.aborted)throw new RecognitionWaitStopped();
        if(mayRetry(attempt)){await wait(attempt);continue;}
@@ -143,7 +160,7 @@ export async function api<T=any>(action:string,data:Record<string,unknown>={},op
      break;
    }
  }catch(e){
-   if(e instanceof RecognitionWaitStopped&&epoch===authEpoch){
+   if(persistent&&e instanceof RecognitionWaitStopped&&epoch===authEpoch){
      if(op)uncertain.set(key,op);
      recognitionInterrupted.set(true);
    }

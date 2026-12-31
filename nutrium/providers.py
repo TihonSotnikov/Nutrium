@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 MODEL = "openai/gpt-6-luna"
+PHOTO_MODEL = "google/gemini-3.8-flash"
 POLZA_URL = "https://polza.ai/api/v1/chat/completions"
 
 
@@ -60,15 +61,30 @@ class ChatRoute(BaseModel):
     def identity(self):
         return self.name, self.url, self.model
 
+    def for_photos(self):
+        # Additional routes are explicitly configured by the operator.
+        if self.name not in ("polza", "nodul", "routerai"):
+            return self
+        prefix = "global-1/" if self.name == "nodul" else ""
+        # The configured text tariff must not be used to price a photo.
+        return self.model_copy(update={"model": prefix + PHOTO_MODEL, "tariff": None})
 
-def route_order(routes):
-    """Weighted sampling without replacement; equal weights give a uniform order."""
+
+def route_order(routes, *, text_only=False):
+    """Draw without replacement, then prefer Nodul over RouterAI for text."""
     remaining = list(routes)
     result = []
     while remaining:
         route = choices(remaining, weights=[r.weight for r in remaining], k=1)[0]
         result.append(route)
         remaining.remove(route)
+    if text_only:
+        # Swap only this pair so Polza and any additional routes keep their slots.
+        names = [route.name for route in result]
+        if "routerai" in names and "nodul" in names:
+            first, second = names.index("routerai"), names.index("nodul")
+            if first < second:
+                result[first], result[second] = result[second], result[first]
     return result
 
 

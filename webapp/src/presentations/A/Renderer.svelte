@@ -1,5 +1,7 @@
 <script lang="ts">
     import QuestionnaireProgress from '../../runtime/QuestionnaireProgress.svelte';
+    import {portionText} from '../../runtime/portion';
+    import PortionAmount from '../shared/PortionAmount.svelte';
     import DateField from '../../runtime/DateField.svelte';
  import ApplicabilityNotice from '../../runtime/ApplicabilityNotice.svelte';
     import WeeklySurvey from "../../runtime/WeeklySurvey.svelte";
@@ -25,7 +27,7 @@
     import Settings from './Settings.svelte';
     import './styles.css';
     import { privacyOnly, round, nutritionDisplay, fullDate, type Draft, type Food, type Meal } from '../../runtime/state';
-    import { labels, metrics, survey, units } from '../../runtime/copy';
+    import { labels, metrics, survey } from '../../runtime/copy';
     import { clockText, orderedPeriods } from '../../runtime/meal-plan';
     import { profileRows } from '../../runtime/profile-flow';
     import MealLayoutChoice from './MealLayoutChoice.svelte';
@@ -178,7 +180,7 @@
         discardPausedRecognition,
         dismissCaptureGesture,
         dismissUpdate, openReleaseReport,
-        displayReviewFood,
+        reviewPortion,
         editField,
         editMissing,
         editReviewAnswer,
@@ -223,7 +225,6 @@
         restoreFailedCapture,
         retryRecognition,
         revealSelectedMeal,
-        reviewAmountKey,
         saveEditedMeal,
         saveMeal,
         saveStep,
@@ -322,7 +323,7 @@
             on:click={edit}
         >
             <span class="saved-meal-name">{food.name}</span>
-            <small class="saved-meal-amount">{round(food.amount)}&nbsp;{units[food.unit]}</small>
+            <small class="saved-meal-amount">{portionText(food)}</small>
             <strong class="saved-meal-calories"
                     >{foodTotal(food, 'kcal')} <small>ккал</small></strong
                 >
@@ -375,7 +376,7 @@
                     disabled={$busy || $recording || $transcribing}><Icon name="edit" size={16} />Ввести вручную</button
                 >
                 {#if !$boot.recognition}<small>Автоматическое распознавание сейчас недоступно.</small>
-                {:else}<small>Фото блюда, этикетки или штрихкода</small>{/if}
+                {:else}<small>Фото блюда или этикетки</small>{/if}
             </div>
             {#if !$templateMode && $captureDay && $captureDay !== $currentDay?.today}<small
                     >Дата записи: {fullDate($currentDay?.date)}</small
@@ -879,17 +880,7 @@
                     <div class="row spread food-card-heading">
                         <h2>{$portionDraft.meal.food.name}</h2>
                         <label class="portion-amount">
-                            <input
-                                data-nutrium-action="portion.amount"
-                                aria-label="Количество"
-                                inputmode="decimal"
-                                autocomplete="off"
-                                disabled={$busy}
-                                bind:value={$portionAmount}
-                                style:width={Math.max(3, Math.min(9, $portionAmount.length + 0.5)) + 'ch'}
-                                on:focus={(e) => e.currentTarget.select()}
-                            />
-                            <span>{units[$portionDraft.meal.food.unit]}</span>
+                            <PortionAmount repeat food={$portionDraft.meal.food} shown={$portionFood} raw={$portionAmount} disabled={$busy} changed={value => $portionAmount = value} />
                         </label>
                     </div>
                     <div class="nutrition-grid">
@@ -943,9 +934,7 @@
             {:else}
                 <div class="stack">
                     {#snippet foodCard(item: Food, index: number, group: Draft | null)}
-                        {@const key = reviewAmountKey(group, index)}
-                        {@const raw = $reviewAmounts[key] ?? String(item.amount).replace('.', ',')}
-                        {@const shown = displayReviewFood(item, group, index, $reviewAmounts)}
+                        {@const {key, raw, pieces, shown} = reviewPortion(item, group, index, $reviewAmounts)}
                         <SwipeCard
                             removable={!$viewedEntry &&
                                 ($reviewGroups.length > 1 || $items.length > 1) &&
@@ -958,20 +947,9 @@
                                 <div class="row spread food-card-heading">
                                     <h2>{item.name || 'Блюдо'}</h2>
                                     <label class="portion-amount"
-                                        ><input
-                                            aria-label={'Количество: ' + item.name}
-                                            aria-invalid={!Number.isFinite(shown.amount) || undefined}
-                                            inputmode="decimal"
-                                            value={raw}
+                                        ><PortionAmount food={item} {shown} {raw} {pieces} estimated={group?.portion_estimated}
                                             disabled={$busy || $recording || $transcribing}
-                                            style:width={Math.max(3, Math.min(8, raw.length + 1)) + 'ch'}
-                                            on:focus={(e) => e.currentTarget.select()}
-                                            on:input={(e) =>
-                                                ($reviewAmounts = {
-                                                    ...$reviewAmounts,
-                                                    [key]: e.currentTarget.value,
-                                                })}
-                                        /><span>{units[item.unit]}</span></label
+                                            changed={value => $reviewAmounts = {...$reviewAmounts, [key]: value}} /></label
                                     >
                                     {#if !$viewedEntry && ($reviewGroups.length > 1 || $items.length > 1)}<button
                                             class="quiet remove-food"
@@ -1023,7 +1001,7 @@
                                 </div>
                             {/if}
                             {#if group.error}<p class="food-warning">{group.error}</p>
-                                {#if group.retry_available && !group.error.includes('Сфотографируйте этикетку с пищевой ценностью.') && !group.error.includes('Разделите фото или список')}<button
+                                {#if group.retry_available && !group.error.includes('Разделите фото или список')}<button
                                         disabled={$busy || $recording || $transcribing}
                                         on:click={() => perform(() => retryRecognition(group))}
                                         >Повторить распознавание</button
@@ -1536,8 +1514,7 @@
             >
                 {@render sheetHeading('Похожее блюдо уже сохранено')}
                 <p>
-                    {$duplicateMeal.food.name} · {round($duplicateMeal.food.amount)}
-                    {units[$duplicateMeal.food.unit]}
+                    {$duplicateMeal.food.name} · {portionText($duplicateMeal.food)}
                 </p>
                 <button
                     disabled={$busy}

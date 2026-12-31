@@ -1,4 +1,5 @@
 import {createHmac} from 'node:crypto';
+import {gunzipSync} from 'node:zlib';
 import {expect, test} from '@playwright/test';
 
 const food = {
@@ -33,7 +34,7 @@ async function fixture(page, id, start = undefined) {
         generation = json.generation;
         return json.result;
     }
-    await page.route('**/api', async route => {
+    if (![70177, 70178, 70179].includes(id)) await page.route('**/api', async route => {
         const body = route.request().postDataJSON();
         if (body.action === 'bootstrap') {
             const response = await route.fetch();
@@ -63,6 +64,136 @@ async function fixture(page, id, start = undefined) {
     }
     return {api, open, profile};
 }
+
+test('a piece weight applies only to its own food through preview and save', async ({page}) => {
+    const {api, open, profile} = await fixture(page, 70179);
+    await profile();
+    await api('settings', {meal_grouped: true});
+    await open();
+    await button(page, 'Добавить еду: Завтрак').click();
+    const capture = page.getByRole('dialog', {name: 'Запись еды'});
+    await capture.getByLabel('Опишите еду', {exact: true}).fill(
+        'Два пряника, один пряник весит 35 г. Ещё три финика, порция 5 штук весом 40 г. На 100 г фиников 250 ккал, Б 2 Ж 0 У 60. ' +
+        'Коктейль 150 мл. На порцию 120 г (100 мл) 120 ккал, Б 10 Ж 4 У 11.',
+    );
+    await capture.getByRole('button', {name:'Отправить', exact:true}).click();
+    await expect(page.getByLabel('Количество: Пряники', {exact: true})).toHaveValue('2');
+    await expect(page.getByText('70 г', {exact: true})).toBeVisible();
+    const dates = page.getByLabel('Количество: Финики', {exact: true});
+    await expect(dates).toHaveValue('3');
+    await expect(page.getByText('24 г', {exact: true})).toBeVisible();
+    await dates.fill('4');
+    await expect(page.getByText('32 г', {exact: true})).toBeVisible();
+    const drink = page.getByLabel('Количество: Коктейль', {exact: true});
+    await expect(drink).toHaveValue('150');
+    await expect(page.locator('.review-card').filter({has: drink}).locator('[data-metric=kcal] strong'))
+        .toHaveText('180 ккал');
+    const meals = async () => (await api('diary')).entries.filter(entry => entry.kind === 'food');
+    expect(await meals()).toHaveLength(0);
+    await button(page, 'Записать всё').click();
+    await expect.poll(async () => (await meals()).length).toBe(3);
+    expect((await meals()).map(({data}) => [data.name, data.item_count, data.amount, data.unit, data.actual.kcal]))
+        .toEqual(expect.arrayContaining([
+            ['Пряники', 2, 70, 'g', 210], ['Финики', 4, 32, 'g', 80], ['Коктейль', null, 150, 'ml', 180],
+        ]));
+    await expect(page.getByText('4 шт. · 32 г', {exact: true})).toBeVisible();
+});
+
+test('barcode-only response suggests photographing the label without saving', async ({page}) => {
+    const {api, open, profile} = await fixture(page, 70178);
+    await profile();
+    await api('settings', {meal_grouped: true});
+    await open();
+    await button(page, 'Добавить еду: Завтрак').click();
+    const capture = page.getByRole('dialog', {name: 'Запись еды'});
+    await expect(capture).not.toContainText('штрихкод');
+    const photo = await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1]);
+    await capture.getByLabel('Галерея', {exact: true}).setInputFiles({
+        name: 'fixture.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64'),
+    });
+    await capture.getByRole('button', {name:'Отправить', exact:true}).click();
+    await expect(page.getByText('Распознавание по штрихкоду временно недоступно. Сфотографируйте этикетку с пищевой ценностью.')).toBeVisible();
+    await expect(button(page, 'Повторить распознавание')).toHaveCount(0);
+    await button(page, 'Изменить описание и фото').click();
+    await expect(capture).toBeVisible();
+    expect((await api('diary')).entries.filter(entry => entry.kind === 'food')).toHaveLength(0);
+});
+
+test('label correction is visible and meal can change in review and after saving', async ({page}) => {
+    const {api, open, profile} = await fixture(page, 70177);
+    await profile();
+    await api('settings', {meal_grouped: true});
+    await open();
+    await button(page, 'Добавить еду: Завтрак').click();
+    const capture = page.getByRole('dialog', {name: 'Запись еды'});
+    await capture.getByLabel('Опишите еду', {exact: true}).fill('Съел всю упаковку');
+    const label = await page.evaluate(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 800;
+        canvas.height = 400;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = 'white';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = 'black';
+        ctx.font = '26px sans-serif';
+        [
+            'Тестовые сушёные фрукты · масса нетто 108 г',
+            'Пищевая ценность на 100 г',
+            '1319 ккал / 1337 кДж',
+            'Белки 2 г · Жиры 0,5 г · Углеводы 77 г',
+        ].forEach((line, index) => ctx.fillText(line, 24, 44 + 48 * index));
+        // Add texture below the label to exercise the large-photo transport.
+        const texture = ctx.createImageData(800, 140);
+        for (let i = 0; i < texture.data.length; i += 65536) {
+            crypto.getRandomValues(texture.data.subarray(i, i + 65536));
+        }
+        ctx.putImageData(texture, 0, 260);
+        return canvas.toDataURL('image/png').split(',')[1];
+    });
+    await capture.getByLabel('Галерея', {exact: true}).setInputFiles({
+        name: 'synthetic-label.png', mimeType: 'image/png', buffer: Buffer.from(label, 'base64'),
+    });
+    let draftReads = 0, uploaded;
+    page.on('request', request => {
+        if (!request.url().endsWith('/api')) return;
+        if (request.headers()['content-encoding'] === 'gzip') {
+            uploaded = JSON.parse(gunzipSync(request.postDataBuffer()).toString()).data.photos;
+        } else if (request.postDataJSON()?.action === 'drafts') draftReads++;
+    });
+    await capture.getByRole('button', {name:'Отправить', exact:true}).click();
+    await expect(page.getByText('1337 кДж ≈ 319,55 ккал на 100 г', {exact: false})).toBeVisible();
+    expect(draftReads).toBe(1);
+    expect(uploaded?.length).toBe(1);
+    expect(uploaded[0] === label).toBe(true);
+    const items = async () => (await api('diary')).entries.filter(entry => entry.kind === 'food');
+    expect(await items()).toHaveLength(0);
+    const amount = page.getByLabel('Количество: Тестовые сушёные фрукты', {exact: true});
+    await expect(amount).toHaveValue('108');
+    await page.getByLabel('Уточнение', {exact: true}).fill('75,5 г');
+    await button(page, 'Отправить').click();
+    await expect(amount).toHaveValue('75,5');
+    await page.getByLabel('Уточнение', {exact: true}).fill('1/2');
+    await button(page, 'Отправить').click();
+    await expect(amount).toHaveValue('37,75');
+    await expect(page.getByText('1337 кДж ≈ 319,55 ккал на 100 г', {exact: false})).toBeVisible();
+    expect(await items()).toHaveLength(0);
+    await amount.fill('54');
+    await expect(page.locator('.review-card [data-metric=kcal] strong')).toHaveText('172,6 ккал');
+    const meal = page.getByRole('combobox', {name:'Приём пищи', exact:true});
+    await expect(meal).toHaveValue('breakfast');
+    await meal.selectOption('lunch');
+    await button(page, 'Записать').click();
+    await expect.poll(async () => (await items())[0]?.meal_period?.id).toBe('lunch');
+    const [saved] = await items();
+    expect(saved.data.actual.kcal).toBeCloseTo(1337 / 4.184 * 0.54, 6);
+    await page.getByRole('button', {name: /^Тестовые сушёные фрукты/}).click({timeout: 5000});
+    await expect(meal).toHaveValue('lunch');
+    await meal.selectOption('dinner');
+    await button(page, 'Сохранить').click();
+    await expect.poll(async () => (await items())[0]?.meal_period?.id).toBe('dinner');
+    expect((await items())[0].id).toBe(saved.id);
+    await expect(page.getByRole('heading', {name:'Дневник', exact:true})).toBeVisible();
+});
 
 async function capture(page, name) {
     await page.screenshot({path: test.info().outputPath(name + '.png'), animations: 'disabled', scale: 'css'});
@@ -432,4 +563,69 @@ test('capture offers working manual entry when recognition is unavailable', asyn
     await button(page,'Записать').click();
     await expect(page.getByRole('heading',{name:'Дневник',exact:true})).toBeVisible();
     expect((await api('diary')).entries.find(entry=>entry.data.name==='Суп из тыквы')?.data.amount).toBe(120);
+});
+
+test('dictation retry preserves audio, resumes polling and never sends an edited draft', async ({page}) => {
+    const {open, profile} = await fixture(page, 70144);
+    await profile();
+    const starts = [];
+    let polls = 0;
+    await page.route('**/api', async route => {
+        const {action, data, generation, operation} = route.request().postDataJSON();
+        const reply = result => route.fulfill({json: {generation, result}});
+        if (action === 'voice_start') {
+            starts.push({operation, audio: data.audio});
+            if (starts.length === 4) return route.abort();
+            return reply({id: String(starts.length)});
+        }
+        if (action === 'voice_status') {
+            polls++;
+            if (polls === 2) return route.fulfill({status: 400, json: {generation, error: 'Ошибка проверки'}});
+            if (polls === 3) return reply({status: 'done', text: 'Четыре печенья'});
+            return reply({status: 'failed', error: 'Ошибка расшифровки'});
+        }
+        if (action === 'voice_cancel') return reply({ok: true});
+        return route.fallback();
+    });
+    await open();
+    await button(page, 'Записать еду').click();
+    const sheet = page.getByRole('dialog', {name: 'Запись еды'});
+    const input = sheet.getByLabel('Опишите еду', {exact: true});
+    const retry = button(sheet, 'Повторить');
+    const record = async () => {
+        await button(sheet, 'Записать голос').click();
+        await expect(sheet.locator('.voice-level-track')).toBeVisible();
+        await page.waitForTimeout(300);
+    };
+    await input.fill('Сок');
+    await record();
+    await button(sheet, 'Отправить').click();
+    await expect(sheet.getByText('Ошибка расшифровки')).toBeVisible();
+    await input.fill('Сок 150 мл');
+    expect(starts).toHaveLength(1);
+    await retry.click();
+    await expect(sheet.getByText('Ошибка проверки')).toBeVisible();
+    expect(starts).toHaveLength(2);
+    expect(starts[0].audio.length).toBeGreaterThan(0);
+    expect(starts[1].audio).toBe(starts[0].audio);
+    expect(starts[1].operation).not.toBe(starts[0].operation);
+    await retry.click();
+    await expect(input).toHaveValue('Сок 150 мл\nЧетыре печенья');
+    await expect(retry).toHaveCount(0);
+    expect(starts).toHaveLength(2);
+    await record();
+    await button(sheet, 'Остановить').click();
+    await expect(retry).toBeVisible();
+    await button(sheet, 'Удалить аудиозапись').click();
+    await expect(retry).toHaveCount(0);
+    await expect(input).toHaveValue('Сок 150 мл\nЧетыре печенья');
+    expect(starts).toHaveLength(3);
+    await record();
+    await button(sheet, 'Остановить').click();
+    await expect.poll(() => starts.length).toBe(4);
+    await button(sheet, 'Отменить запись').click();
+    await page.waitForTimeout(700);
+    await expect(retry).toHaveCount(0);
+    expect(starts).toHaveLength(4);
+    await expect(input).toHaveValue('Сок 150 мл\nЧетыре печенья');
 });

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import {portionNumber} from '../../runtime/portion';
  import {metrics, units} from '../../runtime/copy';
  import {canonicalBasis, changeFoodUnit, number, quantityInBasis, total, type Food} from '../../runtime/state';
  export let food:Food;
@@ -44,7 +45,7 @@
 </script>
 <div class="stack food-fields" class:compact>
  <label class="basis-row"><span>Название</span><input class:needs-review={!food.name.trim()||["нет названия","продукт с этикетки","продукт по штрихкоду"].includes(food.name.toLowerCase())} value={food.name} maxlength="120" on:input={e=>change('name',e.currentTarget.value)}/></label>
- <div class="basis-row"><span>Количество</span><span class="row"><input class:needs-review={!Number.isFinite(food.amount)||food.amount<=0} aria-label="Количество" inputmode="decimal" value={amountInput ?? display(food.amount)}
+ <div class="basis-row"><span>Количество</span><span class="row">{#if amountInput === undefined && portionNumber(food.amount).approximate}≈{/if}<input class:needs-review={!Number.isFinite(food.amount)||food.amount<=0} aria-label="Количество" inputmode="decimal" value={amountInput ?? portionNumber(food.amount).text}
    on:input={e=>{
      amountInput=e.currentTarget.value;
      changeNumber('amount',amountInput);
