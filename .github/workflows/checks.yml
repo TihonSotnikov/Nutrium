@@ -9,7 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  python:
+    name: Python and PostgreSQL
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
@@ -33,9 +34,6 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: '0.13.15'
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '22'
       - name: Install Python dependencies and media tools
         run: |
           uv sync --locked
@@ -50,18 +48,71 @@ jobs:
           uv run --locked ruff check .
           uv run --locked ruff format --check .
           uv run --locked pytest -q
-      - name: Frontend build and browser tests
+  browser:
+    name: Browser (${{ matrix.suite }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [shared, lab, A, B, C, D]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.15'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: webapp/package-lock.json
+      - name: Install Python dependencies and media tools
+        run: |
+          uv sync --locked
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+      - name: Install browser dependencies
         working-directory: webapp
         run: |
           npm ci
-          npm run check
-          npm run build
           npx playwright install --with-deps chromium
-          npm run test:browser
-          npm run test:lab
-      - name: Appearance-specific browser regression suites
+      - name: Check and build production frontend
+        if: matrix.suite == 'shared'
         working-directory: webapp
         run: |
-          for config in src/presentations/{A,B,C}/tests/playwright.config.mts src/presentations/D/tests/playwright.config.mjs; do
-            npx playwright test --config "$config"
-          done
+          npm run check
+          npm run build
+      - name: Run Playwright suite
+        id: playwright
+        working-directory: webapp
+        env:
+          SUITE: ${{ matrix.suite }}
+          PLAYWRIGHT_HTML_OPEN: never
+        shell: bash
+        run: |
+          options=(--trace retain-on-failure --reporter=dot,html)
+          case "$SUITE" in
+            shared) npm run test:browser -- "${options[@]}" ;;
+            lab) npm run test:lab -- "${options[@]}" ;;
+            A|B|C|D)
+              npm run build:test
+              config="src/presentations/$SUITE/tests/playwright.config.mts"
+              if [[ "$SUITE" == D ]]; then
+                config="src/presentations/D/tests/playwright.config.mjs"
+              fi
+              npx playwright test --config "$config" "${options[@]}"
+              ;;
+            *) exit 2 ;;
+          esac
+      - name: Upload Playwright failure report
+        if: failure() && steps.playwright.outcome == 'failure'
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: playwright-${{ matrix.suite }}-attempt-${{ github.run_attempt }}
+          path: webapp/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
