@@ -598,10 +598,12 @@ test('capture shrinks to recognition content across renderers and keeps recovery
      const response=await route.fetch({postData:JSON.stringify({...body,action:'new_food',data:{day:body.data.day,items:[{...food,name:'Проверка распознавания'}]}})});
      expect(response.ok()).toBe(true);
      const json=await response.json();pending=json.result;
-     await route.fulfill({response,json:{...json,result:{...pending,processing:true}}});
+     await route.fulfill({response,json:{...json,result:{...pending,version:pending.version-1,processing:true}}});
    }else if(body.action==='drafts'&&pending){
-     const draft=release?(fail?{...pending,items:[],processing:false,error:'Тестовая ошибка распознавания',retry_available:true}:pending):{...pending,processing:true};
-     await route.fulfill({json:{generation:body.generation,result:[draft]}});
+     const draft=release?(fail?{...pending,items:[],processing:false,error:'Тестовая ошибка распознавания',retry_available:true}:pending):{...pending,version:pending.version-1,processing:true};
+     const waiting=body.data.waiting_for;
+     const unchanged=waiting?.id===draft.id&&waiting?.version===draft.version;
+     await route.fulfill({json:{generation:body.generation,result:unchanged?null:[draft]}});
      if(release&&!fail)pending=null;
    }else if(body.action==='recognize'&&body.data.retry){
      await retry.promise;

@@ -366,7 +366,8 @@ test('pending recognition keeps its capture surface and records only after revie
             const response=await route.fetch({postData:JSON.stringify({...body,action:'new_food',data:{day:body.data.day,items:[food]}})});
             expect(response.ok()).toBe(true);
             const result=await response.json();
-            return route.fulfill({response,json:{...result,result:{...result.result,processing:true}}});
+            // The test server already has the final revision. Acknowledge the preceding one.
+            return route.fulfill({response,json:{...result,result:{...result.result,version:result.result.version-1,processing:true}}});
         }
         if(body.action==='drafts'&&submissions)await release.promise;
         await route.fallback();

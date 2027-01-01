@@ -25,7 +25,7 @@ test('retry recognition uses retained server input after a timeout',async({page}
      }else{
        const response=await route.fetch({postData:JSON.stringify({...body,action:'new_food',data:{day:body.data.day,items:[food]}})});
        expect(response.ok()).toBe(true);const json=await response.json();failed={...json.result,items:[],manual_input:null,processing:false,error:'Распознавание заняло слишком много времени. Повторите попытку.',retry_available:true};
-       await route.fulfill({response,json:{...json,result:{...failed,processing:true}}});
+       await route.fulfill({response,json:{...json,result:{...failed,version:failed.version-1,processing:true}}});
      }
    }else if(body.action==='drafts'&&failed&&!completed){
      resultReads++;
