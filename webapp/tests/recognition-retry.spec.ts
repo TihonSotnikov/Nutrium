@@ -20,7 +20,8 @@ test('retry recognition uses retained server input after a timeout',async({page}
        expect(body.data).toEqual({id:failed.id,version:failed.version,retry:true});
        const response=await route.fetch({postData:JSON.stringify({...body,action:'draft_update',data:{id:failed.id,version:failed.version,items:[food]}})});
        expect(response.ok()).toBe(true);const json=await response.json();completed=json.result;
-       await route.fulfill({response,json:{...json,result:{...completed,processing:true}}});
+       // The acknowledgement precedes the final draft revision already stored by the fixture.
+       await route.fulfill({response,json:{...json,result:{...completed,version:completed.version-1,processing:true}}});
      }else{
        const response=await route.fetch({postData:JSON.stringify({...body,action:'new_food',data:{day:body.data.day,items:[food]}})});
        expect(response.ok()).toBe(true);const json=await response.json();failed={...json.result,items:[],manual_input:null,processing:false,error:'Распознавание заняло слишком много времени. Повторите попытку.',retry_available:true};
